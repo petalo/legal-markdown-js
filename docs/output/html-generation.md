@@ -28,9 +28,6 @@ legal-md document.md --html --highlight
 
 # HTML with custom CSS
 legal-md document.md --html --css ./styles/contract.css
-
-# HTML with custom output name
-legal-md document.md --html --output-name custom-document.html
 ```
 
 ### Programmatic Usage

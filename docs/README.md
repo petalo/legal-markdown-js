@@ -46,18 +46,13 @@ navigate through all available documentation.
 ### 🎯 Advanced Topics
 
 - [Advanced Overview](advanced/README.md) - Power user features
-- [Batch Processing](advanced/batch-processing.md) - Processing multiple files
 - [Custom Headers](advanced/custom-headers.md) - Advanced formatting
-- [Error Handling](advanced/error-handling.md) - Debugging and errors
 - [Configuration](advanced/configuration.md) - Config files and options
-- [Best Practices](advanced/best-practices.md) - Tips and recommendations
 
 ### ⚙️ Processing Details
 
 - [Processing Overview](processing/README.md) - How Legal Markdown works
-- [Remark Processing](processing/remark-processing.md) - Modern AST processing
 - [Field Tracking](processing/field-tracking.md) - Variable tracking details
-- [Performance](processing/performance.md) - Optimization guide
 
 ### 🏗️ Architecture
 
@@ -83,7 +78,6 @@ navigate through all available documentation.
 - [Security](reference/security.md) - Security considerations
 - [Vulnerability Reporting](../SECURITY.md) - How to report a security problem
 - [Versioning](reference/versioning.md) - Version management
-- [Troubleshooting](reference/troubleshooting.md) - Common issues
 
 ### 🗄️ Archive (historical, do not execute)
 
@@ -137,4 +131,3 @@ documentation.
 - [Generate DOCX](output/docx-generation.md)
 - [Use conditional content](features/optional-clauses.md)
 - [Format dates and numbers](helpers/README.md)
-- [Debug issues](reference/troubleshooting.md)

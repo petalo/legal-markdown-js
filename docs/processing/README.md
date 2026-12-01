@@ -5,10 +5,8 @@ handles various content types.
 
 ## Processing Topics
 
-- [Remark Processing](remark-processing.md) - Modern AST-based processing engine
 - [Field Tracking](field-tracking.md) - Variable tracking and highlighting
   details
-- [Performance](performance.md) - Optimization strategies and memory management
 
 ## Processing Modes
 

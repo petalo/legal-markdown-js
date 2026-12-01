@@ -632,8 +632,7 @@ Comprehensive examples demonstrating various command-line interface usage patter
 
 ## 💡 Learn more
 
-- [CLI Reference](../../../docs/cli-reference.md)
-- [Batch Processing Guide](../../../docs/batch-processing.md)`,
+- [CLI Reference](../../../docs/cli-reference.md)`,
 };
 
 /**

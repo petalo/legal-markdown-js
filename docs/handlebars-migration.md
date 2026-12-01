@@ -456,18 +456,6 @@ Base Fee: $5,000.00 Tax (15.0%): $750.00 **Grand Total**: $5,750.00
 
 ---
 
-## Automated Migration (Coming Soon)
-
-We're working on an automated migration tool:
-
-```bash
-legal-md convert --to-handlebars input.md output.md
-```
-
-This will automatically convert legacy syntax to Handlebars.
-
----
-
 ## Timeline
 
 - **v3.5.0**: Dual syntax support with deprecation warnings
