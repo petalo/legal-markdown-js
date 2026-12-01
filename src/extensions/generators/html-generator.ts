@@ -38,6 +38,30 @@ import type { MarkdownString, HtmlString } from '../../types/content-formats.js'
 import { isHtml } from '../../types/content-formats.js';
 import { configureMarkedForLegal, formatHtml } from '../../utils/html-format.js';
 
+/** Frontmatter keys published as <meta> tags in the HTML head (plus `title` and `lang`). */
+const HEAD_META_KEYS = ['author', 'description', 'date', 'keywords'] as const;
+
+/** Escape text for element content and double-quoted attribute values. */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+/** Plain text for a head field, or undefined when the value is not usable there. */
+function headMetaText(value: unknown): string | undefined {
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    return value.toISOString().slice(0, 10);
+  }
+  if (Array.isArray(value) && value.every(v => typeof v === 'string')) return value.join(', ');
+  return undefined;
+}
+
 /**
  * Configuration options for HTML generation
  *
@@ -352,22 +376,20 @@ export class HtmlGenerator {
       defaultCss = await this.loadCss(defaultCssPath);
     }
 
-    // Build metadata tags - only include primitive values (objects/arrays/Maps
-    // would serialize as "[object Object]" which is useless in a meta tag)
-    const metaTags = Object.entries(metadata)
-      .filter(
-        ([, value]) =>
-          typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-      )
-      .map(([name, value]) => `    <meta name="${name}" content="${String(value)}">`)
-      .join('\n');
+    // Only the closed list of head fields is published (`title` and `lang` are
+    // handled separately). The rest of the frontmatter stays out of the HTML.
+    const metaTags = HEAD_META_KEYS.flatMap(name => {
+      const text = headMetaText(metadata[name]);
+      return text === undefined ? [] : [`    <meta name="${name}" content="${escapeHtml(text)}">`];
+    }).join('\n');
+    const lang = headMetaText(metadata.lang) || 'en';
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title}</title>
+    <title>${escapeHtml(title)}</title>
 ${metaTags ? metaTags + '\n' : ''}    <style>
       /* Default CSS */
       ${defaultCss}
