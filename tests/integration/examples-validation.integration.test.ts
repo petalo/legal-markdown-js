@@ -11,10 +11,20 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { glob } from 'glob';
-import { expect } from 'vitest';
-import { processLegalMarkdown } from '../../src/index';
+import { afterAll, expect } from 'vitest';
+import { processLegalMarkdown as processLegalMarkdownImpl } from '../../src/index';
+import type { LegalMarkdownOptions } from '../../src/types';
+
+// Some examples carry force_commands that export metadata. Send those files to a
+// private temp directory so running the suite leaves the working tree untouched.
+const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-examples-'));
+afterAll(() => fs.rmSync(exportDir, { recursive: true, force: true }));
+
+const processLegalMarkdown = (content: string, options: LegalMarkdownOptions = {}) =>
+  processLegalMarkdownImpl(content, { exportPath: exportDir, ...options });
 
 // Import fail function from vitest
 const fail = (message: string) => {

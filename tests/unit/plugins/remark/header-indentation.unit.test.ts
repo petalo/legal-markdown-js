@@ -192,27 +192,6 @@ Final thoughts.`;
     });
   });
 
-  describe('Integration with Full Processor', () => {
-    it('should document the expected usage patterns', () => {
-      // This test documents the expected usage patterns:
-      
-      // For CLI markdown output:
-      // processLegalMarkdown(input, { noIndent: false }) or default
-      
-      // For CLI HTML/PDF output:
-      // processLegalMarkdown(input, { noIndent: true })
-      
-      // For web playground:
-      // - Markdown preview: { noIndent: false }
-      // - HTML preview: { noIndent: true }
-      
-      // For unit tests reading/writing markdown:
-      // processLegalMarkdown(input, { noIndent: true })
-      
-      expect(true).toBe(true); // Documentation test
-    });
-  });
-
   describe('Edge Cases', () => {
     it('should handle deeply nested headers with both modes', async () => {
       const deepInput = `l. Level 1

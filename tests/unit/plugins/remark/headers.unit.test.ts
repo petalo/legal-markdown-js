@@ -516,9 +516,6 @@ Final thoughts.
         expect(result).toContain('# Article 1. Test Header');
         expect(result).toContain('## Section 1. Subtitle');
       }
-
-      // If we get here without running out of memory, the test passes
-      expect(true).toBe(true);
     });
   });
 
