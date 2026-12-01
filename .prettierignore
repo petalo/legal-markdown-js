@@ -4,3 +4,4 @@ coverage/
 tests/fixtures/
 tests/golden/fixtures/
 examples/playground/
+docs/audits/

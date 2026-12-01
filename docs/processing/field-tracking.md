@@ -247,11 +247,11 @@ function analyzeFieldReport(report) {
 
 Field tracking is controlled by these options:
 
-| Option                                 | Type    | Default | Description                                             |
-| -------------------------------------- | ------- | ------- | ------------------------------------------------------- |
-| `enableFieldTracking`                  | boolean | false   | Enable field tracking in markdown                       |
-| `astFieldTracking`                     | boolean | false   | Emit internal tracking tokens in Phase 2, render in 3  |
-| `logicBranchHighlighting`              | boolean | false   | Annotate winner branches for conditional Handlebars     |
+| Option                    | Type    | Default | Description                                           |
+| ------------------------- | ------- | ------- | ----------------------------------------------------- |
+| `enableFieldTracking`     | boolean | false   | Enable field tracking in markdown                     |
+| `astFieldTracking`        | boolean | false   | Emit internal tracking tokens in Phase 2, render in 3 |
+| `logicBranchHighlighting` | boolean | false   | Annotate winner branches for conditional Handlebars   |
 
 For HTML and PDF output, field tracking is always enabled automatically by
 `generateHtml()` and `generatePdf()`.

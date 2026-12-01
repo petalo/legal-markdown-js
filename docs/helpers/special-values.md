@@ -33,8 +33,8 @@ Returns the current date.
 
 Apply format specifiers using square brackets:
 
-| Syntax           | Format          | Example Output   |
-| ---------------- | --------------- | ---------------- |
+| Syntax               | Format          | Example Output   |
+| -------------------- | --------------- | ---------------- |
 | `{{@today[ISO]}}`    | ISO format      | 2025-10-26       |
 | `{{@today[US]}}`     | US format       | 10/26/2025       |
 | `{{@today[EU]}}`     | European format | 26/10/2025       |
@@ -47,13 +47,13 @@ Apply format specifiers using square brackets:
 
 Add or subtract time using arithmetic operators:
 
-| Syntax        | Operation                | Example           |
-| ------------- | ------------------------ | ----------------- |
-| `{{@today+30d}}`   | 30 days from now         | November 25, 2025 |
-| `{{@today-90d}}`   | 90 days ago              | July 28, 2025     |
-| `{{@today+1y}}`    | 1 year from now          | October 26, 2026  |
-| `{{@today+2m}}`    | 2 months from now        | December 26, 2025 |
-| `{{@today+1y6m}}`  | 1 year 6 months from now | April 26, 2027    |
+| Syntax            | Operation                | Example           |
+| ----------------- | ------------------------ | ----------------- |
+| `{{@today+30d}}`  | 30 days from now         | November 25, 2025 |
+| `{{@today-90d}}`  | 90 days ago              | July 28, 2025     |
+| `{{@today+1y}}`   | 1 year from now          | October 26, 2026  |
+| `{{@today+2m}}`   | 2 months from now        | December 26, 2025 |
+| `{{@today+1y6m}}` | 1 year 6 months from now | April 26, 2027    |
 
 ### Combined Operations
 

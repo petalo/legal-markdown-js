@@ -274,11 +274,11 @@ console.log(trackedResult.content);
 
 ### Field Tracking Behavior
 
-| Output Format | Default Behavior                    | Enable Flag               |
-| ------------- | ----------------------------------- | ------------------------- |
-| **Markdown**  | Clean output (no tracking)          | `--enable-field-tracking` |
-| **HTML**      | Tracking always enabled             | Optional `--highlight` CSS |
-| **PDF**       | Tracking always enabled             | Optional `--highlight` CSS |
+| Output Format | Default Behavior           | Enable Flag                |
+| ------------- | -------------------------- | -------------------------- |
+| **Markdown**  | Clean output (no tracking) | `--enable-field-tracking`  |
+| **HTML**      | Tracking always enabled    | Optional `--highlight` CSS |
+| **PDF**       | Tracking always enabled    | Optional `--highlight` CSS |
 
 ## Examples
 

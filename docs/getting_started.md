@@ -90,13 +90,11 @@ between:
 
 **PROVIDER**: {{provider.name}} Address: {{provider.address}}
 
-l. Services ll. Scope of Work The Provider agrees to perform professional
-services as detailed in Schedule A.
-
+l. Services
+ll. Scope of Work The Provider agrees to perform professional services as detailed in Schedule A.
 ll. Payment Terms Payment is due within {{payment_terms}} days of invoice date.
 
-l. Term and Termination This Agreement shall commence on {{effective_date}} and
-continue until terminated.
+l. Term and Termination This Agreement shall commence on {{effective_date}} and continue until terminated.
 ```
 
 ### Process Your Document
@@ -143,24 +141,19 @@ support_included: true
 Use the hierarchical numbering system for legal structure:
 
 ```markdown
-l. Definitions ll. Software "Software" means the computer program licensed under
-this Agreement.
-
+l. Definitions
+ll. Software "Software" means the computer program licensed under this Agreement.
 ll. License "License" means the terms and conditions set forth herein.
 
-l. Grant of License ll. Rights Granted Subject to the terms of this Agreement,
-Licensor grants Licensee a license to use the Software.
+l. Grant of License
+ll. Rights Granted Subject to the terms of this Agreement, Licensor grants Licensee a license to use the Software.
+ll. Restrictions Licensee may not distribute, modify, or reverse engineer the Software.
 
-ll. Restrictions Licensee may not distribute, modify, or reverse engineer the
-Software.
-
-l. Payment The license fee is ${{license_fee}}, payable upon execution of this
-Agreement.
+l. Payment The license fee is ${{license_fee}}, payable upon execution of this Agreement.
 
 [Premium support is included for the first year.]{support_included}
 
-l. Governing Law This Agreement shall be governed by the laws of
-{{jurisdiction}}.
+l. Governing Law This Agreement shall be governed by the laws of {{jurisdiction}}.
 ```
 
 ### Step 3: Processing
@@ -232,8 +225,7 @@ This {{contract_type}} is between {{parties.client}} and {{parties.provider}}.
 
 l. Payment Terms Payment is due within {{payment_terms}} days.
 
-[l. Confidentiality Both parties agree to maintain
-confidentiality.]{confidentiality_required}
+[l. Confidentiality Both parties agree to maintain confidentiality.]{confidentiality_required}
 ```
 
 ### Legal Briefs
@@ -257,12 +249,17 @@ attorney:
 Defendant respectfully submits this brief in support of the Motion to Dismiss
 filed on {{filing_date}}.
 
-l. Introduction ll. Statement of Facts ll. Argument
+l. Introduction
+ll. Statement of Facts
+ll. Argument
 
-l. Conclusion For the foregoing reasons, the Court should grant Defendant's
-Motion to Dismiss.
+l. Conclusion For the foregoing reasons, the Court should grant Defendant's Motion to Dismiss.
 
-Respectfully submitted, {{attorney.name}} State Bar No. {{attorney.bar_number}}
+Respectfully submitted,
+
+{{attorney.name}}
+
+State Bar No. {{attorney.bar_number}}
 ```
 
 ### Policy Documents
@@ -280,15 +277,15 @@ gdpr_applicable: true
 
 Effective Date: {{effective_date}}
 
-l. Information We Collect ll. Personal Information ll. Usage Data
+l. Information We Collect
+ll. Personal Information
+ll. Usage Data
 
-l. How We Use Information We use collected information to provide and improve
-our services.
+l. How We Use Information We use collected information to provide and improve our services.
 
 l. Data Retention We retain personal data for {{data_retention_days}} days.
 
-[l. GDPR Rights EU residents have additional rights under
-GDPR.]{gdpr_applicable}
+[l. GDPR Rights EU residents have additional rights under GDPR.]{gdpr_applicable}
 ```
 
 ## Configuration
