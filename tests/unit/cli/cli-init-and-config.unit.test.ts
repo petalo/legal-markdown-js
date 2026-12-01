@@ -25,10 +25,14 @@ vi.mock('@inquirer/prompts', () => {
 });
 
 let dir: string;
+const ttyBefore = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY };
 const run = (args: string[]) => runCli(args, { dir });
 const readYaml = (file: string) => yaml.load(fs.readFileSync(file, 'utf8')) as Record<string, any>;
 
 beforeEach(() => {
+  // init refuses to prompt without a terminal; these tests script the prompts.
+  process.stdin.isTTY = true;
+  process.stdout.isTTY = true;
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-init-'));
   answers.select = [];
   answers.input = [];
@@ -37,6 +41,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  process.stdin.isTTY = ttyBefore.stdin;
+  process.stdout.isTTY = ttyBefore.stdout;
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
