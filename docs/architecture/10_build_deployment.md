@@ -46,7 +46,7 @@ copy UMD artefacts).
 - **`scripts/copy-web-bundle.js`** - BFS-traverses the browser bundle's import
   graph and copies all chunks to `src/web/public/` before dev or SPA builds
 - **Utility scripts** - `scripts/build-paths.js` discovers assets/styles,
-  `scripts/web-serve.cjs` serves the legacy playground locally
+  `src/cli/playground` serves the built playground locally (`legal-md playground`)
 
 ## Publishing Workflow
 

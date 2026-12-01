@@ -285,14 +285,14 @@ npm audit fix
 # Start web playground in dev mode
 npm run dev:web
 
-# Serve existing build (smart port detection)
+# Serve existing build (smart port detection, 127.0.0.1 only)
 npm run web:serve
 
 # Serve on specific port
 npm run web:serve -- --port=3000
 
-# Serve custom directory
-npm run web:serve -- --dir=examples
+# Do not open the browser
+npm run web:serve -- --no-open
 
 # Build standalone web bundle
 npm run build:web
@@ -307,8 +307,9 @@ npm run dev:web:server
 **Features of `web:serve`:**
 
 - **Smart Port Detection**: Automatically finds available ports starting from
-  8080
-- **Multiple Server Support**: Tries Python 3, Python 2, and Node.js fallback
+  7891
+- **Local only**: Node server (`src/cli/playground`), no Python, listens on
+  127.0.0.1
 - **Graceful Shutdown**: Handles Ctrl+C properly
 - **Custom Options**: Supports `--port=` and `--dir=` arguments
 - **Informative Output**: Shows which port is being used and why

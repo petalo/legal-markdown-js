@@ -35,7 +35,7 @@ details.
 Run without installing globally:
 
 ```bash
-npx legal-md contract.md output.md
+npx legal-markdown-js contract.md output.md
 ```
 
 Install the package locally in a project:
@@ -44,9 +44,10 @@ Install the package locally in a project:
 npm install legal-markdown-js
 ```
 
-Available binaries:
+Available binaries (`legal-md ui` and `legal-md playground` work on every
+install):
 
-- `legal-md`
+- `legal-md` (also installed as `legal-markdown-js`, the name `npx` runs)
 - `legal-md-ui`
 - `legal-md-playground`
 
@@ -180,6 +181,9 @@ legal-md-playground
 # or
 legal-md playground
 ```
+
+The server listens on `127.0.0.1` only. Use `--port=3000` to pick a port and
+`--no-open` to skip opening the browser.
 
 If you are working from this repository:
 
