@@ -364,6 +364,47 @@ interface HtmlGenerationResult {
 }
 
 /**
+ * Render the HTML of a processed document in memory, without writing any file.
+ *
+ * Used where the HTML is only wanted as text (for example `--html --stdout`),
+ * so nothing is created in, or deleted from, the output directory.
+ *
+ * @param processedResult - Processed result with cached content
+ * @param options - Generation options (only the HTML-related fields are read)
+ * @returns The normal HTML and, when `options.highlight` is set, the highlighted HTML
+ */
+export async function renderHtmlContent(
+  processedResult: LegalMarkdownProcessorResult,
+  options: FormatGenerationOptions
+): Promise<{ normal: string; highlight?: string }> {
+  // Use HtmlGenerator directly to avoid re-processing content
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
+  const generator = new HtmlGenerator();
+
+  const generateOptions = {
+    cssPath: options.cssPath,
+    highlightCssPath: options.highlightCssPath,
+    title: options.title || options.baseFilename,
+    metadata: processedResult.metadata,
+  };
+
+  const normal = await generator.generateHtml(processedResult.content, {
+    ...generateOptions,
+    includeHighlighting: false,
+  });
+
+  if (!options.highlight) {
+    return { normal };
+  }
+
+  const highlight = await generator.generateHtml(processedResult.content, {
+    ...generateOptions,
+    includeHighlighting: true,
+  });
+  return { normal, highlight };
+}
+
+/**
  * Generate HTML formats (normal and/or highlight)
  *
  * @param processedResult - Processed result with cached content
@@ -375,47 +416,17 @@ async function generateHtmlFormats(
   processedResult: LegalMarkdownProcessorResult,
   options: FormatGenerationOptions
 ): Promise<HtmlGenerationResult> {
-  // Use HtmlGenerator directly to avoid re-processing content
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
-  const generator = new HtmlGenerator();
+  const rendered = await renderHtmlContent(processedResult, options);
   const result: HtmlGenerationResult = {};
 
-  const generateOptions = {
-    cssPath: options.cssPath,
-    highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
-    metadata: processedResult.metadata,
-  };
+  const normalPath = path.join(options.outputDir, `${options.baseFilename}.html`);
+  writeFileSync(normalPath, rendered.normal);
+  result.normal = { path: normalPath, content: rendered.normal };
 
-  if (options.highlight) {
-    // Generate both normal and highlight versions
-    const normalPath = path.join(options.outputDir, `${options.baseFilename}.html`);
+  if (rendered.highlight !== undefined) {
     const highlightPath = path.join(options.outputDir, `${options.baseFilename}.HIGHLIGHT.html`);
-
-    // Normal version (without field highlighting)
-    const normalHtml = await generator.generateHtml(processedResult.content, {
-      ...generateOptions,
-      includeHighlighting: false,
-    });
-    writeFileSync(normalPath, normalHtml);
-    result.normal = { path: normalPath, content: normalHtml };
-
-    // Highlight version (with field highlighting)
-    const highlightHtml = await generator.generateHtml(processedResult.content, {
-      ...generateOptions,
-      includeHighlighting: true,
-    });
-    writeFileSync(highlightPath, highlightHtml);
-    result.highlight = { path: highlightPath, content: highlightHtml };
-  } else {
-    // Single normal version
-    const normalPath = path.join(options.outputDir, `${options.baseFilename}.html`);
-    const normalHtml = await generator.generateHtml(processedResult.content, {
-      ...generateOptions,
-      includeHighlighting: false,
-    });
-    writeFileSync(normalPath, normalHtml);
-    result.normal = { path: normalPath, content: normalHtml };
+    writeFileSync(highlightPath, rendered.highlight);
+    result.highlight = { path: highlightPath, content: rendered.highlight };
   }
 
   return result;

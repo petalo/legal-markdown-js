@@ -38,5 +38,9 @@ export { processLegalMarkdown } from '../../extensions/remark/legal-markdown-pro
 export type { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
 
 // Phase 4: Format Generation
-export { generateAllFormats, buildFormatGenerationOptions } from './format-generator.js';
+export {
+  generateAllFormats,
+  buildFormatGenerationOptions,
+  renderHtmlContent,
+} from './format-generator.js';
 export type { FormatGenerationOptions, FormatGenerationResult } from './format-generator.js';

@@ -11,6 +11,8 @@ export interface PdfOptions {
   landscape?: boolean;
   headerTemplate?: string;
   footerTemplate?: string;
+  /** Kill the renderer process if it runs longer than this (default 60000) */
+  timeoutMs?: number;
 }
 
 export interface ConnectorInfo {

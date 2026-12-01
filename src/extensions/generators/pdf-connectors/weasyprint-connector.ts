@@ -1,7 +1,8 @@
 import * as fsp from 'fs/promises';
-import * as os from 'os';
 import * as path from 'path';
-import { execFile, spawn } from 'child_process';
+import { execFile } from 'child_process';
+import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
+import { runRenderProcess } from './run-process.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 function execFileAsync(
@@ -56,15 +57,9 @@ export class WeasyprintConnector implements PdfConnector {
 
     await fsp.mkdir(path.dirname(outputPath), { recursive: true });
 
-    const tempDir = path.join(os.tmpdir(), 'legal-md-weasyprint');
-    await fsp.mkdir(tempDir, { recursive: true });
-    const id = `${Date.now()}-${Math.random()}`;
-    const tempHtmlPath = path.join(tempDir, `input-${id}.html`);
-    const tempCssPath = path.join(tempDir, `print-${id}.css`);
-
-    try {
-      await fsp.writeFile(tempHtmlPath, html, 'utf8');
-      await fsp.writeFile(tempCssPath, this.buildPageCss(options), 'utf8');
+    await withPrivateTempDir(async tempDir => {
+      const tempHtmlPath = await tempDir.writeFile('input.html', html);
+      const tempCssPath = await tempDir.writeFile('print.css', this.buildPageCss(options));
 
       const args = [
         '--media-type',
@@ -75,29 +70,11 @@ export class WeasyprintConnector implements PdfConnector {
         path.resolve(outputPath),
       ];
 
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(executablePath, args, {
-          stdio: 'ignore',
-        });
-
-        child.on('error', error => {
-          reject(error);
-        });
-
-        child.on('exit', code => {
-          if (code === 0) {
-            resolve();
-            return;
-          }
-          reject(new Error(`weasyprint exited with code ${code ?? 'unknown'}`));
-        });
+      await runRenderProcess(executablePath, args, {
+        label: 'weasyprint',
+        timeoutMs: options.timeoutMs,
       });
-    } finally {
-      await Promise.all([
-        fsp.unlink(tempHtmlPath).catch(() => undefined),
-        fsp.unlink(tempCssPath).catch(() => undefined),
-      ]);
-    }
+    });
   }
 
   async getInfo(): Promise<ConnectorInfo> {

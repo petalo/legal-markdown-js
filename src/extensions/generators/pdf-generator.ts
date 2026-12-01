@@ -44,6 +44,7 @@ import type { MarkdownString } from '../../types/content-formats.js';
 const currentDir = getCurrentDir();
 import { htmlGenerator, HtmlGeneratorOptions } from './html-generator.js';
 import { PdfTemplates } from './pdf-templates.js';
+import { createPrivateTempDir, type PrivateTempDir } from '../../utils/private-temp-dir.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
 import { PdfDependencyError } from '../../errors/index.js';
 import type * as Puppeteer from 'puppeteer';
@@ -387,6 +388,8 @@ export class PdfGenerator {
       ],
       // Increase timeout for slower systems
       timeout: 60000,
+      // Any single DevTools command (page load, print) is cut off too, so a stuck renderer fails
+      protocolTimeout: 60000,
       // Set cache directory for Puppeteer (prefer global cache)
       env: {
         ...process.env,
@@ -749,6 +752,7 @@ export class PdfGenerator {
     options: PdfGeneratorOptions = {}
   ): Promise<Buffer> {
     let browser: Puppeteer.Browser | null = null;
+    let tempDir: PrivateTempDir | null = null;
     let tempHtmlPath: string | null = null;
 
     try {
@@ -760,11 +764,10 @@ export class PdfGenerator {
       // Generate HTML content first
       const htmlContent = await htmlGenerator.generateHtml(markdownContent, options);
 
-      // Create temporary HTML file
-      const tempDir = path.join(process.cwd(), '.temp');
-      await fs.mkdir(tempDir, { recursive: true });
-      tempHtmlPath = path.join(tempDir, `temp-${Date.now()}.html`);
-      await fs.writeFile(tempHtmlPath, htmlContent, 'utf-8');
+      // Private per-run directory: the document is not left in the working
+      // directory, nor readable by other users, nor shared with another render
+      tempDir = await createPrivateTempDir();
+      tempHtmlPath = await tempDir.writeFile('document.html', htmlContent);
 
       const puppeteer = await loadPuppeteer();
 
@@ -810,6 +813,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       // Configure PDF options
       const pdfOptions: Puppeteer.PDFOptions = {
         path: outputPath,
+        timeout: 60000,
         format: options.format || 'A4',
         landscape: options.landscape || false,
         printBackground: options.printBackground !== false,
@@ -921,14 +925,17 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       );
     } finally {
       // Cleanup
-      if (browser) {
-        await browser.close();
-      }
-      if (tempHtmlPath) {
-        try {
-          await fs.unlink(tempHtmlPath);
-        } catch (error) {
-          logger.warn('Failed to delete temporary HTML file', { error });
+      try {
+        if (browser) {
+          await browser.close();
+        }
+      } finally {
+        if (tempDir) {
+          try {
+            await tempDir.dispose();
+          } catch (error) {
+            logger.warn('Failed to delete temporary directory', { error });
+          }
         }
       }
     }
@@ -968,6 +975,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
     options: PdfGeneratorOptions = {}
   ): Promise<Buffer> {
     let browser: Puppeteer.Browser | null = null;
+    let tempDir: PrivateTempDir | null = null;
     let tempHtmlPath: string | null = null;
 
     try {
@@ -976,11 +984,10 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
         htmlLength: htmlContent.length,
       });
 
-      // Create temporary HTML file
-      const tempDir = path.join(process.cwd(), '.temp');
-      await fs.mkdir(tempDir, { recursive: true });
-      tempHtmlPath = path.join(tempDir, `temp-${Date.now()}.html`);
-      await fs.writeFile(tempHtmlPath, htmlContent, 'utf-8');
+      // Private per-run directory: the document is not left in the working
+      // directory, nor readable by other users, nor shared with another render
+      tempDir = await createPrivateTempDir();
+      tempHtmlPath = await tempDir.writeFile('document.html', htmlContent);
 
       const puppeteer = await loadPuppeteer();
 
@@ -1030,6 +1037,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       // Configure PDF options
       const pdfOptions: Puppeteer.PDFOptions = {
         path: outputPath,
+        timeout: 60000,
         format: options.format || 'A4',
         landscape: options.landscape || false,
         printBackground: options.printBackground !== false,
@@ -1127,14 +1135,17 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       );
     } finally {
       // Cleanup
-      if (browser) {
-        await browser.close();
-      }
-      if (tempHtmlPath) {
-        try {
-          await fs.unlink(tempHtmlPath);
-        } catch (error) {
-          logger.warn('Failed to delete temporary HTML file', { error });
+      try {
+        if (browser) {
+          await browser.close();
+        }
+      } finally {
+        if (tempDir) {
+          try {
+            await tempDir.dispose();
+          } catch (error) {
+            logger.warn('Failed to delete temporary directory', { error });
+          }
         }
       }
     }

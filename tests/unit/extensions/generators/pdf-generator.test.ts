@@ -80,6 +80,7 @@ vi.mock('../../../../src/extensions/generators/html-generator', () => ({
 let mockedPuppeteer: MockedObject<typeof import('puppeteer')>;
 const mockedFs = fs as MockedObject<typeof fs>;
 const mockedFsSync = fsSync as MockedObject<typeof fsSync>;
+const PRIVATE_DIR = '/tmp/legal-md-render-unit';
 const SLOW_TIMEOUT = process.env.CI ? 60_000 : 30_000;
 
 describe('PdfGenerator', () => {
@@ -119,6 +120,10 @@ describe('PdfGenerator', () => {
     mockedFs.mkdir = vi.fn().mockResolvedValue(undefined);
     mockedFs.writeFile = vi.fn().mockResolvedValue(undefined);
     mockedFs.unlink = vi.fn().mockResolvedValue(undefined);
+    // Private per-run temp directory (src/utils/private-temp-dir.ts)
+    mockedFs.mkdtemp = vi.fn().mockResolvedValue(PRIVATE_DIR);
+    mockedFs.chmod = vi.fn().mockResolvedValue(undefined);
+    mockedFs.rm = vi.fn().mockResolvedValue(undefined);
     mockedFs.readFile = vi.fn().mockResolvedValue('<html><body>Test</body></html>');
     mockedFs.stat = vi.fn().mockResolvedValue({ size: 1000 } as any);
 
@@ -293,13 +298,19 @@ describe('PdfGenerator', () => {
       expect(result.toString()).toBe('mock-pdf-content');
     });
 
-    it('should create temporary HTML file', async () => {
+    it('should create temporary HTML file in a private directory, not in the cwd', async () => {
       await generator.generatePdf(markdown, outputPath);
 
-      // Verify that mkdir was called (for temp or output directory)
-      expect(mockedFs.mkdir).toHaveBeenCalled();
-      // Verify that writeFile was called
-      expect(mockedFs.writeFile).toHaveBeenCalled();
+      expect(mockedFs.mkdtemp).toHaveBeenCalledWith(path.join(os.tmpdir(), 'legal-md-render-'));
+      expect(mockedFs.writeFile).toHaveBeenCalledWith(
+        path.join(PRIVATE_DIR, 'document.html'),
+        expect.any(String),
+        { mode: 0o600 }
+      );
+      expect(mockedFs.mkdir).not.toHaveBeenCalledWith(
+        expect.stringContaining('.temp'),
+        expect.anything()
+      );
     });
 
     it('should launch puppeteer browser', async () => {
@@ -426,7 +437,7 @@ describe('PdfGenerator', () => {
     it('should cleanup temporary HTML file', async () => {
       await generator.generatePdf(markdown, outputPath);
 
-      expect(mockedFs.unlink).toHaveBeenCalledWith(expect.stringContaining('.html'));
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
 
     it('should close browser after generation', async () => {
@@ -441,7 +452,7 @@ describe('PdfGenerator', () => {
       await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow();
 
       expect(mockBrowser.close).toHaveBeenCalled();
-      expect(mockedFs.unlink).toHaveBeenCalled();
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
 
     it('should throw error when browser launch fails', async () => {
@@ -509,9 +520,9 @@ describe('PdfGenerator', () => {
       await generator.generatePdfFromHtml(htmlContent, outputPath);
 
       expect(mockedFs.writeFile).toHaveBeenCalledWith(
-        expect.stringContaining('.html'),
+        path.join(PRIVATE_DIR, 'document.html'),
         htmlContent,
-        'utf-8'
+        { mode: 0o600 }
       );
     });
 
@@ -552,7 +563,7 @@ describe('PdfGenerator', () => {
     it('should cleanup temporary HTML file', async () => {
       await generator.generatePdfFromHtml(htmlContent, outputPath);
 
-      expect(mockedFs.unlink).toHaveBeenCalled();
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
 
     it('should close browser after generation', async () => {
@@ -567,7 +578,7 @@ describe('PdfGenerator', () => {
       await expect(generator.generatePdfFromHtml(htmlContent, outputPath)).rejects.toThrow();
 
       expect(mockBrowser.close).toHaveBeenCalled();
-      expect(mockedFs.unlink).toHaveBeenCalled();
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
   });
 
@@ -800,12 +811,12 @@ describe('PdfGenerator', () => {
     });
 
     it('should continue despite cleanup errors', async () => {
-      mockedFs.unlink = vi.fn().mockRejectedValue(new Error('Unlink failed'));
+      mockedFs.rm = vi.fn().mockRejectedValue(new Error('Remove failed'));
 
       const result = await generator.generatePdf(markdown, outputPath);
 
       expect(result).toBeInstanceOf(Buffer);
-      // Should not throw despite unlink failure
+      // Should not throw despite the failed removal
     });
   });
 

@@ -1,9 +1,10 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 import * as fsp from 'fs/promises';
-import { execFile, spawn } from 'child_process';
+import { execFile } from 'child_process';
 import { pathToFileURL } from 'url';
+import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
+import { runRenderProcess } from './run-process.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 function execFileAsync(
@@ -110,45 +111,27 @@ export class SystemChromeConnector implements PdfConnector {
     const outputDir = path.dirname(outputPath);
     await fsp.mkdir(outputDir, { recursive: true });
 
-    const tempDir = path.join(os.tmpdir(), 'legal-md-system-chrome');
-    await fsp.mkdir(tempDir, { recursive: true });
-    // Combine timestamp + random suffix to avoid filename collisions when
-    // multiple documents are rendered in rapid succession (e.g. batch mode).
-    const tempHtmlPath = path.join(tempDir, `input-${Date.now()}-${Math.random()}.html`);
-
-    try {
-      await fsp.writeFile(tempHtmlPath, this.withPageCss(html, options), 'utf8');
+    // The document and the browser profile live in a directory only this run can read.
+    await withPrivateTempDir(async tempDir => {
+      const tempHtmlPath = await tempDir.writeFile('input.html', this.withPageCss(html, options));
 
       const fileUrl = pathToFileURL(path.resolve(tempHtmlPath)).toString();
       const args = [
         '--headless',
         '--disable-gpu',
         '--no-sandbox',
+        // A profile of its own keeps concurrent runs from handing the job to one another's browser
+        `--user-data-dir=${tempDir.resolve('profile')}`,
         '--print-to-pdf-no-header',
         `--print-to-pdf=${path.resolve(outputPath)}`,
         fileUrl,
       ];
 
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(executablePath, args, {
-          stdio: 'ignore',
-        });
-
-        child.on('error', error => {
-          reject(error);
-        });
-
-        child.on('exit', code => {
-          if (code === 0) {
-            resolve();
-            return;
-          }
-          reject(new Error(`System chrome print-to-pdf exited with code ${code ?? 'unknown'}`));
-        });
+      await runRenderProcess(executablePath, args, {
+        label: 'System chrome print-to-pdf',
+        timeoutMs: options.timeoutMs,
       });
-    } finally {
-      await fsp.unlink(tempHtmlPath).catch(() => undefined);
-    }
+    });
   }
 
   async getInfo(): Promise<ConnectorInfo> {
