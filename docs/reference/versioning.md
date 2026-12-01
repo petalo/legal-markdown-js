@@ -123,8 +123,7 @@ git push origin main
 
 ### Super Simple Download
 
-1. Go to
-   [GitHub Releases](https://github.com/tu-usuario/legal-markdown-js/releases)
+1. Go to [GitHub Releases](https://github.com/petalo/legal-markdown-js/releases)
 2. Download `legal-markdown-web-vX.X.X.zip`
 3. Extract the ZIP
 4. Open `standalone.html` in the browser

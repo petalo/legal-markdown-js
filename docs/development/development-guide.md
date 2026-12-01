@@ -74,7 +74,7 @@ development experience in Legal Markdown JS.
 ```bash
 # Clone and setup
 git clone <repository-url>
-cd legal-md-wizard
+cd legal-markdown-js
 npm install
 
 # Verify setup
@@ -512,5 +512,3 @@ This document should be updated when:
 - Workflow processes change
 - New scripts are added to package.json
 - CI/CD pipeline is modified
-
-Last updated: $(date)

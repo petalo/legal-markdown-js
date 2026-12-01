@@ -165,6 +165,7 @@ client_name: 'Acme Corp'
 amount: 50000
 date: '2025-08-01'
 
+
 # ❌ Dangerous fields (automatically filtered)
 # level-one: "malicious format"
 # force_commands: "--exec dangerous-command"
@@ -866,13 +867,10 @@ export LEGAL_MD_SECURITY_STRICT=true
 systemctl start legal-md
 ```
 
-### Security Contacts
+### Reporting a Vulnerability
 
-#### Internal Team
-
-- **Security Lead**: <security@company.com>
-- **DevOps Team**: <devops@company.com>
-- **Legal Team**: <legal@company.com>
+Report vulnerabilities privately, not in public issues. See
+[SECURITY.md](../../SECURITY.md) for the reporting route.
 
 #### External Resources
 

@@ -175,7 +175,7 @@ tests/
 1. **Fork and Clone**:
 
    ```bash
-   git clone https://github.com/your-username/legal-markdown-js.git
+   git clone https://github.com/petalo/legal-markdown-js.git
    cd legal-markdown-js
    ```
 

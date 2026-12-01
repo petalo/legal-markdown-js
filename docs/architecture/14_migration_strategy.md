@@ -26,7 +26,7 @@ and historical cleanup context.
 
 Tracked in supporting docs under `docs/`:
 
-- `DEAD-CODE-AUDIT.md` - catalogue of modules still depending on regex
+- `archive/DEAD-CODE-AUDIT.md` - catalogue of modules still depending on regex
   processors
 - `plans/2026-03-03-phase2-phase3-span-refactor-plan.md` - steps to retire
   legacy helpers once AST equivalents exist

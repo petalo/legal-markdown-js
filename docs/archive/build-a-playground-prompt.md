@@ -1,5 +1,9 @@
 # Prompt: Rebuild the Legal Markdown JS Playground
 
+> **Status: histórico, no ejecutar.** Prompt usado para una reconstrucción
+> anterior del playground. Está desactualizado respecto al código actual y no
+> debe usarse como especificación.
+
 > **Purpose:** Hand this document to an LLM to rebuild the `src/web/` playground
 > from scratch. It is a living spec - update it when the design or feature set
 > evolves.
