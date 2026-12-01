@@ -5,7 +5,9 @@
  *
  * Usage: node scripts/verify-tarball.mjs
  */
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
+import http from 'node:http';
+import net from 'node:net';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -44,7 +46,8 @@ try {
   mkdirSync(consumer);
   writeFileSync(
     join(consumer, 'package.json'),
-    JSON.stringify({ name: 'consumer', private: true, type: 'module' })
+    // `version` is set because the CLI still reads the version from the cwd's package.json (F53, T16).
+    JSON.stringify({ name: 'consumer', version: '0.0.0', private: true, type: 'module' })
   );
   run(
     'npm',
@@ -198,6 +201,105 @@ export const run = async () => {
     check(true, 'consumer.ts typechecks against the installed declarations');
   } catch (error) {
     check(false, `consumer.ts typecheck failed: ${error.stdout || error.message}`);
+  }
+
+  // 5. Subcommands from the installed bins (F34, F68, F69): the router answers `ui` and
+  // `playground`, the npx name resolves, and the playground is a local Node server.
+  const binDir = join(consumer, 'node_modules', '.bin');
+  const bins = readdirSync(binDir);
+  check(
+    bins.includes('legal-markdown-js') && bins.includes('legal-md'),
+    'bins include legal-md and legal-markdown-js'
+  );
+
+  const fixture = join(workDir, 'fixture');
+  mkdirSync(fixture);
+  writeFileSync(join(fixture, 'contract.md'), 'l. Hello\n\nBody\n');
+  // npx resolves the bin from the project's node_modules, as `npx legal-markdown-js` does.
+  execFileSync(
+    'npx',
+    ['--no-install', 'legal-markdown-js', join(fixture, 'contract.md'), join(fixture, 'output.md')],
+    { cwd: consumer, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] }
+  );
+  check(
+    readFileSync(join(fixture, 'output.md'), 'utf8').includes('Hello'),
+    'legal-markdown-js contract.md output.md writes output.md'
+  );
+
+  /** Starts a bin, waits for `ready` in its output and returns what it printed. */
+  const startBin = (bin, args, input, ready) =>
+    new Promise(resolvePromise => {
+      const child = spawn(join(binDir, bin), args, {
+        cwd: fixture,
+        env: { ...env, PATH: dirname(process.execPath) },
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      let out = '';
+      let settled = false;
+      const done = ok => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolvePromise({ child, out, ok });
+      };
+      const onData = d => {
+        out += d;
+        if (ready.test(out)) done(true);
+      };
+      child.stdout.on('data', onData);
+      child.stderr.on('data', onData);
+      child.on('exit', () => done(ready.test(out)));
+      const timer = setTimeout(() => done(false), 20000);
+      child.stdin.end(input);
+    });
+  const stop = child =>
+    new Promise(resolvePromise => {
+      if (child.exitCode !== null) return resolvePromise();
+      child.once('exit', () => resolvePromise());
+      child.kill('SIGTERM');
+    });
+
+  const ui = await startBin('legal-md', ['ui'], '', /Interactive CLI/);
+  await stop(ui.child);
+  check(ui.ok && !/File not found/.test(ui.out), '`legal-md ui` starts the interactive UI');
+
+  const freePort = () =>
+    new Promise(resolvePromise => {
+      const probe = net.createServer();
+      probe.listen(0, '127.0.0.1', () => {
+        const { port } = probe.address();
+        probe.close(() => resolvePromise(port));
+      });
+    });
+  const getStatus = (port, path) =>
+    new Promise(resolvePromise => {
+      http
+        .get({ host: '127.0.0.1', port, path }, res => {
+          res.resume();
+          resolvePromise(res.statusCode);
+        })
+        .on('error', () => resolvePromise(0));
+    });
+
+  for (const [label, bin, args] of [
+    ['`legal-md playground`', 'legal-md', ['playground']],
+    ['`legal-md-playground`', 'legal-md-playground', []],
+  ]) {
+    const port = await freePort();
+    // PATH holds only node: no python, so a python-based launcher could not start.
+    const pg = await startBin(bin, [...args, `--port=${port}`, '--no-open'], '', /running at/);
+    try {
+      check(
+        pg.ok && pg.out.includes(`http://127.0.0.1:${port}`),
+        `${label} listens on 127.0.0.1 without python`
+      );
+      check((await getStatus(port, '/')) === 200, `${label} serves the playground page`);
+      const bad = await getStatus(port, '/%00');
+      check(bad === 400 || bad === 404, `${label} answers GET /%00 with 400 or 404 (got ${bad})`);
+      check((await getStatus(port, '/')) === 200, `${label} is still serving after GET /%00`);
+    } finally {
+      await stop(pg.child);
+    }
   }
 } finally {
   rmSync(workDir, { recursive: true, force: true });

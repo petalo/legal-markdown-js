@@ -87,13 +87,10 @@ export function PreviewPanel({
               }
               className="w-full h-full border-0 bg-white"
               title="Rendered preview"
-              // `allow-same-origin` is required so the iframe can access the
-              // injected srcDoc styles and scripts from its own origin context.
-              // `allow-scripts` enables any JS the rendered legal document may
-              // include (e.g. print triggers). Both flags together mean the
-              // sandbox does not add XSS protection against same-origin content;
-              // this is intentional because we control the srcdoc source.
-              sandbox="allow-same-origin allow-scripts"
+              // No `allow-same-origin`: the document is user-supplied HTML, so it must
+              // run in an opaque origin and be unable to read the playground's storage or
+              // reach `parent.document`. `allow-scripts` stays for documents with scripts.
+              sandbox="allow-scripts"
             />
           ) : (
             <div className="flex flex-col items-center justify-center h-full gap-3 text-slate-500 text-sm">

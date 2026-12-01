@@ -4,19 +4,22 @@
  * Playground subcommand for the legal-md binary.
  *
  * Serves the dist/web directory as a static HTTP server and opens the
- * browser. Invoked via `legal-md playground`.
+ * browser. Invoked via `legal-md playground` or the `legal-md-playground` bin.
+ * The server listens on 127.0.0.1 only.
  *
  * Path resolution order:
- *   1. Relative to the binary (process.execPath) - works for Homebrew installs
+ *   1. Relative to this module (dist/cli/playground -> dist/web) - works for
+ *      npm installs, global or local
+ *   2. Relative to the binary (process.execPath) - works for Homebrew installs
  *      where the binary lives in <prefix>/bin/ and assets in <prefix>/dist/web/
- *   2. Relative to process.cwd() - works during development / npm link
+ *   3. Relative to process.cwd() - works during development / npm link
  */
 
 import http from 'http';
 import fs from 'fs';
 import path from 'path';
 import net from 'net';
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
 import { EMBEDDED_WEB_ASSETS } from '../../generated/embedded-assets.js';
 import type { AssetMap } from '../../generated/embedded-assets.js';
@@ -38,17 +41,24 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 };
 
+const HOST = '127.0.0.1';
+
 function resolveWebDir(): string {
-  // 1. Relative to the binary (Homebrew / compiled binary)
+  // 1. Relative to this module (npm install: dist/cli/playground -> dist/web)
+  const fromModule = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', 'web');
+  if (fs.existsSync(path.join(fromModule, 'index.html'))) return fromModule;
+
+  // 2. Relative to the binary (Homebrew / compiled binary)
   const fromBinary = path.resolve(path.dirname(process.execPath), '..', 'dist', 'web');
   if (fs.existsSync(path.join(fromBinary, 'index.html'))) return fromBinary;
 
-  // 2. Relative to cwd (development / npm link)
+  // 3. Relative to cwd (development / npm link)
   const fromCwd = path.resolve(process.cwd(), 'dist', 'web');
   if (fs.existsSync(path.join(fromCwd, 'index.html'))) return fromCwd;
 
   console.error('Error: playground assets not found.');
-  console.error('  Expected at:', fromBinary);
+  console.error('  Expected at:', fromModule);
+  console.error('  Or at:      ', fromBinary);
   console.error('  Or at:      ', fromCwd);
   console.error('Run `npm run build:web` to generate them.');
   process.exit(1);
@@ -57,7 +67,7 @@ function resolveWebDir(): string {
 function isPortAvailable(port: number): Promise<boolean> {
   return new Promise(resolve => {
     const s = net.createServer();
-    s.listen(port, () => s.close(() => resolve(true)));
+    s.listen(port, HOST, () => s.close(() => resolve(true)));
     s.on('error', () => resolve(false));
   });
 }
@@ -71,13 +81,15 @@ async function findPort(start: number): Promise<number> {
 }
 
 function openBrowser(url: string): void {
-  const cmd =
+  const [cmd, args]: [string, string[]] =
     process.platform === 'darwin'
-      ? `open "${url}"`
+      ? ['open', [url]]
       : process.platform === 'win32'
-        ? `start "${url}"`
-        : `xdg-open "${url}"`;
-  exec(cmd);
+        ? ['cmd', ['/c', 'start', '""', url]]
+        : ['xdg-open', [url]];
+  execFile(cmd, args, () => {
+    // Opening the browser is best effort; the URL is printed anyway.
+  });
 }
 
 type StaticFileResolution =
@@ -95,6 +107,10 @@ function resolveStaticFilePath(
   try {
     decodedPath = decodeURIComponent(urlPath);
   } catch {
+    return { ok: false, status: 400, message: 'Bad request' };
+  }
+  // A NUL byte makes every fs call throw synchronously.
+  if (decodedPath.includes('\0')) {
     return { ok: false, status: 400, message: 'Bad request' };
   }
 
@@ -165,40 +181,83 @@ export function buildRequestHandler(assetMap: AssetMap, webDir: string): http.Re
   };
 }
 
-export async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const portArg = args.find(a => a.startsWith('--port='));
-  const preferredPort = portArg ? parseInt(portArg.split('=')[1], 10) : DEFAULT_PORT;
+export interface PlaygroundOptions {
+  /** Preferred port; the next free ports are tried when it is busy. */
+  port?: number;
+  /** Open the default browser once the server is listening. Defaults to true. */
+  open?: boolean;
+  /** Directory to serve instead of the resolved dist/web (embedded assets win). */
+  webDir?: string;
+}
 
+export interface PlaygroundServer {
+  server: http.Server;
+  port: number;
+  url: string;
+}
+
+/** Starts the playground server on 127.0.0.1 and resolves once it is listening. */
+export async function startPlaygroundServer(
+  options: PlaygroundOptions = {}
+): Promise<PlaygroundServer> {
+  const preferredPort = options.port ?? DEFAULT_PORT;
   const isEmbedded = Object.keys(EMBEDDED_WEB_ASSETS).length > 0;
-  const webDir = isEmbedded ? '' : resolveWebDir();
+  const webDir = isEmbedded ? '' : (options.webDir ?? resolveWebDir());
   const port = await findPort(preferredPort);
-  const url = `http://localhost:${port}`;
+  const url = `http://${HOST}:${port}`;
 
   if (port !== preferredPort) {
     console.log(`Port ${preferredPort} busy, using ${port} instead.`);
   }
 
   const server = http.createServer(buildRequestHandler(EMBEDDED_WEB_ASSETS, webDir));
-
-  server.listen(port, () => {
-    console.log(`Legal Markdown playground running at ${url}`);
-    console.log('Press Ctrl+C to stop.');
-    openBrowser(url);
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(port, HOST, () => {
+      server.off('error', reject);
+      resolve();
+    });
   });
 
-  process.on('SIGINT', () => {
+  console.log(`Legal Markdown playground running at ${url}`);
+  console.log('Press Ctrl+C to stop.');
+  if (options.open !== false) openBrowser(url);
+  return { server, port, url };
+}
+
+export async function main(): Promise<void> {
+  const args = process.argv.slice(2);
+  const portArg = args.find(a => a.startsWith('--port='));
+  const port = portArg ? parseInt(portArg.split('=')[1], 10) : DEFAULT_PORT;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    console.error(
+      `Invalid port: ${portArg?.split('=')[1] ?? ''}. Use a number between 1 and 65535.`
+    );
+    process.exit(2);
+  }
+
+  const { server } = await startPlaygroundServer({ port, open: !args.includes('--no-open') });
+
+  const stop = () => {
     server.close();
     process.exit(0);
-  });
-  process.on('SIGTERM', () => {
-    server.close();
-    process.exit(0);
-  });
+  };
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
 }
 
 // Only run main() when executed directly (not when imported in tests)
-const isMain = process.argv[1] === fileURLToPath(import.meta.url);
+// (the npm bin is a symlink, so compare real paths).
+const isMain = (() => {
+  try {
+    return (
+      process.argv[1] !== undefined &&
+      fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))
+    );
+  } catch {
+    return false;
+  }
+})();
 
 if (isMain) {
   void main().catch(error => {

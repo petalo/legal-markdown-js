@@ -20,7 +20,7 @@
     "prepublishOnly": "npm run build",
     "prerelease": "npm run clean && npm run build && npm run test",
     "build": "npm run build:llms-module && npm run build:ts && npm run build:chmod && npm run build:styles && npm run build:assets && npm run build:llms && npm run build:examples && npm run build:vite && npm run build:web && npm run build:copy-browser && npm run build:docs",
-    "build:chmod": "chmod +x dist/cli/index.js dist/cli/interactive/index.js",
+    "build:chmod": "chmod +x dist/cli/index.js dist/cli/main.js dist/cli/interactive/index.js dist/cli/playground/index.js",
     "build:assets": "mkdir -p dist/assets && cp -r $(node scripts/build-paths.js images)/* dist/assets/ 2>/dev/null || true",
     "build:llms": "mkdir -p dist && cp llms.txt dist/llms.txt",
     "build:llms-module": "node scripts/ensure-generated.cjs",
@@ -80,7 +80,7 @@
     "pretypecheck": "node scripts/ensure-generated.cjs",
     "typecheck": "tsc --noEmit",
     "validate": "npm run typecheck && npm run test:settings && npm run lint && npm run publint && npm run test && npm run build",
-    "web:serve": "node scripts/web-serve.cjs",
+    "web:serve": "node dist/cli/playground/index.js",
     "knip": "knip",
     "publint": "publint",
     "attw": "attw --pack . --profile esm-only",
@@ -193,9 +193,10 @@
     "vitest": "^4.0.18"
   },
   "bin": {
-    "legal-md": "dist/cli/index.js",
+    "legal-md": "dist/cli/main.js",
+    "legal-markdown-js": "dist/cli/main.js",
     "legal-md-ui": "dist/cli/interactive/index.js",
-    "legal-md-playground": "scripts/web-serve.cjs"
+    "legal-md-playground": "dist/cli/playground/index.js"
   },
   "files": ["dist", "scripts", "README.md", "LICENSE", "CHANGELOG.md"],
   "engines": {

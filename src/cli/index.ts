@@ -777,7 +777,7 @@ program.addHelpText(
   'after',
   `Subcommands (pass as first argument before any options):
   legal-md ui                       Launch interactive terminal UI
-  legal-md playground               Start local web playground (http://localhost:7891)
+  legal-md playground               Start local web playground (http://127.0.0.1:7891)
 `
 );
 
