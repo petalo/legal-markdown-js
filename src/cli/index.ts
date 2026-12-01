@@ -48,6 +48,7 @@ import { CliService } from './service.js';
 import { FileNotFoundError, PdfDependencyError } from '../errors/index.js';
 import { RESOLVED_PATHS } from '../constants/index.js';
 import { getPackageVersion } from './utils/version.js';
+import { createPrivateTempDir } from '../utils/private-temp-dir.js';
 import {
   clearConfigCache,
   DEFAULT_CONFIG,
@@ -588,20 +589,17 @@ program
         }
 
         if (isFormattedOutputRequested) {
-          const tempInputPath = path.join(
-            os.tmpdir(),
-            `legal-md-stdin-${Date.now()}-${Math.random().toString(36).slice(2)}.md`
-          );
-          fs.writeFileSync(tempInputPath, stdinContent, 'utf8');
-
+          // The piped document is staged in a directory only this run can read
+          const tempDir = await createPrivateTempDir();
           try {
+            const tempInputPath = await tempDir.writeFile('stdin.md', stdinContent);
             if (options.stdout) {
               await cliService.processFile(tempInputPath);
             } else {
               await cliService.processFile(tempInputPath, outputFile);
             }
           } finally {
-            fs.rmSync(tempInputPath, { force: true });
+            await tempDir.dispose();
           }
           return;
         }

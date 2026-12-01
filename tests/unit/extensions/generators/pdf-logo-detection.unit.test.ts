@@ -235,6 +235,9 @@ describe('PDF Logo Detection System', () => {
       mockedFs.mkdir.mockResolvedValue(undefined);
       mockedFs.writeFile.mockResolvedValue(undefined);
       mockedFs.unlink.mockResolvedValue(undefined);
+      mockedFs.mkdtemp.mockResolvedValue('/tmp/legal-md-render-unit');
+      mockedFs.chmod.mockResolvedValue(undefined);
+      mockedFs.rm.mockResolvedValue(undefined);
     });
 
     it('should generate PDF without logo when no cssPath provided', async () => {

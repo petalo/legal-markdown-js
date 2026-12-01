@@ -3,6 +3,9 @@ const spawnMock = vi.fn();
 const mkdirMock = vi.fn().mockResolvedValue(undefined);
 const writeFileMock = vi.fn().mockResolvedValue(undefined);
 const unlinkMock = vi.fn().mockResolvedValue(undefined);
+const mkdtempMock = vi.fn().mockResolvedValue('/tmp/legal-md-render-unit');
+const chmodMock = vi.fn().mockResolvedValue(undefined);
+const rmMock = vi.fn().mockResolvedValue(undefined);
 
 vi.mock('child_process', () => ({
   execFile: execFileMock,
@@ -13,6 +16,9 @@ vi.mock('fs/promises', () => ({
   mkdir: mkdirMock,
   writeFile: writeFileMock,
   unlink: unlinkMock,
+  mkdtemp: mkdtempMock,
+  chmod: chmodMock,
+  rm: rmMock,
 }));
 
 function makeExecFileMock(handlers: Record<string, (args: string[]) => [Error | null, string, string]>) {
@@ -243,8 +249,13 @@ describe('WeasyprintConnector - generatePdf', () => {
     const connector = new WeasyprintConnector();
     await connector.generatePdf('<html></html>', '/tmp/out.pdf', defaultOptions);
 
-    // Should call unlink twice (HTML + CSS temp files)
-    expect(unlinkMock).toHaveBeenCalledTimes(2);
+    // Both temp files live in one private directory that is removed as a whole
+    expect(mkdtempMock).toHaveBeenCalledTimes(1);
+    expect(rmMock).toHaveBeenCalledWith('/tmp/legal-md-render-unit', {
+      recursive: true,
+      force: true,
+    });
+    expect(unlinkMock).not.toHaveBeenCalled();
   });
 
   it('cleans up temp files after spawn failure', async () => {
@@ -261,6 +272,24 @@ describe('WeasyprintConnector - generatePdf', () => {
     ).rejects.toThrow('weasyprint exited with code 1');
 
     // Should still clean up temp files
-    expect(unlinkMock).toHaveBeenCalledTimes(2);
+    expect(rmMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops a renderer that does not answer and cleans up (F81)', async () => {
+    makeExecFileMock({ ...makeWhichFound() });
+    const kill = vi.fn();
+    spawnMock.mockReturnValue({ on: vi.fn(), kill });
+
+    const { WeasyprintConnector } = await import(
+      '../../../../../src/extensions/generators/pdf-connectors/weasyprint-connector'
+    );
+    const connector = new WeasyprintConnector();
+
+    await expect(
+      connector.generatePdf('<html></html>', '/tmp/out.pdf', { ...defaultOptions, timeoutMs: 20 })
+    ).rejects.toThrow(/weasyprint did not finish within/);
+
+    expect(kill).toHaveBeenCalledWith('SIGKILL');
+    expect(rmMock).toHaveBeenCalledTimes(1);
   });
 });

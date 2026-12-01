@@ -46,6 +46,7 @@ import {
   buildProcessingContext,
   generateAllFormats,
   buildFormatGenerationOptions,
+  renderHtmlContent,
 } from '../core/pipeline/index.js';
 import {
   resolvePdfConnector,
@@ -432,17 +433,19 @@ export class CliService {
 
     const isStdout = !outputPath && options.stdout;
 
-    const formatResult = await generateAllFormats(processedResult, formatGenerationOptions);
-
-    // When --html --stdout is requested, pipe the HTML content to stdout instead of reporting file
+    // --html --stdout: the caller wants text on stdout, not a file. Render the HTML in
+    // memory so nothing is created in (or removed from) the output directory, where a
+    // same-named .html of the user's may already exist.
     if (isStdout && options.html && !options.pdf) {
-      const htmlPath = formatResult.results.html?.normal;
-      if (htmlPath) {
-        process.stdout.write(fs.readFileSync(htmlPath, 'utf8'));
-        fs.unlinkSync(htmlPath); // clean up temp file - caller wanted stdout, not a file artifact
+      const rendered = await renderHtmlContent(processedResult, formatGenerationOptions);
+      if (formatGenerationOptions.markdown) {
+        await generateAllFormats(processedResult, { ...formatGenerationOptions, html: false });
       }
+      process.stdout.write(rendered.normal);
       return;
     }
+
+    const formatResult = await generateAllFormats(processedResult, formatGenerationOptions);
 
     // Show generated files
     this.showGeneratedFiles(formatResult.generatedFiles, formatGenerationOptions.highlight);

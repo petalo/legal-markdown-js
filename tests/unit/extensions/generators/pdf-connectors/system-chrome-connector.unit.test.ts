@@ -6,6 +6,9 @@ const mockFsp = vi.hoisted(() => ({
   mkdir: vi.fn().mockResolvedValue(undefined),
   writeFile: vi.fn().mockResolvedValue(undefined),
   unlink: vi.fn().mockResolvedValue(undefined),
+  mkdtemp: vi.fn().mockResolvedValue('/tmp/legal-md-render-unit'),
+  chmod: vi.fn().mockResolvedValue(undefined),
+  rm: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockExecFile = vi.hoisted(() => vi.fn());
@@ -190,10 +193,10 @@ describe('SystemChromeConnector', () => {
       // writeFile should have been called with the HTML (with injected @page CSS)
       expect(mockFsp.writeFile).toHaveBeenCalledTimes(1);
       const [filePath, content, encoding] = mockFsp.writeFile.mock.calls[0];
-      expect(filePath).toMatch(/input-.*\.html$/);
+      expect(filePath).toBe('/tmp/legal-md-render-unit/input.html');
       expect(content).toContain('@page');
       expect(content).toContain('Hello');
-      expect(encoding).toBe('utf8');
+      expect(encoding).toEqual({ mode: 0o600 });
 
       // writeFile must be called before spawn
       const writeOrder = mockFsp.writeFile.mock.invocationCallOrder[0];
@@ -201,7 +204,7 @@ describe('SystemChromeConnector', () => {
       expect(writeOrder).toBeLessThan(spawnOrder);
     });
 
-    it('cleans up temp file after generation', async () => {
+    it('cleans up the private temp directory after generation', async () => {
       mockFs.existsSync.mockImplementation(
         (p: string) =>
           p === '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -219,13 +222,17 @@ describe('SystemChromeConnector', () => {
       const connector = new SystemChromeConnector('darwin');
       await connector.generatePdf('<h1>hi</h1>', '/tmp/out.pdf', DEFAULT_PDF_OPTIONS);
 
-      // unlink should be called with the same temp file path that was written
-      expect(mockFsp.unlink).toHaveBeenCalledTimes(1);
-      const writtenPath = mockFsp.writeFile.mock.calls[0][0];
-      expect(mockFsp.unlink).toHaveBeenCalledWith(writtenPath);
+      // the whole per-run directory (document and browser profile) is removed
+      expect(mockFsp.mkdtemp).toHaveBeenCalledTimes(1);
+      expect(mockFsp.rm).toHaveBeenCalledTimes(1);
+      expect(mockFsp.rm).toHaveBeenCalledWith('/tmp/legal-md-render-unit', {
+        recursive: true,
+        force: true,
+      });
+      expect(mockFsp.unlink).not.toHaveBeenCalled();
     });
 
-    it('cleans up temp file even when spawn fails', async () => {
+    it('cleans up the temp directory even when spawn fails', async () => {
       mockFs.existsSync.mockImplementation(
         (p: string) =>
           p === '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
@@ -245,8 +252,47 @@ describe('SystemChromeConnector', () => {
         connector.generatePdf('<h1>hi</h1>', '/tmp/out.pdf', DEFAULT_PDF_OPTIONS)
       ).rejects.toThrow('exited with code 1');
 
-      // unlink should still be called in the finally block
-      expect(mockFsp.unlink).toHaveBeenCalledTimes(1);
+      // removal still happens in the finally block
+      expect(mockFsp.rm).toHaveBeenCalledTimes(1);
+    });
+
+    it('gives each run its own browser profile inside the private directory', async () => {
+      mockFs.existsSync.mockImplementation(
+        (p: string) =>
+          p === '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      );
+      mockSpawn.mockReturnValue({
+        on: vi.fn((event: string, handler: Function) => {
+          if (event === 'exit') setTimeout(() => handler(0), 0);
+        }),
+      });
+
+      const connector = new SystemChromeConnector('darwin');
+      await connector.generatePdf('<h1>hi</h1>', '/tmp/out.pdf', DEFAULT_PDF_OPTIONS);
+
+      const args: string[] = mockSpawn.mock.calls[0][1];
+      expect(args).toContain('--user-data-dir=/tmp/legal-md-render-unit/profile');
+    });
+
+    it('stops a renderer that does not answer and removes the temp directory (F81)', async () => {
+      mockFs.existsSync.mockImplementation(
+        (p: string) =>
+          p === '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      );
+      const kill = vi.fn();
+      // never emits 'exit': a stuck browser
+      mockSpawn.mockReturnValue({ on: vi.fn(), kill });
+
+      const connector = new SystemChromeConnector('darwin');
+      await expect(
+        connector.generatePdf('<h1>hi</h1>', '/tmp/out.pdf', {
+          ...DEFAULT_PDF_OPTIONS,
+          timeoutMs: 20,
+        })
+      ).rejects.toThrow(/did not finish within/);
+
+      expect(kill).toHaveBeenCalledWith('SIGKILL');
+      expect(mockFsp.rm).toHaveBeenCalledTimes(1);
     });
   });
 });
