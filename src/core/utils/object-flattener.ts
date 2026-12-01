@@ -41,6 +41,9 @@
 import { ProcessingError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 
+/** Path segments that would address the prototype chain. */
+const UNSAFE_KEY_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
 /**
  * Numeric typed array constructors (Issue #141)
  * These types should be treated as atomic values during flattening/merging
@@ -272,21 +275,31 @@ export function unflattenObject(flattened: Record<string, unknown>): unknown {
     return flattened;
   }
 
-  const result: Record<string, unknown> = {};
+  // Null-prototype containers: a key such as `a.__proto__.x` can never reach
+  // Object.prototype through them.
+  const result: Record<string, unknown> = Object.create(null);
 
   for (const [key, value] of Object.entries(flattened)) {
     const parts = key.split('.');
+
+    // Keys that name the prototype chain are dropped in any segment.
+    if (parts.some(part => UNSAFE_KEY_SEGMENTS.has(part))) {
+      logger.warn(`Ignoring frontmatter key with a reserved segment: ${key}`);
+      continue;
+    }
+
     let current: Record<string, unknown> = result;
 
     // Navigate/create the nested structure
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i];
+      const existing = current[part];
 
-      if (!(part in current)) {
-        current[part] = {};
-      } else if (typeof current[part] !== 'object' || Array.isArray(current[part])) {
+      if (existing === undefined) {
+        current[part] = Object.create(null);
+      } else if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) {
         // If there's a conflict (primitive/array vs object), object wins
-        current[part] = {};
+        current[part] = Object.create(null);
       }
 
       current = current[part] as Record<string, unknown>;
