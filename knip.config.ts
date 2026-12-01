@@ -36,10 +36,6 @@ const config: KnipConfig = {
     // Vite alias target for browser bundle — injected at build time, not a direct import
     'src/utils/browser-shims.ts',
   ],
-  ignoreBinaries: [
-    // Used in CI via npx, not a package dependency
-    'audit-ci',
-  ],
 };
 
 export default config;

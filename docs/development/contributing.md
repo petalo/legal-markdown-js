@@ -86,9 +86,7 @@ src/
 │   └── commands/          # Individual CLI commands
 ├── web/                    # Web interface components
 │   ├── bundle.js          # Main web bundle
-│   ├── bundle-standalone.js # Standalone web bundle
-│   ├── index.html         # Main web interface
-│   └── standalone.html    # Standalone web interface
+│   └── index.html         # Main web interface
 ├── browser.ts              # Browser entry point
 ├── types/                  # TypeScript type definitions
 │   ├── core.ts            # Core types and interfaces
@@ -213,7 +211,6 @@ npm run build:watch      # Build in watch mode
 
 # Web Interface
 npm run build:web        # Build web bundles
-npm run build:packages   # Build all packages (web + npm)
 
 # Testing
 npm test                 # Run all tests

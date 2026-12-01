@@ -278,7 +278,7 @@ git checkout -b hotfix/critical-fix
 - **Multi-Node Testing**: Tests on Node 24 and 26
 - **Quality Gates**: TypeScript, ESLint, Prettier, Build
 - **Test Coverage**: Jest with coverage upload to Codecov
-- **Security Audit**: npm audit + audit-ci
+- **Security Audit**: `npm audit --audit-level high --omit=dev` (fails the job)
 
 #### Release Workflow (`.github/workflows/release.yml`)
 
@@ -411,8 +411,8 @@ import { logger } from '@utils/logger';
 
 ### 3. Security Monitoring
 
-- **npm audit**: Runs in CI
-- **audit-ci**: Fails CI on high/critical vulnerabilities
+- **npm audit**: `npm audit --audit-level high --omit=dev` runs in CI and fails
+  on any high or critical advisory in production dependencies
 - **Dependabot**: Security updates
 
 ## Troubleshooting

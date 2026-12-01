@@ -1,17 +1,17 @@
 name: Release
 
+# One workflow does the whole release: semantic-release tags and publishes to
+# npm, then the same run builds the macOS binaries, publishes them with
+# SHA256SUMS and install.sh, checks they are all there and updates Homebrew.
+# (A separate workflow triggered by `release: created` never fires when the
+# release is created with the default GITHUB_TOKEN.)
+
 on:
   push:
     branches: [main]
-  # Trigger on release creation for package uploads
-  release:
-    types: [created]
 
 permissions:
-  contents: write
-  issues: write
-  pull-requests: write
-  id-token: write
+  contents: read
 
 env:
   RELEASE_NODE_VERSION: 24.x
@@ -19,184 +19,174 @@ env:
 jobs:
   release:
     name: Release
-    runs-on: ubuntu-latest
-    if: github.event_name == 'push' && !contains(github.event.head_commit.message, 'skip ci')
+    runs-on: ubuntu-24.04
+    if: ${{ !contains(github.event.head_commit.message, 'skip ci') }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+      # Trusted publishing: npm exchanges this OIDC token for a short-lived
+      # publish credential and records provenance. No npm token is stored.
+      id-token: write
+    outputs:
+      released: ${{ steps.detect.outputs.released }}
+      tag: ${{ steps.detect.outputs.tag }}
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           fetch-depth: 0
           token: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ env.RELEASE_NODE_VERSION }}
           cache: 'npm'
           registry-url: 'https://registry.npmjs.org'
 
+      # Dependency install scripts never run in a job that holds credentials.
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
 
-      - name: Install WeasyPrint for PDF generation
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y weasyprint
-          weasyprint --version
-
-      - name: Install Chrome for PDF generation
-        run: |
-          mkdir -p ~/.cache/puppeteer-global
-          timeout 300 bash -c 'PUPPETEER_CACHE_DIR=~/.cache/puppeteer-global npx puppeteer browsers install chrome' || \
-          timeout 300 bash -c 'PUPPETEER_CACHE_DIR=~/.cache/puppeteer-global npx puppeteer browsers install chrome'
-          find ~/.cache -name "*chrome*" -type d | head -5 || echo "No chrome directories found"
-
+      # The test suite already gated the merge in CI; this job only builds
+      # what semantic-release publishes.
       - name: Build
         run: npm run build
 
-      - name: Validate test settings
-        run: npm run test:settings
-
-      - name: Test
-        run: npm run test
-        env:
-          VITEST_TEST_TIMEOUT: 45000
-          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
-
-      - name: Build packages
-        run: npm run build:packages
-
-      - name: Get package info
-        id: package-info
-        run: |
-          echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
-          echo "name=$(node -p "require('./package.json').name")" >> $GITHUB_OUTPUT
-
       - name: Release
+        run: npx semantic-release
         env:
           GITHUB_TOKEN: ${{ secrets.RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: npx semantic-release
+          NPM_CONFIG_PROVENANCE: 'true'
 
-  # Separate job for package uploads on release creation
-  upload-packages:
-    name: Upload Release Packages
-    runs-on: ubuntu-latest
-    if: github.event_name == 'release' && github.event.action == 'created'
+      # semantic-release leaves the new tag on HEAD (the release commit).
+      # No tag on HEAD means nothing was released.
+      - name: Detect new release
+        id: detect
+        run: |
+          tag=$(git tag --points-at HEAD | grep -E '^v[0-9]' | head -n 1 || true)
+          if [ -n "$tag" ]; then
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
 
+  binaries:
+    name: Build macOS binaries
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
+      - name: Checkout release tag
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ env.RELEASE_NODE_VERSION }}
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Build packages
-        run: npm run build:packages
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
       - name: Build macOS binaries
         run: npm run build:binary:all
 
-      - name: Get package info
-        id: package-info
+      - name: Upload binaries
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: macos-binaries
+          path: |
+            dist/bin/legal-md-macos-arm64
+            dist/bin/legal-md-macos-x64
+          if-no-files-found: error
+
+  publish-assets:
+    name: Publish release assets
+    needs: [release, binaries]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      # Only the scripts are needed here; no dependencies are installed.
+      - name: Checkout release tag
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.release.outputs.tag }}
+          persist-credentials: false
+
+      - name: Download binaries
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: macos-binaries
+          path: assets
+
+      - name: Generate SHA256SUMS
+        working-directory: assets
         run: |
-          echo "version=$(node -p "require('./package.json').version")" >> $GITHUB_OUTPUT
+          sha256sum legal-md-macos-arm64 legal-md-macos-x64 > SHA256SUMS
+          cat SHA256SUMS
 
-      - name: Upload Web Package
-        uses: actions/upload-release-asset@v1
-        if: ${{ hashFiles('packages/legal-markdown-web-v*.zip') != '' }}
+      - name: Upload assets to the release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./packages/legal-markdown-web-v${{ steps.package-info.outputs.version }}.zip
-          asset_name: legal-markdown-web-v${{ steps.package-info.outputs.version }}.zip
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release upload "$TAG" \
+            assets/legal-md-macos-arm64 \
+            assets/legal-md-macos-x64 \
+            assets/SHA256SUMS \
+            scripts/install.sh \
+            --clobber --repo "$GITHUB_REPOSITORY"
 
-      - name: Upload CLI Package
-        uses: actions/upload-release-asset@v1
-        if: ${{ hashFiles('packages/legal-markdown-cli-v*.zip') != '' }}
+      - name: Verify the release has every asset
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./packages/legal-markdown-cli-v${{ steps.package-info.outputs.version }}.zip
-          asset_name: legal-markdown-cli-v${{ steps.package-info.outputs.version }}.zip
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: sh scripts/verify-release-assets.sh "$TAG"
 
-      - name: Upload Complete Package
-        uses: actions/upload-release-asset@v1
-        if: ${{ hashFiles('packages/legal-markdown-complete-v*.zip') != '' }}
+  homebrew:
+    name: Update Homebrew tap
+    needs: [release, publish-assets]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Read checksums from the release
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./packages/legal-markdown-complete-v${{ steps.package-info.outputs.version }}.zip
-          asset_name: legal-markdown-complete-v${{ steps.package-info.outputs.version }}.zip
-          asset_content_type: application/zip
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release.outputs.tag }}
+        run: |
+          gh release download "$TAG" --pattern SHA256SUMS --repo "$GITHUB_REPOSITORY"
+          cat SHA256SUMS
 
-      - name: Upload Release Info
-        uses: actions/upload-release-asset@v1
-        if: ${{ hashFiles('packages/release-info.json') != '' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./packages/release-info.json
-          asset_name: release-info.json
-          asset_content_type: application/json
-
-      - name: Upload install script
-        uses: actions/upload-release-asset@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./scripts/install.sh
-          asset_name: install.sh
-          asset_content_type: text/plain
-
-      - name: Upload macOS binary (Apple Silicon)
-        uses: actions/upload-release-asset@v1
-        if: ${{ hashFiles('dist/bin/legal-md-macos-arm64') != '' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./dist/bin/legal-md-macos-arm64
-          asset_name: legal-md-macos-arm64
-          asset_content_type: application/octet-stream
-
-      - name: Upload macOS binary (Intel)
-        uses: actions/upload-release-asset@v1
-        if: ${{ hashFiles('dist/bin/legal-md-macos-x64') != '' }}
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          upload_url: ${{ github.event.release.upload_url }}
-          asset_path: ./dist/bin/legal-md-macos-x64
-          asset_name: legal-md-macos-x64
-          asset_content_type: application/octet-stream
-
-      - name: Update Homebrew tap
+      - name: Update formula
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAG: ${{ needs.release.outputs.tag }}
         run: |
-          VERSION=${{ steps.package-info.outputs.version }}
-          SHA256_ARM64=$(sha256sum dist/bin/legal-md-macos-arm64 | awk '{print $1}')
-          SHA256_X64=$(sha256sum dist/bin/legal-md-macos-x64 | awk '{print $1}')
+          VERSION="${TAG#v}"
+          SHA256_ARM64=$(awk '$2 == "legal-md-macos-arm64" {print $1}' SHA256SUMS)
+          SHA256_X64=$(awk '$2 == "legal-md-macos-x64" {print $1}' SHA256SUMS)
+          [ -n "$SHA256_ARM64" ] && [ -n "$SHA256_X64" ] || { echo "Missing checksums" >&2; exit 1; }
 
-          git clone https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/petalo/homebrew-legal-markdown.git tap
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/petalo/homebrew-legal-markdown.git" tap
           cd tap
 
           sed -i "s/version \".*\"/version \"${VERSION}\"/" Formula/legal-md.rb
