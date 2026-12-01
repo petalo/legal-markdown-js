@@ -44,10 +44,10 @@ import {
 import { CliService } from '../service.js';
 import * as path from 'path';
 import { RESOLVED_PATHS } from '../../constants/index.js';
-import { getPackageVersion } from '../utils/version.js';
+import { getPackageVersion } from '../../utils/package-resources.js';
 import { loadConfig } from '../../config/index.js';
 
-const version = getPackageVersion('../../../package.json');
+const version = getPackageVersion();
 
 /**
  * Continue interactive flow from a selected file

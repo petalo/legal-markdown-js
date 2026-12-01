@@ -15,15 +15,13 @@ import {
   type IPageSizeAttributes,
 } from 'docx';
 import { logger } from '../../utils/logger.js';
+import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
 import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
 import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
 import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
 import { fetchRemoteAsset, isRemoteAsset } from './docx/remote-assets.js';
 import type { MarkdownString } from '../../types/content-formats.js';
-import { getCurrentDir } from '../../utils/esm-utils.js';
-
-const MODULE_DIR = getCurrentDir();
 
 const PAGE_SIZES: Record<'A4' | 'Letter' | 'Legal', { width: number; height: number }> = {
   A4: { width: 11906, height: 16838 },
@@ -107,35 +105,6 @@ async function readCssFile(cssPath: string | undefined): Promise<string> {
     });
     return '';
   }
-}
-
-async function resolveFirstReadablePath(candidates: string[]): Promise<string | undefined> {
-  for (const candidate of candidates) {
-    try {
-      await fs.access(candidate);
-      return candidate;
-    } catch {
-      // Continue to next candidate.
-    }
-  }
-
-  return undefined;
-}
-
-function getDefaultCssCandidates(): string[] {
-  return [
-    path.join(RESOLVED_PATHS.STYLES_DIR, 'default.css'),
-    path.join(process.cwd(), 'src', 'styles', 'default.css'),
-    path.resolve(MODULE_DIR, '..', '..', 'styles', 'default.css'),
-  ];
-}
-
-function getHighlightCssCandidates(): string[] {
-  return [
-    path.join(RESOLVED_PATHS.STYLES_DIR, 'highlight.css'),
-    path.join(process.cwd(), 'src', 'styles', 'highlight.css'),
-    path.resolve(MODULE_DIR, '..', '..', 'styles', 'highlight.css'),
-  ];
 }
 
 function detectLogoFromCss(cssContent: string): string | null {
@@ -311,19 +280,13 @@ async function createFooter(options: {
 async function resolveCssBundle(
   options: DocxGeneratorOptions
 ): Promise<{ combined: string; baseCss: string }> {
-  const baseCssPath =
-    options.cssPath ??
-    (await resolveFirstReadablePath(getDefaultCssCandidates())) ??
-    path.join(RESOLVED_PATHS.STYLES_DIR, 'default.css');
-  const baseCss = await readCssFile(baseCssPath);
+  const baseCss = options.cssPath ? await readCssFile(options.cssPath) : getDefaultCss();
 
   let combined = baseCss;
   if (options.includeHighlighting) {
-    const highlightPath =
-      options.highlightCssPath ??
-      (await resolveFirstReadablePath(getHighlightCssCandidates())) ??
-      path.join(RESOLVED_PATHS.STYLES_DIR, 'highlight.css');
-    const highlightCss = await readCssFile(highlightPath);
+    const highlightCss = options.highlightCssPath
+      ? await readCssFile(options.highlightCssPath)
+      : getHighlightCss();
     if (highlightCss) {
       combined += `\n${highlightCss}`;
     }

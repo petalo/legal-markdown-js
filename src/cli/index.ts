@@ -47,7 +47,7 @@ import type { LegalMarkdownOptions } from '../types.js';
 import { CliService } from './service.js';
 import { FileNotFoundError, OutputCollisionError, PdfDependencyError } from '../errors/index.js';
 import { RESOLVED_PATHS } from '../constants/index.js';
-import { getPackageVersion } from './utils/version.js';
+import { getPackageVersion } from '../utils/package-resources.js';
 import { createPrivateTempDir } from '../utils/private-temp-dir.js';
 import {
   clearConfigCache,
@@ -60,7 +60,7 @@ import {
 import type { PdfConnectorPreference } from '../extensions/generators/pdf-connectors/index.js';
 import { LLMS_TXT } from '../generated/llms-txt.js';
 
-const version = getPackageVersion('../../package.json');
+const version = getPackageVersion();
 
 function printLlmsTxt(): void {
   process.stdout.write(LLMS_TXT);

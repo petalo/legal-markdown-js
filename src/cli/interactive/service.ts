@@ -21,21 +21,6 @@ import {
 } from '../../core/pipeline/index.js';
 
 /**
- * Get the path to the highlight CSS file from the package
- * Works in both CommonJS and ESM environments
- */
-function getHighlightCssPath(): string {
-  const isEsm = typeof __filename === 'undefined' || typeof __dirname === 'undefined';
-
-  if (!isEsm && typeof __dirname !== 'undefined') {
-    return path.resolve(__dirname, '..', '..', 'styles', 'highlight.css');
-  }
-
-  // Fallback for ESM environments
-  return path.join(process.cwd(), 'src', 'styles', 'highlight.css');
-}
-
-/**
  * Interactive service for processing documents with user-selected configuration
  *
  * This class serves as an adapter between the interactive CLI configuration
@@ -150,7 +135,6 @@ export class InteractiveService {
       });
 
       // PHASE 3: Generate all formats from cached result (NO re-processing!)
-      const highlightCssPath = getHighlightCssPath();
       const cssPath = context.options.cssPath ?? processingOptions.css;
 
       const formatGenerationOptions = buildFormatGenerationOptions(context.options, {
@@ -169,7 +153,6 @@ export class InteractiveService {
         metadata: outputFormats.metadata,
         highlight: processingOptions.highlight,
         cssPath,
-        highlightCssPath,
         title: outputFilename,
         format: processingOptions.format,
         landscape: processingOptions.landscape,

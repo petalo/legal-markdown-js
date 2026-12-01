@@ -59,21 +59,6 @@ import * as fs from 'fs';
 import { getConfig } from '../config/index.js';
 
 /**
- * Get the path to the highlight CSS file from the package
- * Works in both CommonJS and ESM environments
- */
-function getHighlightCssPath(): string {
-  const isEsm = typeof __filename === 'undefined' || typeof __dirname === 'undefined';
-
-  if (!isEsm && typeof __dirname !== 'undefined') {
-    return path.resolve(__dirname, '..', 'styles', 'highlight.css');
-  }
-
-  // Fallback for ESM environments
-  return path.join(process.cwd(), 'src', 'styles', 'highlight.css');
-}
-
-/**
  * Extended options interface for CLI operations
  *
  * @interface CliOptions
@@ -426,8 +411,6 @@ export class CliService {
     // PHASE 3: Generate all formats from cached result (NO re-processing!)
     // IMPORTANT: Use context.options instead of options parameter
     // because force-commands may have modified values (e.g. highlight, pdf, html, css)
-    const highlightCssPath = getHighlightCssPath();
-
     const formatGenerationOptions = buildFormatGenerationOptions(context.options, {
       outputDir: dirName,
       baseFilename: baseName,
@@ -441,7 +424,6 @@ export class CliService {
       metadata: options.exportMetadata,
       highlight: options.highlight,
       cssPath,
-      highlightCssPath,
       title: options.title || baseName,
       format: options.format,
       landscape: options.landscape,

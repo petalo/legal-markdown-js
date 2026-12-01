@@ -3,6 +3,7 @@
  * Creates the generated, git-ignored sources under src/generated/:
  *
  *   - llms-txt.ts          the bundled llms.txt, regenerated from ./llms.txt
+ *   - package-assets.ts    default/highlight stylesheets and the package version
  *   - embedded-assets.ts   empty stub; the binary build fills it with the
  *                          playground assets and this script resets it after
  *
@@ -26,6 +27,11 @@ export const EMBEDDED_WEB_ASSETS: AssetMap = {};
 `;
 
 execFileSync(process.execPath, [path.join(__dirname, 'generate-llms-module.cjs')], {
+  cwd: rootDir,
+  stdio: 'inherit',
+});
+
+execFileSync(process.execPath, [path.join(__dirname, 'generate-package-assets.cjs')], {
   cwd: rootDir,
   stdio: 'inherit',
 });

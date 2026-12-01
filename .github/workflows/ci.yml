@@ -170,7 +170,7 @@ jobs:
         run: node scripts/smoke-binary-docx.mjs dist/bin/legal-md-macos-arm64 --runs 20 --timeout 60
 
       - name: Binary e2e tests
-        run: npx vitest run tests/e2e/cli-params.e2e.test.ts tests/e2e/cli-flag-coverage.e2e.test.ts tests/e2e/docx-remote-assets.e2e.test.ts -t binary
+        run: npx vitest run tests/e2e/cli-params.e2e.test.ts tests/e2e/cli-flag-coverage.e2e.test.ts tests/e2e/docx-remote-assets.e2e.test.ts tests/e2e/package-assets.e2e.test.ts -t binary
         env:
           LEGAL_MD_BINARY: dist/bin/legal-md-macos-arm64
 
