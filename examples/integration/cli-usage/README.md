@@ -37,4 +37,3 @@ patterns and options.
 ## 💡 Learn more
 
 - [CLI Reference](../../../docs/cli_reference.md)
-- [Batch Processing Guide](../../../docs/advanced/batch-processing.md)

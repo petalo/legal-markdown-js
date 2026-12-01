@@ -932,8 +932,5 @@ Report vulnerabilities privately, not in public issues. See
 
 - [Configuration](../advanced/configuration.md) - Security-related configuration
   options
-- [Error Handling](../advanced/error-handling.md) - Secure error handling
-  practices
 - [Development Guidelines](../development/development-guidelines.md) - Secure
   development practices
-- [Troubleshooting](troubleshooting.md) - Security-related troubleshooting

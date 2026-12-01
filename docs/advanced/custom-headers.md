@@ -681,5 +681,4 @@ level-indent: 2.5
 - [Headers & Numbering](../features/headers-numbering.md) - Basic header
   functionality
 - [YAML Frontmatter](../features/yaml-frontmatter.md) - Configuration syntax
-- [Best Practices](best-practices.md) - Document organization guidelines
 - [Configuration](configuration.md) - Global and project settings

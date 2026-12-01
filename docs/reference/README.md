@@ -6,7 +6,6 @@ Additional reference materials and resources for Legal Markdown JS.
 
 - [Security](security.md) - Security considerations and best practices
 - [Versioning](versioning.md) - Version management and compatibility
-- [Troubleshooting](troubleshooting.md) - Common issues and solutions
 
 ## Quick Reference Links
 

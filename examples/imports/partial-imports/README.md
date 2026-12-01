@@ -35,4 +35,3 @@ Importing external markdown files into documents using the @import syntax.
 ## 💡 Learn more
 
 - [Partial Imports Guide](../../../docs/features/partial-imports.md)
-- [Best Practices](../../../docs/advanced/best-practices.md)
