@@ -80,6 +80,31 @@ try {
     'dist has no .cjs/.d.cts files'
   );
 
+  // 2b. Production dependencies: nothing that only the pre-bundled playground or the
+  // development tooling uses may be installed for library consumers.
+  const devOnly = [
+    'react',
+    'react-dom',
+    'radix-ui',
+    'lucide-react',
+    'class-variance-authority',
+    'clsx',
+    'tailwind-merge',
+    'next-themes',
+    'react-resizable-panels',
+    'sonner',
+    'jszip',
+    'tsx',
+    '@types/js-beautify',
+  ];
+  const leaked = Object.keys(installedPkg.dependencies ?? {}).filter(name =>
+    devOnly.includes(name)
+  );
+  check(
+    leaked.length === 0,
+    `dependencies has no playground UI or dev-only packages${leaked.length ? ` (found: ${leaked.join(', ')})` : ''}`
+  );
+
   // 3. Every public export resolves at runtime (ESM import) from outside the repo.
   const exportKeys = Object.keys(installedPkg.exports);
   const runtimeProbe = `

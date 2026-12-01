@@ -65,7 +65,10 @@ packages/
 .cache-loader/
 .tmp/
 .temp/
-*temp*/
+temp/
+temp-*/
+*-temp/
+*_temp/
 *tmp*/
 
 # Temporary files
