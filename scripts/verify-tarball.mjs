@@ -168,6 +168,27 @@ try {
     `runtime exports resolve from the installed tarball${probeFailures.length ? ': ' + probeFailures.join('; ') : ''}`
   );
 
+  // 3b. Package resources: the version and the stylesheets come from the installed
+  // package, not from the working directory (an empty directory, outside the repo).
+  const emptyCwd = join(workDir, 'empty-cwd');
+  mkdirSync(emptyCwd);
+  const bin = join(installed, installedPkg.bin['legal-md']);
+  const cliVersion = run(process.execPath, [bin, '--version'], emptyCwd).trim();
+  check(
+    cliVersion === pkg.version,
+    `legal-md --version prints ${pkg.version} from an empty directory (got ${cliVersion})`
+  );
+  writeFileSync(join(emptyCwd, 'x.md'), 'Hello {{missing}}\n');
+  run(process.execPath, [bin, 'x.md', '--html', '--highlight'], emptyCwd);
+  const plainHtml = readFileSync(join(emptyCwd, 'x.html'), 'utf8');
+  const markedHtml = readFileSync(join(emptyCwd, 'x.HIGHLIGHT.html'), 'utf8');
+  check(plainHtml.includes('font-family'), 'x.html embeds the default stylesheet');
+  check(
+    markedHtml.includes('.imported-value') && !plainHtml.includes('.imported-value'),
+    'x.HIGHLIGHT.html embeds the highlight stylesheet and x.html does not'
+  );
+  check(!plainHtml.includes('placehold.co'), 'x.html has no remote logo URL');
+
   // 4. Types: a consumer importing public names typechecks under NodeNext.
   writeFileSync(
     join(consumer, 'consumer.ts'),

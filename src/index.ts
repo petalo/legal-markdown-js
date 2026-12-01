@@ -51,7 +51,6 @@ import {
   type PdfOptions,
 } from './extensions/generators/pdf-connectors/index.js';
 import * as fs from 'fs/promises';
-import path from 'path';
 
 /**
  * Process Legal Markdown content using the canonical async remark pipeline.
@@ -120,8 +119,7 @@ export async function generateHtml(
 
     return htmlGenerator.generateHtml(result.content, {
       cssPath: options.cssPath,
-      highlightCssPath:
-        options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+      highlightCssPath: options.highlightCssPath,
       includeHighlighting: options.includeHighlighting,
       title:
         options.title ||
@@ -155,8 +153,7 @@ async function generateHtmlLegacy(
   // Generate HTML
   return htmlGenerator.generateHtml(processed.content, {
     cssPath: options.cssPath,
-    highlightCssPath:
-      options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+    highlightCssPath: options.highlightCssPath,
     includeHighlighting: options.includeHighlighting,
     title: options.title,
     metadata: processed.metadata,
@@ -191,8 +188,7 @@ async function generatePdfFromProcessedMarkdown(
   if (connector.name === 'puppeteer') {
     return pdfGenerator.generatePdf(processedContent, outputPath, {
       cssPath: options.cssPath,
-      highlightCssPath:
-        options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+      highlightCssPath: options.highlightCssPath,
       includeHighlighting: options.includeHighlighting,
       title,
       metadata,
@@ -205,8 +201,7 @@ async function generatePdfFromProcessedMarkdown(
 
   const html = await htmlGenerator.generateHtml(processedContent, {
     cssPath: options.cssPath,
-    highlightCssPath:
-      options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+    highlightCssPath: options.highlightCssPath,
     includeHighlighting: options.includeHighlighting,
     title,
     metadata,
@@ -389,8 +384,7 @@ export async function generateDocx(
 
     return docxGenerator.generateDocx(result.content, outputPath, {
       cssPath: options.cssPath,
-      highlightCssPath:
-        options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+      highlightCssPath: options.highlightCssPath,
       includeHighlighting: options.includeHighlighting,
       title:
         options.title ||
@@ -434,8 +428,7 @@ async function generateDocxLegacy(
 
   return docxGenerator.generateDocx(processed.content, outputPath, {
     cssPath: options.cssPath,
-    highlightCssPath:
-      options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+    highlightCssPath: options.highlightCssPath,
     includeHighlighting: options.includeHighlighting,
     title: options.title,
     metadata: processed.metadata,

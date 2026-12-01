@@ -100,7 +100,7 @@ describe('public generatePdf connector routing', () => {
     expect(resolveConnectorMock).toHaveBeenCalledWith('auto');
     expect(puppeteerPdfMock).toHaveBeenCalledWith('# Agreement', '/tmp/generated.pdf', {
       cssPath: undefined,
-      highlightCssPath: expect.stringContaining('src/styles/highlight.css'),
+      highlightCssPath: undefined,
       includeHighlighting: undefined,
       title: 'Agreement Title',
       metadata: { title: 'Agreement Title' },

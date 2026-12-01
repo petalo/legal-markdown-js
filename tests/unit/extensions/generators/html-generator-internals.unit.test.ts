@@ -11,6 +11,7 @@
 import * as cheerio from 'cheerio';
 import * as fs from 'fs/promises';
 import { vi } from 'vitest';
+import { getDefaultCss } from '../../../../src/utils/package-resources.js';
 import {
   _removeYamlFrontmatter,
   _applyDomTransformations,
@@ -201,16 +202,16 @@ describe('HtmlGenerator internals', () => {
       expect(result).not.toContain('tags');
     });
 
-    it('should load default CSS when useDefaultCss is true', async () => {
-      mockedFs.readFile.mockResolvedValue('/* default styles */');
+    it('should embed the packaged default CSS when useDefaultCss is true', async () => {
       const result = await _buildHtmlDocument({
         body: '',
         css: '',
         title: 'Doc',
         useDefaultCss: true,
       });
-      expect(result).toContain('/* default styles */');
-      expect(mockedFs.readFile).toHaveBeenCalled();
+      expect(result).toContain(getDefaultCss());
+      // The default stylesheet comes from the package, never from the filesystem.
+      expect(mockedFs.readFile).not.toHaveBeenCalled();
     });
 
     it('should include body content', async () => {

@@ -31,9 +31,8 @@
 import { marked } from 'marked';
 import * as cheerio from 'cheerio';
 import * as fs from 'fs/promises';
-import * as path from 'path';
 import { logger } from '../../utils/logger.js';
-import { RESOLVED_PATHS } from '../../constants/index.js';
+import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
 import type { MarkdownString, HtmlString } from '../../types/content-formats.js';
 import { isHtml } from '../../types/content-formats.js';
 import { configureMarkedForLegal, formatHtml } from '../../utils/html-format.js';
@@ -249,8 +248,12 @@ export class HtmlGenerator {
       if (options.cssPath) {
         cssContent += await this.loadCss(options.cssPath);
       }
-      if (options.includeHighlighting && options.highlightCssPath) {
-        cssContent += '\n' + (await this.loadCss(options.highlightCssPath));
+      if (options.includeHighlighting) {
+        cssContent +=
+          '\n' +
+          (options.highlightCssPath
+            ? await this.loadCss(options.highlightCssPath)
+            : getHighlightCss());
       }
 
       // Build complete HTML document
@@ -370,11 +373,7 @@ export class HtmlGenerator {
     const { body, css, title, metadata = {}, useDefaultCss = true } = options;
 
     // Load default CSS only if no custom CSS is provided
-    let defaultCss = '';
-    if (useDefaultCss) {
-      const defaultCssPath = path.join(RESOLVED_PATHS.STYLES_DIR, 'default.css');
-      defaultCss = await this.loadCss(defaultCssPath);
-    }
+    const defaultCss = useDefaultCss ? getDefaultCss() : '';
 
     // Only the closed list of head fields is published (`title` and `lang` are
     // handled separately). The rest of the frontmatter stays out of the HTML.

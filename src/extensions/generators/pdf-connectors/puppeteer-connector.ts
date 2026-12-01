@@ -44,8 +44,10 @@ export class PuppeteerConnector implements PdfConnector {
   async getInfo(): Promise<ConnectorInfo> {
     let version = 'unknown';
     try {
-      const pkg = await import('puppeteer/package.json');
-      version = (pkg as { version?: string }).version ?? 'unknown';
+      const pkg = (await import('puppeteer/package.json', { with: { type: 'json' } })) as {
+        default?: { version?: string };
+      };
+      version = pkg.default?.version ?? 'unknown';
     } catch {
       /* optional import - version unknown is fine */
     }
