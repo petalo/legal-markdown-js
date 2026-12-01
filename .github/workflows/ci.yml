@@ -58,31 +58,28 @@ jobs:
         if: matrix.node-version == 22
         continue-on-error: true
         run: |
-          cat > /tmp/diag.cjs <<'EOS'
+          ls -l /usr/bin/google-chrome* /usr/bin/chromium* /opt/google/chrome/chrome 2>&1 | head
+          /usr/bin/google-chrome --version 2>&1 | head -2
+          cat > diag.cjs <<'EOS'
           const puppeteer = require('puppeteer');
           (async () => {
-            const sets = {
-              app: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-accelerated-2d-canvas','--no-first-run','--no-zygote','--single-process','--disable-gpu'],
-              nosingle: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--no-first-run','--no-zygote','--disable-gpu'],
-              nozygote_nosingle: ['--no-sandbox','--disable-gpu']
-            };
-            for (const [k, args] of Object.entries(sets)) {
-              console.log('=== ' + k);
+            const args = ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-accelerated-2d-canvas','--no-first-run','--no-zygote','--single-process','--disable-gpu'];
+            for (const exe of ['/usr/bin/google-chrome', puppeteer.executablePath()]) {
+              console.log('=== ' + exe);
               try {
-                const b = await puppeteer.launch({ headless: true, args, dumpio: true, timeout: 15000 });
+                const b = await puppeteer.launch({ headless: true, args, executablePath: exe, dumpio: true, timeout: 15000 });
                 const p = await b.newPage();
                 await p.setContent('<h1>x</h1>');
                 const pdf = await p.pdf();
-                console.log('RESULT ' + k + ' OK pdf bytes=' + pdf.length);
+                console.log('RESULT OK pdf bytes=' + pdf.length);
                 await b.close();
-              } catch (e) { console.log('RESULT ' + k + ' FAIL ' + e.message.split('\n')[0]); }
+              } catch (e) { console.log('RESULT FAIL ' + e.message.split('\n')[0]); }
             }
             process.exit(0);
           })();
           EOS
-          cp /tmp/diag.cjs ./diag.cjs
           export PUPPETEER_CACHE_DIR=$HOME/.cache/puppeteer-global
-          timeout -s KILL 120 node diag.cjs 2>&1 | grep -vE "dbus" | cut -c1-240 | tail -60 || true
+          timeout -s KILL 90 node diag.cjs 2>&1 | grep -vE "dbus" | cut -c1-240 | tail -40 || true
           rm -f diag.cjs
 
       - name: Type check
