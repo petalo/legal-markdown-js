@@ -25,6 +25,37 @@ function pdfTitle(file: string): string | undefined {
   return /\/Title \(([^)]*)\)/.exec(raw)?.[1];
 }
 
+/**
+ * Run each test with a TMPDIR of its own. The code under test (and the CLI
+ * child processes, which inherit the environment) then creates its private
+ * render directories there, so assertions about "what exists in the temp dir"
+ * cannot see renders started by other programs, test files or workers that
+ * share the machine's real temp directory.
+ */
+function useOwnTmpdir(): void {
+  const KEYS = ['TMPDIR', 'TEMP', 'TMP'] as const;
+  const saved: Partial<Record<(typeof KEYS)[number], string | undefined>> = {};
+  let ownTmp: string;
+
+  beforeEach(() => {
+    ownTmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-t10-tmp-')));
+    for (const key of KEYS) {
+      saved[key] = process.env[key];
+      process.env[key] = ownTmp;
+    }
+    // os.tmpdir() reads the environment on every call; fail loudly if that ever changes
+    expect(os.tmpdir()).toBe(ownTmp);
+  });
+
+  afterEach(() => {
+    for (const key of KEYS) {
+      if (saved[key] === undefined) delete process.env[key];
+      else process.env[key] = saved[key];
+    }
+    fs.rmSync(ownTmp, { recursive: true, force: true });
+  });
+}
+
 function privateTempDirs(): Set<string> {
   return new Set(fs.readdirSync(os.tmpdir()).filter(name => name.startsWith(PREFIX)));
 }
@@ -32,6 +63,8 @@ function privateTempDirs(): Set<string> {
 describe('E2E: PDF temp files', () => {
   let workDir: string;
   let previousCwd: string;
+
+  useOwnTmpdir();
 
   beforeEach(() => {
     previousCwd = process.cwd();
@@ -140,6 +173,8 @@ describe('E2E: PDF temp files', () => {
 describe('E2E: --html --stdout does not touch files (F3)', () => {
   let dir: string;
   const cli = getBestCliPath();
+
+  useOwnTmpdir();
 
   beforeEach(() => {
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-t10-stdout-'));
