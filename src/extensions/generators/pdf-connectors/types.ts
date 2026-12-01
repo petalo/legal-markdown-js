@@ -11,6 +11,11 @@ export interface PdfOptions {
   landscape?: boolean;
   headerTemplate?: string;
   footerTemplate?: string;
+  /**
+   * Document version. When set, every page carries a footer with `v<version>` and
+   * `Pg: <n> / <total>`; when unset the pages carry no header or footer at all.
+   */
+  version?: string;
   /** Kill the renderer process if it runs longer than this (default 60000) */
   timeoutMs?: number;
 }

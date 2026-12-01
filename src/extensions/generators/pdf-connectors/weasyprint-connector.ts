@@ -2,6 +2,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
+import { buildPageCss } from './page-footer.js';
 import { runRenderProcess } from './run-process.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
@@ -44,11 +45,6 @@ export class WeasyprintConnector implements PdfConnector {
     return Boolean(await this.detectExecutablePath());
   }
 
-  private buildPageCss(options: PdfOptions): string {
-    const size = options.landscape ? `${options.format} landscape` : options.format;
-    return `@page { size: ${size}; margin: ${options.margin.top} ${options.margin.right} ${options.margin.bottom} ${options.margin.left}; }`;
-  }
-
   async generatePdf(html: string, outputPath: string, options: PdfOptions): Promise<void> {
     const executablePath = await this.detectExecutablePath();
     if (!executablePath) {
@@ -59,7 +55,7 @@ export class WeasyprintConnector implements PdfConnector {
 
     await withPrivateTempDir(async tempDir => {
       const tempHtmlPath = await tempDir.writeFile('input.html', html);
-      const tempCssPath = await tempDir.writeFile('print.css', this.buildPageCss(options));
+      const tempCssPath = await tempDir.writeFile('print.css', buildPageCss(options));
 
       const args = [
         '--media-type',

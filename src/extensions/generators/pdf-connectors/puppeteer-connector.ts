@@ -1,5 +1,15 @@
 import { PdfGenerator } from '../pdf-generator.js';
+import { PdfTemplates } from '../pdf-templates.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
+
+/** The version comes from document metadata: it is text, never markup, in the footer. */
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
 
 export class PuppeteerConnector implements PdfConnector {
   public readonly name = 'puppeteer';
@@ -15,13 +25,19 @@ export class PuppeteerConnector implements PdfConnector {
 
   async generatePdf(html: string, outputPath: string, options: PdfOptions): Promise<void> {
     const generator = new PdfGenerator();
+    // A version asks for the footer; without one (or a custom template) the page stays clean
+    const footerTemplate =
+      options.footerTemplate ??
+      (options.version
+        ? PdfTemplates.generateFooterTemplate(escapeHtml(options.version))
+        : undefined);
     await generator.generatePdfFromHtml(html, outputPath, {
       format: options.format,
       margin: options.margin,
       landscape: options.landscape,
       headerTemplate: options.headerTemplate,
-      footerTemplate: options.footerTemplate,
-      displayHeaderFooter: Boolean(options.headerTemplate || options.footerTemplate),
+      footerTemplate,
+      displayHeaderFooter: Boolean(options.headerTemplate || footerTemplate),
     });
   }
 

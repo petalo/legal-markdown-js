@@ -115,6 +115,9 @@ export interface PdfGeneratorOptions extends HtmlGeneratorOptions {
   version?: string;
 }
 
+/** Template that prints nothing, so the browser does not fall back to its own header or footer. */
+const BLANK_PDF_TEMPLATE = '<div></div>';
+
 /**
  * Detects logo filename from CSS file by parsing --logo-filename custom property
  *
@@ -1083,7 +1086,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
-      if (!headerTemplate && !footerTemplate) {
+      if (!headerTemplate && !footerTemplate && options.displayHeaderFooter !== false) {
         // Auto-generate templates based on logo detection and version
         headerTemplate = PdfTemplates.generateHeaderTemplate(logoBase64 || undefined);
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
@@ -1106,8 +1109,13 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
           footerLength: footerTemplate.length,
         });
       } else {
-        // Use manually provided templates
+        // Use manually provided templates, or none when the caller turned them off
         pdfOptions.displayHeaderFooter = options.displayHeaderFooter || false;
+        if (pdfOptions.displayHeaderFooter) {
+          // A side left without a template would show the browser default (date, title, URL)
+          headerTemplate ??= BLANK_PDF_TEMPLATE;
+          footerTemplate ??= BLANK_PDF_TEMPLATE;
+        }
       }
 
       // Set header and footer templates
