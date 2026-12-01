@@ -13,6 +13,9 @@ yarn-error.log*
 # =============================================================================
 dist/
 build/
+
+# Generated sources (scripts/ensure-generated.cjs); never tracked
+src/generated/
 packages/
 *.tsbuildinfo
 
@@ -128,6 +131,9 @@ examples/**/*output*
 # Root-level generated binary artifacts
 /*.pdf
 /web-*.png
+
+# Temporary file bun leaves in the cwd while compiling the binary
+.*.bun-build
 
 
 # =============================================================================

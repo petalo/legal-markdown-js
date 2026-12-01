@@ -9,6 +9,9 @@ export default defineConfig({
     // Global test APIs (no import needed)
     globals: true,
 
+    // Creates the git-ignored generated sources (src/generated/) when missing
+    globalSetup: ['./tests/global-setup.ts'],
+
     // Setup files
     setupFiles: ['./tests/setup.ts'],
 

@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { createServer } from 'http';
 import type { AddressInfo } from 'net';
 import { buildRequestHandler } from '../../../src/cli/playground/index.ts';
-import type { AssetMap } from '../../../src/cli/playground/embedded-assets.ts';
+import type { AssetMap } from '../../../src/generated/embedded-assets.ts';
 
 const MOCK_MAP: AssetMap = {
   '/index.html': {

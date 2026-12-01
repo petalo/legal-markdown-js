@@ -18,8 +18,8 @@ import path from 'path';
 import net from 'net';
 import { exec } from 'child_process';
 import { fileURLToPath } from 'url';
-import { EMBEDDED_WEB_ASSETS } from './embedded-assets.js';
-import type { AssetMap } from './embedded-assets.js';
+import { EMBEDDED_WEB_ASSETS } from '../../generated/embedded-assets.js';
+import type { AssetMap } from '../../generated/embedded-assets.js';
 
 const DEFAULT_PORT = 7891;
 const MAX_TRIES = 10;

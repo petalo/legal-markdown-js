@@ -28,7 +28,34 @@ import {
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
+import * as os from 'os';
+import { spawn } from 'child_process';
 import { asMarkdown } from '../../../../src/types/content-formats';
+
+// The generator tries `npx puppeteer browsers install chrome` into
+// ~/.cache/puppeteer-global when no Chrome is found. No test may reach the
+// real process spawner or the home directory: the install attempt is always
+// answered by a fake child that exits 0 at once, and the home directory is private.
+const { fakeHome } = vi.hoisted(() => ({
+  fakeHome: `${process.env.TMPDIR ?? '/tmp'}/legalmd-pdf-test-home-not-created`,
+}));
+vi.mock('child_process', async importOriginal => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  const { EventEmitter: Emitter } = await import('events');
+  return {
+    ...actual,
+    spawn: vi.fn(() => {
+      const child = new Emitter() as any;
+      child.kill = vi.fn();
+      setImmediate(() => child.emit('close', 0));
+      return child;
+    }),
+  };
+});
+vi.mock('os', async importOriginal => {
+  const actual = await importOriginal<typeof import('os')>();
+  return { ...actual, default: { ...actual, homedir: () => fakeHome }, homedir: () => fakeHome };
+});
 
 // Mock all external dependencies
 vi.mock('puppeteer', () => ({ launch: vi.fn() }), { virtual: true });
@@ -423,6 +450,20 @@ describe('PdfGenerator', () => {
       await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow(
         'Failed to generate PDF'
       );
+    });
+
+    it('should never install a browser or touch the home directory in unit tests', async () => {
+      mockedPuppeteer.launch = vi.fn().mockRejectedValue(new Error('Chrome not found'));
+
+      await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow();
+
+      // The install attempt goes through the faked spawner and the faked home,
+      // so nothing is downloaded and ~/.cache/puppeteer-global is not created.
+      for (const call of vi.mocked(spawn).mock.calls) {
+        expect(call[1]).toEqual(['puppeteer', 'browsers', 'install', 'chrome']);
+      }
+      expect(vi.isMockFunction(spawn)).toBe(true);
+      expect(os.homedir()).toBe(fakeHome);
     });
 
     it(
