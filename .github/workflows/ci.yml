@@ -15,7 +15,11 @@ permissions:
 jobs:
   test:
     name: CI / Test (Node ${{ matrix.node-version }}) (pull_request)
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest now resolves to Ubuntu 26.04, where the Chrome
+    # launched by the PDF tests (with --single-process --no-zygote) hangs and
+    # then dies with TargetCloseError. 24.04 is the image CI was green on.
+    # Revisit together with the Chrome launch flags (see audit task T21).
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         node-version: [20, 22]
