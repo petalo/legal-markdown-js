@@ -20,14 +20,12 @@ export default defineConfig({
       // that tests happen to import, so the CLI entry and other untested
       // modules were absent from the report and the thresholds.
       include: ['src/**/*.ts'],
-      // Measured over every source file (see `include`): 78.7% statements,
-      // 73.5% branches, 81.6% functions, 79.2% lines at the time of writing.
-      // The previous 80% figures only covered files that tests imported.
+      // Measured over every source file (see `include`).
       thresholds: {
-        statements: 77,
-        branches: 70,
+        statements: 80,
+        branches: 80,
         functions: 80,
-        lines: 77,
+        lines: 80,
       },
       exclude: [
         'node_modules/**',
