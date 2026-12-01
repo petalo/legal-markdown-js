@@ -58,14 +58,31 @@ jobs:
         if: matrix.node-version == 22
         continue-on-error: true
         run: |
-          C=$(find ~/.cache/puppeteer-global -name chrome -type f | head -1)
-          $C --version
-          B="--no-sandbox --no-zygote --single-process --disable-gpu --disable-dev-shm-usage"
-          for extra in "--no-proxy-server" "--proxy-server=direct://" "--disable-features=NetworkServiceSandbox,V8ProxyResolver" "--headless=old" "--disable-background-networking --no-proxy-server --disable-component-update"; do
-            echo "=== $extra"
-            timeout -s KILL 20 $C --headless $B $extra --dump-dom about:blank > /tmp/out.txt 2>/tmp/err.txt; echo "exit=$?"
-            head -c 200 /tmp/out.txt; grep -v dbus /tmp/err.txt | tail -3 | cut -c1-220
-          done
+          cat > /tmp/diag.cjs <<'EOS'
+          const puppeteer = require('puppeteer');
+          (async () => {
+            const sets = {
+              app: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-accelerated-2d-canvas','--no-first-run','--no-zygote','--single-process','--disable-gpu'],
+              nosingle: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--no-first-run','--no-zygote','--disable-gpu'],
+              nozygote_nosingle: ['--no-sandbox','--disable-gpu']
+            };
+            for (const [k, args] of Object.entries(sets)) {
+              console.log('=== ' + k);
+              try {
+                const b = await puppeteer.launch({ headless: true, args, dumpio: true, timeout: 15000 });
+                const p = await b.newPage();
+                await p.setContent('<h1>x</h1>');
+                const pdf = await p.pdf();
+                console.log('RESULT ' + k + ' OK pdf bytes=' + pdf.length);
+                await b.close();
+              } catch (e) { console.log('RESULT ' + k + ' FAIL ' + e.message.split('\n')[0]); }
+            }
+            process.exit(0);
+          })();
+          EOS
+          cp /tmp/diag.cjs ./diag.cjs
+          timeout -s KILL 120 node diag.cjs 2>&1 | grep -vE "dbus" | cut -c1-240 | tail -60 || true
+          rm -f diag.cjs
 
       - name: Type check
         run: npm run typecheck
