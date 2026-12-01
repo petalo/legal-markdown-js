@@ -70,16 +70,19 @@ Controls log verbosity during processing.
 
 ```yaml
 logging:
-  level: error
+  level: warn
   debug: false
 ```
 
 | Key             | Type            | Values                        | Default | Description                  |
 | --------------- | --------------- | ----------------------------- | ------- | ---------------------------- |
-| `logging.level` | `string` (enum) | `error` `warn` `info` `debug` | `error` | Minimum log level to display |
+| `logging.level` | `string` (enum) | `error` `warn` `info` `debug` | `warn`  | Minimum log level to display |
 | `logging.debug` | `boolean`       | `true` `false`                | `false` | Enable verbose debug output  |
 
-`logging.level` controls the minimum severity shown. Setting `debug` shows all
+`logging.level` controls the minimum severity shown. Every message goes to
+stderr, so `--stdout` output stays clean. Warnings are shown by default; the
+level is read each time a message is written, so `LOG_LEVEL` and config values
+always apply. Setting `debug` shows all
 messages including internal pipeline steps.
 
 ### `processing`

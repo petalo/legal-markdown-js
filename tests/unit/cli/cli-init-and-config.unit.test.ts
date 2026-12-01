@@ -118,14 +118,14 @@ describe('legal-md config set value handling', () => {
   });
 
   it('shows both the global and the project source when both exist', async () => {
-    await run(['config', 'set', '--global', 'logging.level', 'warn']);
+    await run(['config', 'set', '--global', 'logging.level', 'info']);
     await run(['config', 'set', 'paths.input', 'docs']);
     const result = await run(['config', 'show']);
 
     expect(result.stdout).toContain('(active)');
     expect(result.stdout).toMatch(/Global:.*config\.yaml/);
     expect(result.stdout).toMatch(/Project:.*\.legalmdrc\.yaml/);
-    expect(result.stdout).toMatch(/logging\.level\s+warn\s+\(set\)/);
+    expect(result.stdout).toMatch(/logging\.level\s+info\s+\(set\)/);
     expect(result.stdout).toMatch(/paths\.input\s+docs\s+\(set\)/);
   });
 });

@@ -60,7 +60,7 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
     archive: '.',
   },
   logging: {
-    level: 'error',
+    level: 'warn',
     debug: false,
   },
   processing: {

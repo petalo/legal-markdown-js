@@ -5,7 +5,7 @@ describe('config schema', () => {
     it('has expected default values', () => {
       expect(DEFAULT_CONFIG.pdf.connector).toBe('auto');
       expect(DEFAULT_CONFIG.pdf.format).toBe('A4');
-      expect(DEFAULT_CONFIG.logging.level).toBe('error');
+      expect(DEFAULT_CONFIG.logging.level).toBe('warn');
       expect(DEFAULT_CONFIG.logging.debug).toBe(false);
       expect(DEFAULT_CONFIG.processing.validationMode).toBe('auto');
       expect(DEFAULT_CONFIG.processing.astFieldTracking).toBe(false);
@@ -17,7 +17,7 @@ describe('config schema', () => {
     it('returns defaults when given null/undefined', () => {
       const result = validateConfig(null);
       expect(result.pdf.connector).toBe('auto');
-      expect(result.logging.level).toBe('error');
+      expect(result.logging.level).toBe('warn');
     });
 
     it('returns defaults when given empty object', () => {
