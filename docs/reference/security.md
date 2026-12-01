@@ -289,15 +289,6 @@ class SecureFileSystem {
 }
 ```
 
-#### File Access Restrictions
-
-```bash
-# CLI security flags
-legal-md --restrict-paths ./templates:./documents contract.md output.pdf
-legal-md --no-absolute-paths contract.md output.pdf
-legal-md --validate-imports contract.md output.pdf
-```
-
 ### Import Security
 
 #### Safe Import Patterns
@@ -535,19 +526,6 @@ LEGAL_MD_MAX_FILE_SIZE=10485760
 LEGAL_MD_TIMEOUT=30000
 LEGAL_MD_LOG_LEVEL=info
 LEGAL_MD_AUDIT_LOG=/var/log/legal-md/audit.log
-```
-
-#### CLI Security Flags
-
-```bash
-# Production processing with security restrictions
-legal-md --strict-security \
-         --restrict-paths ./templates:./documents \
-         --no-absolute-paths \
-         --validate-imports \
-         --timeout 30000 \
-         --max-file-size 10MB \
-         contract.md output.pdf
 ```
 
 ### Docker Security

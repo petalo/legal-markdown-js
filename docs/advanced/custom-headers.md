@@ -55,9 +55,6 @@ Test your custom formats:
 ```bash
 # Use debug mode to verify formatting
 legal-md --debug document.md output.md
-
-# Check specific level processing
-legal-md --debug --log-level verbose document.md
 ```
 
 ## Template Variables
@@ -606,10 +603,7 @@ level-two: 'Section %l1.%l2 - {{formatDate @today "YYYY"}}'
 
 ```bash
 # Debug format processing
-legal-md --debug --log-level verbose document.md
-
-# Check specific format
-legal-md --validate-headers document.md
+legal-md --debug document.md output.md
 ```
 
 **Performance issues with complex formats:**
@@ -621,11 +615,8 @@ legal-md --validate-headers document.md
 ### Debug Mode
 
 ```bash
-# Enable comprehensive header debugging
-legal-md --debug --log-headers document.md output.md
-
-# Validate format syntax
-legal-md --validate-format --check-headers document.md
+# Enable debug output while headers are processed
+legal-md --debug document.md output.md
 ```
 
 ## Template Library
