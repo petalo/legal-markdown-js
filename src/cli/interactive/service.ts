@@ -7,17 +7,17 @@
  */
 
 import * as path from 'path';
-import { LegalMarkdownOptions } from '../../types';
-import { RESOLVED_PATHS } from '../../constants/index';
-import { InteractiveConfig, ProcessingResult } from './types';
-import { ArchiveManager } from '../../utils/archive-manager';
-import { readFileSync } from '../../utils/index';
+import { LegalMarkdownOptions } from '../../types.js';
+import { RESOLVED_PATHS } from '../../constants/index.js';
+import { InteractiveConfig, ProcessingResult } from './types.js';
+import { ArchiveManager } from '../../utils/archive-manager.js';
+import { readFileSync } from '../../utils/index.js';
 import {
   buildProcessingContext,
   processLegalMarkdown,
   generateAllFormats,
   buildFormatGenerationOptions,
-} from '../../core/pipeline';
+} from '../../core/pipeline/index.js';
 
 /**
  * Get the path to the highlight CSS file from the package

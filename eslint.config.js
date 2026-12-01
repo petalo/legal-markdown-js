@@ -7,7 +7,7 @@ import globals from 'globals';
 export default [
   // Global ignores (replaces ignorePatterns)
   {
-    ignores: ['dist/', 'dist-cjs/', 'node_modules/', 'coverage/', '**/*.js', '**/*.cjs', '**/*.mjs', 'examples/'],
+    ignores: ['dist/', 'node_modules/', 'coverage/', '**/*.js', '**/*.cjs', '**/*.mjs', 'examples/'],
   },
 
   // Base JS recommended rules

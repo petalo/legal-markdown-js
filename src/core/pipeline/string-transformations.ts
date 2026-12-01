@@ -44,9 +44,9 @@
  * @see Issue #149 - https://github.com/petalo/legal-markdown-js/issues/149
  */
 
-import { processTemplateLoops } from '../../extensions/template-loops';
-import { logger } from '../../utils/logger';
-import type { YamlValue } from '../../types';
+import { processTemplateLoops } from '../../extensions/template-loops.js';
+import { logger } from '../../utils/logger.js';
+import type { YamlValue } from '../../types.js';
 
 /**
  * Options for string-level transformations

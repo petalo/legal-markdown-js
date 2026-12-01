@@ -9,9 +9,9 @@
  */
 
 import Handlebars from 'handlebars';
-import { extensionHelpers } from './helpers/index';
-import { coreHelpers } from '../core/helpers/index';
-import { fieldSpan } from './tracking/field-span';
+import { extensionHelpers } from './helpers/index.js';
+import { coreHelpers } from '../core/helpers/index.js';
+import { fieldSpan } from './tracking/field-span.js';
 import {
   isFieldTrackingEnabled,
   isAstFieldTrackingEnabled,
@@ -21,8 +21,8 @@ import {
   clearHelperInvocationInfo,
   resetLogicBranchCounter,
   nextLogicBranchId,
-} from './tracking/field-tracking-state';
-import { lmFieldToken, lmLogicStartToken, lmLogicEndToken } from './tracking/tracking-token';
+} from './tracking/field-tracking-state.js';
+import { lmFieldToken, lmLogicStartToken, lmLogicEndToken } from './tracking/tracking-token.js';
 
 // Create Handlebars instance
 const handlebarsInstance = Handlebars.create();

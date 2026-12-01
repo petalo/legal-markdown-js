@@ -12,7 +12,6 @@ yarn-error.log*
 # BUILD OUTPUT & COMPILATION
 # =============================================================================
 dist/
-dist-cjs/
 build/
 packages/
 *.tsbuildinfo

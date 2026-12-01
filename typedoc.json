@@ -2,7 +2,7 @@
   "$schema": "https://typedoc.org/schema.json",
   "entryPoints": ["src/index.ts"],
   "out": "docs/api",
-  "tsconfig": "tsconfig.esm.json",
+  "tsconfig": "tsconfig.json",
   "excludePrivate": true,
   "excludeProtected": true,
   "excludeInternal": true,

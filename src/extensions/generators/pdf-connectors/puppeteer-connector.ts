@@ -1,5 +1,5 @@
-import { PdfGenerator } from '../pdf-generator';
-import type { ConnectorInfo, PdfConnector, PdfOptions } from './types';
+import { PdfGenerator } from '../pdf-generator.js';
+import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 export class PuppeteerConnector implements PdfConnector {
   public readonly name = 'puppeteer';

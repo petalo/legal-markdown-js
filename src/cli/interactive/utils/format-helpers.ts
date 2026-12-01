@@ -8,7 +8,7 @@
 
 import chalk from 'chalk';
 import * as path from 'path';
-import { InteractiveConfig, ProcessingResult } from '../types';
+import { InteractiveConfig, ProcessingResult } from '../types.js';
 
 /**
  * Format the configuration summary for confirmation display

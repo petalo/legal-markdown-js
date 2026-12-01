@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { autoPopulateYamlFrontMatter } from './yaml-auto-population';
+ * import { autoPopulateYamlFrontMatter } from './yaml-auto-population.js';
  *
  * const content = `---
  * level-1: "Article 1."
@@ -31,8 +31,8 @@
  * @module
  */
 
-import { parseYamlFrontMatter } from '../parsers/yaml-parser';
-import { DEFAULT_HEADER_PATTERNS, DEFAULT_PROPERTIES } from '../../constants/headers';
+import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
+import { DEFAULT_HEADER_PATTERNS, DEFAULT_PROPERTIES } from '../../constants/headers.js';
 
 /**
  * Configuration for YAML auto-population

@@ -16,13 +16,13 @@
 
 import * as path from 'path';
 import * as fs from 'fs';
-import { writeFileSync } from '../../utils';
-import type { ProcessingOptions } from '../../types';
-import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor';
-import { ProcessingError } from '../../errors';
-import { logger } from '../../utils/logger';
-import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors';
-import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors';
+import { writeFileSync } from '../../utils/index.js';
+import type { ProcessingOptions } from '../../types.js';
+import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
+import { ProcessingError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
+import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors/index.js';
+import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors/index.js';
 
 /**
  * Configuration for format generation
@@ -376,7 +376,7 @@ async function generateHtmlFormats(
   options: FormatGenerationOptions
 ): Promise<HtmlGenerationResult> {
   // Use HtmlGenerator directly to avoid re-processing content
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator');
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
   const generator = new HtmlGenerator();
   const result: HtmlGenerationResult = {};
 
@@ -437,8 +437,8 @@ async function generateDocxFormats(
   options: FormatGenerationOptions,
   cachedHtml?: HtmlGenerationResult
 ): Promise<{ normal?: string; highlight?: string }> {
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator');
-  const { DocxGenerator } = await import('../../extensions/generators/docx-generator');
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
+  const { DocxGenerator } = await import('../../extensions/generators/docx-generator.js');
 
   const htmlGenerator = new HtmlGenerator();
   const generator = new DocxGenerator();
@@ -541,7 +541,7 @@ async function generatePdfFormats(
 ): Promise<{ normal?: string; highlight?: string }> {
   const connector = options.pdfConnector ?? (await resolvePdfConnector('auto'));
 
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator');
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
 
   const htmlGenerator = new HtmlGenerator();
   const result: { normal?: string; highlight?: string } = {};

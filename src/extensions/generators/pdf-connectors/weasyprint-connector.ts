@@ -2,7 +2,7 @@ import * as fsp from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { execFile, spawn } from 'child_process';
-import type { ConnectorInfo, PdfConnector, PdfOptions } from './types';
+import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 function execFileAsync(
   command: string,

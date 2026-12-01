@@ -47,21 +47,21 @@
 // Extensions - Additional functionality beyond original legal-markdown
 // These are Node.js specific enhancements and utilities
 
-export * from './validators/index';
-export * from './formatters/index';
-export * from './utilities/index';
-export * from './batch-processor';
-export * from './template-loops';
-export * from './ast-mixin-processor';
+export * from './validators/index.js';
+export * from './formatters/index.js';
+export * from './utilities/index.js';
+export * from './batch-processor.js';
+export * from './template-loops.js';
+export * from './ast-mixin-processor.js';
 
 // Advanced helpers (Node.js extensions)
-export * from './helpers/index';
+export * from './helpers/index.js';
 
 // Enhanced parsers and generators
-export * from './generators/index';
+export * from './generators/index.js';
 
 // Enhanced field tracking
-export * from './tracking/field-tracker';
+export * from './tracking/field-tracker.js';
 
 // Remark-based processors
-export * from './remark/legal-markdown-processor';
+export * from './remark/legal-markdown-processor.js';

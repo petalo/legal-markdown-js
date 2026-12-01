@@ -17,7 +17,7 @@
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
  * import remarkStringify from 'remark-stringify';
- * import { remarkClauses } from './clauses';
+ * import { remarkClauses } from './clauses.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -33,10 +33,10 @@
 import { Plugin } from 'unified';
 import { Root, Paragraph, Text } from 'mdast';
 import { visit } from 'unist-util-visit';
-import { fieldTracker } from '../../extensions/tracking/field-tracker';
-import { fieldSpan } from '../../extensions/tracking/field-span';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import { fieldSpan } from '../../extensions/tracking/field-span.js';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Options for the remark clauses plugin

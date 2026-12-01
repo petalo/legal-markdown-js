@@ -28,7 +28,7 @@
  * ```typescript
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
- * import remarkDates from './dates';
+ * import remarkDates from './dates.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -48,11 +48,11 @@ import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root, Text } from 'mdast';
 // Date processing functionality is implemented directly in this plugin
-import { addDays, addMonths, addYears } from '../../extensions/helpers/advanced-date-helpers';
-import { fieldTracker } from '../../extensions/tracking/field-tracker';
-import { fieldSpan } from '../../extensions/tracking/field-span';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import { addDays, addMonths, addYears } from '../../extensions/helpers/advanced-date-helpers.js';
+import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import { fieldSpan } from '../../extensions/tracking/field-span.js';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Plugin options for date processing

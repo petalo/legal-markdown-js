@@ -17,7 +17,7 @@
  *
  * @example
  * ```typescript
- * import { processPartialImports } from './import-processor';
+ * import { processPartialImports } from './import-processor.js';
  *
  * // Main document content
  * const content = `
@@ -40,11 +40,11 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { ImportProcessingResult, LegalMarkdownOptions, YamlValue } from '../../types';
-import { parseYamlFrontMatter } from '../parsers/yaml-parser';
-import { mergeSequentially, MergeOptions } from '../utils/frontmatter-merger';
-import { ImportError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { ImportProcessingResult, LegalMarkdownOptions, YamlValue } from '../../types.js';
+import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
+import { mergeSequentially, MergeOptions } from '../utils/frontmatter-merger.js';
+import { ImportError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Processes partial imports in a LegalMarkdown document

@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { flattenObject, unflattenObject } from './object-flattener';
+ * import { flattenObject, unflattenObject } from './object-flattener.js';
  *
  * const nested = {
  *   config: {
@@ -38,8 +38,8 @@
  * ```
  */
 
-import { ProcessingError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { ProcessingError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Numeric typed array constructors (Issue #141)

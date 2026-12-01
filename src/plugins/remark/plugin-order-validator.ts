@@ -15,8 +15,8 @@ import type {
   PluginOrderError,
   PluginOrderWarning,
   PluginOrderValidationOptions,
-} from './types';
-import { logger } from '../../utils/logger';
+} from './types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Validator for plugin execution order

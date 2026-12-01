@@ -20,7 +20,7 @@
  *
  * @example
  * ```typescript
- * import { processMixins } from './ast-mixin-processor';
+ * import { processMixins } from './ast-mixin-processor.js';
  *
  * const content = `
  * Client: {{client.name}}
@@ -41,11 +41,11 @@
  * @module
  */
 
-import { LegalMarkdownOptions } from '../types';
-import type { YamlValue } from '../types';
-import { logger } from '../utils/logger';
-import { fieldTracker } from './tracking/field-tracker';
-import { extensionHelpers as helpers } from './helpers/index';
+import { LegalMarkdownOptions } from '../types.js';
+import type { YamlValue } from '../types.js';
+import { logger } from '../utils/logger.js';
+import { fieldTracker } from './tracking/field-tracker.js';
+import { extensionHelpers as helpers } from './helpers/index.js';
 
 /**
  * Represents a single node in the parsed AST

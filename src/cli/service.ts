@@ -30,31 +30,31 @@
  * @module
  */
 
-import { processLegalMarkdown } from '../extensions/remark/legal-markdown-processor';
-import { LegalMarkdownOptions } from '../types';
-import { readFileSync, writeFileSync, resolveFilePath } from '../utils/index';
-import { LegalMarkdownError, FileNotFoundError, PdfDependencyError } from '../errors/index';
+import { processLegalMarkdown } from '../extensions/remark/legal-markdown-processor.js';
+import { LegalMarkdownOptions } from '../types.js';
+import { readFileSync, writeFileSync, resolveFilePath } from '../utils/index.js';
+import { LegalMarkdownError, FileNotFoundError, PdfDependencyError } from '../errors/index.js';
 import {
   extractForceCommands,
   parseForceCommands,
   applyForceCommands,
-} from '../core/parsers/force-commands-parser';
-import { parseYamlFrontMatter } from '../core/parsers/yaml-parser';
-import { RESOLVED_PATHS } from '../constants/index';
-import { ArchiveManager } from '../utils/archive-manager';
+} from '../core/parsers/force-commands-parser.js';
+import { parseYamlFrontMatter } from '../core/parsers/yaml-parser.js';
+import { RESOLVED_PATHS } from '../constants/index.js';
+import { ArchiveManager } from '../utils/archive-manager.js';
 import {
   buildProcessingContext,
   generateAllFormats,
   buildFormatGenerationOptions,
-} from '../core/pipeline';
+} from '../core/pipeline/index.js';
 import {
   resolvePdfConnector,
   type PdfConnectorPreference,
-} from '../extensions/generators/pdf-connectors';
+} from '../extensions/generators/pdf-connectors/index.js';
 import chalk from 'chalk';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getConfig } from '../config';
+import { getConfig } from '../config/index.js';
 
 /**
  * Get the path to the highlight CSS file from the package
@@ -276,7 +276,8 @@ export class CliService {
 
       // Handle auto-populate headers mode
       if (effectiveOptions.autoPopulateHeaders) {
-        const { autoPopulateYamlFrontMatter } = await import('../core/yaml/yaml-auto-population');
+        const { autoPopulateYamlFrontMatter } =
+          await import('../core/yaml/yaml-auto-population.js');
         return autoPopulateYamlFrontMatter(content);
       }
 

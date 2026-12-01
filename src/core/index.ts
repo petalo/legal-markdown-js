@@ -42,17 +42,17 @@
  */
 
 // Core parsers
-export * from './parsers/yaml-parser';
+export * from './parsers/yaml-parser.js';
 
 // Core exporters
-export * from './exporters/metadata-exporter';
+export * from './exporters/metadata-exporter.js';
 export {
   FieldState,
   CoreFieldState,
   FieldStatus,
   TrackedField,
   FieldTrackingOptions,
-} from './tracking/field-state';
+} from './tracking/field-state.js';
 
 // Core helpers (Ruby compatible)
-export * from './helpers/index';
+export * from './helpers/index.js';

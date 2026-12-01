@@ -7,7 +7,7 @@
  * @module
  */
 
-import { PDF_TEMPLATE_CONSTANTS } from '../../constants/index';
+import { PDF_TEMPLATE_CONSTANTS } from '../../constants/index.js';
 
 /**
  * PDF Templates utility class for generating header and footer HTML templates

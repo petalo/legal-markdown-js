@@ -12,7 +12,7 @@
  *
  * @example
  * ```typescript
- * import { readFileSync, writeFileSync, resolveFilePath } from './file-system';
+ * import { readFileSync, writeFileSync, resolveFilePath } from './file-system.js';
  *
  * // Read a file safely
  * const content = readFileSync('./document.md');
@@ -29,7 +29,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { FileNotFoundError } from '../errors/index';
+import { FileNotFoundError } from '../errors/index.js';
 
 /**
  * Ensures that a directory exists, creating it recursively if necessary

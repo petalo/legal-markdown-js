@@ -551,7 +551,7 @@ legal-md --parallel-imports document.md
 
 ### Node.js Version Issues
 
-**Problem**: `Error: Node.js version 16.x is not supported`
+**Problem**: `Error: Node.js version 20.x is not supported`
 
 **Solution**:
 

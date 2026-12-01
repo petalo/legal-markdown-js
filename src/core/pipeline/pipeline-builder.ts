@@ -12,11 +12,11 @@ import type {
   ProcessingPhase,
   PluginMetadata,
   PluginOrderValidationResult,
-} from '../../plugins/remark/types';
-import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator';
-import { PipelineError } from '../../errors';
-import { getRuntimeConfig } from '../../config/runtime';
-import { logger } from '../../utils/logger';
+} from '../../plugins/remark/types.js';
+import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator.js';
+import { PipelineError } from '../../errors/index.js';
+import { getRuntimeConfig } from '../../config/runtime.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Ordered pipeline result from builder
@@ -227,8 +227,8 @@ export function validateCapabilities(
  *
  * @example
  * ```typescript
- * import { buildRemarkPipeline } from './pipeline-builder';
- * import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry';
+ * import { buildRemarkPipeline } from './pipeline-builder.js';
+ * import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
  *
  * const pipeline = buildRemarkPipeline(
  *   {

@@ -3,7 +3,7 @@
  */
 
 import { checkbox } from '@inquirer/prompts';
-import { CliProcessingOptions, OutputFormat } from '../types';
+import { CliProcessingOptions, OutputFormat } from '../types.js';
 
 /**
  * Prompt user for processing options based on selected output formats

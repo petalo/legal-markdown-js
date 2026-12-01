@@ -15,7 +15,7 @@
  *
  * @example
  * ```typescript
- * import { logger } from './logger';
+ * import { logger } from './logger.js';
  *
  * // Basic logging
  * logger.info('Processing legal document');
@@ -37,7 +37,7 @@
  * {Object} logger
  * @example
  * ```typescript
- * import { logger } from './logger';
+ * import { logger } from './logger.js';
  *
  * // Set DEBUG=true in environment to see debug logs
  * logger.debug('Processing started', { file: 'contract.md' });
@@ -46,7 +46,7 @@
  * logger.error('Processing failed', { error: 'Invalid syntax' });
  * ```
  */
-import { getRuntimeConfig } from '../config/runtime';
+import { getRuntimeConfig } from '../config/runtime.js';
 
 // Global debug state for browser compatibility
 let debugEnabled = false;

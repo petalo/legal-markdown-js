@@ -21,7 +21,7 @@
  *
  * @example
  * ```typescript
- * import { processLegalMarkdownWithRemark } from './legal-markdown-processor';
+ * import { processLegalMarkdownWithRemark } from './legal-markdown-processor.js';
  *
  * const result = await processLegalMarkdownWithRemark(content, {
  *   basePath: './documents',
@@ -54,20 +54,23 @@ import {
   remarkLegalHeadersParser,
   remarkDates,
   remarkSignatureLines,
-} from '../../plugins/remark/index';
-import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator';
-import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry';
-import { fieldTracker, FieldStatus } from '../tracking/field-tracker';
-import { flattenObject } from '../../core/utils/object-flattener';
-import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser';
-import { exportMetadata } from '../../core/exporters/metadata-exporter';
-import type { MarkdownString } from '../../types/content-formats';
-import { asMarkdown } from '../../types/content-formats';
-import type { YamlValue } from '../../types';
-import { applyStringTransformations } from '../../core/pipeline/string-transformations';
-import { detectSyntaxType } from '../template-loops';
-import { parseForceCommands, applyForceCommands } from '../../core/parsers/force-commands-parser';
-import { logger } from '../../utils/logger';
+} from '../../plugins/remark/index.js';
+import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator.js';
+import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
+import { fieldTracker, FieldStatus } from '../tracking/field-tracker.js';
+import { flattenObject } from '../../core/utils/object-flattener.js';
+import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
+import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
+import type { MarkdownString } from '../../types/content-formats.js';
+import { asMarkdown } from '../../types/content-formats.js';
+import type { YamlValue } from '../../types.js';
+import { applyStringTransformations } from '../../core/pipeline/string-transformations.js';
+import { detectSyntaxType } from '../template-loops.js';
+import {
+  parseForceCommands,
+  applyForceCommands,
+} from '../../core/parsers/force-commands-parser.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Unsafe patterns for markdown serialization, excluding underscore patterns.
@@ -365,7 +368,7 @@ export interface LegalMarkdownProcessorResult {
   fieldReport?: {
     totalFields: number;
     uniqueFields: number;
-    fields: Map<string, import('../../extensions/tracking/field-tracker').TrackedField>;
+    fields: Map<string, import('../../extensions/tracking/field-tracker.js').TrackedField>;
   };
 
   /** Processing statistics and debugging info */

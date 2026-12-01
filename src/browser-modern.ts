@@ -30,13 +30,13 @@ import {
   processLegalMarkdown as processLegalMarkdownCore,
   LegalMarkdownProcessorOptions,
   LegalMarkdownProcessorResult,
-} from './extensions/remark/legal-markdown-processor';
+} from './extensions/remark/legal-markdown-processor.js';
 
 // Import shared HTML formatting utilities (browser-compatible)
-import { markdownToHtmlBody, formatHtml, wrapHtmlDocument } from './utils/html-format';
+import { markdownToHtmlBody, formatHtml, wrapHtmlDocument } from './utils/html-format.js';
 
-import { generateDocxBuffer } from './extensions/generators/docx-browser';
-export type { DocxBrowserOptions } from './extensions/generators/docx-browser';
+import { generateDocxBuffer } from './extensions/generators/docx-browser.js';
+export type { DocxBrowserOptions } from './extensions/generators/docx-browser.js';
 export { generateDocxBuffer };
 
 declare const __LEGAL_MARKDOWN_VERSION__: string;

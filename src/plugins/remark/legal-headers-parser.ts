@@ -26,7 +26,7 @@
 import { Plugin } from 'unified';
 import { Root, Paragraph, Heading } from 'mdast';
 import { visit } from 'unist-util-visit';
-import { logger } from '../../utils/logger';
+import { logger } from '../../utils/logger.js';
 
 interface LegalHeadersParserOptions {
   debug?: boolean;

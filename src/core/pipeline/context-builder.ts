@@ -14,16 +14,16 @@
  * @module core/pipeline/context-builder
  */
 
-import { parseYamlFrontMatter } from '../parsers/yaml-parser';
+import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
 import {
   extractForceCommands,
   parseForceCommands,
   applyForceCommands,
-} from '../parsers/force-commands-parser';
-import type { ProcessingContext, ProcessingOptions } from '../../types/pipeline';
-import type { YamlValue } from '../../types';
-import { ValidationError } from '../../errors';
-import { logger } from '../../utils/logger';
+} from '../parsers/force-commands-parser.js';
+import type { ProcessingContext, ProcessingOptions } from '../../types/pipeline.js';
+import type { YamlValue } from '../../types.js';
+import { ValidationError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Build a processing context from raw content and options

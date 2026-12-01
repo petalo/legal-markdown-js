@@ -18,7 +18,7 @@
  *
  * @example
  * ```typescript
- * import { pdfGenerator } from './pdf-generator';
+ * import { pdfGenerator } from './pdf-generator.js';
  *
  * const pdf = await pdfGenerator.generatePdf(markdownContent, './output.pdf', {
  *   format: 'A4',
@@ -36,16 +36,16 @@ import * as os from 'os';
 import * as https from 'https';
 import * as http from 'http';
 import { spawn } from 'child_process';
-import { logger } from '../../utils/logger';
+import { logger } from '../../utils/logger.js';
 import { getCurrentDir } from '../../utils/esm-utils.js';
-import type { MarkdownString } from '../../types/content-formats';
+import type { MarkdownString } from '../../types/content-formats.js';
 
 // ESM/CJS compatible directory resolution
 const currentDir = getCurrentDir();
-import { htmlGenerator, HtmlGeneratorOptions } from './html-generator';
-import { PdfTemplates } from './pdf-templates';
-import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index';
-import { PdfDependencyError } from '../../errors';
+import { htmlGenerator, HtmlGeneratorOptions } from './html-generator.js';
+import { PdfTemplates } from './pdf-templates.js';
+import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
+import { PdfDependencyError } from '../../errors/index.js';
 import type * as Puppeteer from 'puppeteer';
 
 type PuppeteerModule = typeof import('puppeteer');
@@ -601,7 +601,7 @@ export class PdfGenerator {
       logger.error('❌ Failed to automatically install Chrome.');
       logger.error('📋 Chrome Setup Status:');
 
-      const { checkChromeStatus } = await import('../../utils/chrome-setup-helper');
+      const { checkChromeStatus } = await import('../../utils/chrome-setup-helper.js');
       const status = checkChromeStatus();
 
       logger.error(`   System Chrome: ${status.hasSystemChrome ? '✅ Found' : '❌ Not found'}`);
@@ -726,7 +726,7 @@ export class PdfGenerator {
    *
    * @example
    * ```typescript
-   * import { asMarkdown } from '../../types/content-formats';
+   * import { asMarkdown } from '../../types/content-formats.js';
    *
    * // ✅ CORRECT - Pass Markdown
    * await pdfGenerator.generatePdf(
@@ -949,8 +949,8 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
    *
    * @example
    * ```typescript
-   * import { htmlGenerator } from './html-generator';
-   * import { asMarkdown } from '../../types/content-formats';
+   * import { htmlGenerator } from './html-generator.js';
+   * import { asMarkdown } from '../../types/content-formats.js';
    *
    * // Generate HTML once
    * const html = await htmlGenerator.generateHtml(
@@ -1202,7 +1202,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
  * {PdfGenerator} pdfGenerator
  * @example
  * ```typescript
- * import { pdfGenerator } from './pdf-generator';
+ * import { pdfGenerator } from './pdf-generator.js';
  * const pdf = await pdfGenerator.generatePdf(content, './output.pdf');
  * ```
  */

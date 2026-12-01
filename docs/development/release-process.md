@@ -321,9 +321,8 @@ Configure in **Settings > Branches**:
 1. **Protect `main` branch**:
    - ✅ Require pull request reviews before merging
    - ✅ Require status checks to pass before merging
-     - ✅ `Test (Node 16)`
-     - ✅ `Test (Node 18)`
-     - ✅ `Test (Node 20)`
+     - ✅ `Test (Node 24)`
+     - ✅ `Test (Node 26)`
      - ✅ `Security Audit`
    - ✅ Require branches to be up to date before merging
    - ✅ Include administrators

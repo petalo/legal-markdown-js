@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { htmlGenerator } from './html-generator';
+ * import { htmlGenerator } from './html-generator.js';
  *
  * const html = await htmlGenerator.generateHtml(markdownContent, {
  *   title: 'Legal Agreement',
@@ -32,11 +32,11 @@ import { marked } from 'marked';
 import * as cheerio from 'cheerio';
 import * as fs from 'fs/promises';
 import * as path from 'path';
-import { logger } from '../../utils/logger';
-import { RESOLVED_PATHS } from '../../constants/index';
-import type { MarkdownString, HtmlString } from '../../types/content-formats';
-import { isHtml } from '../../types/content-formats';
-import { configureMarkedForLegal, formatHtml } from '../../utils/html-format';
+import { logger } from '../../utils/logger.js';
+import { RESOLVED_PATHS } from '../../constants/index.js';
+import type { MarkdownString, HtmlString } from '../../types/content-formats.js';
+import { isHtml } from '../../types/content-formats.js';
+import { configureMarkedForLegal, formatHtml } from '../../utils/html-format.js';
 
 /**
  * Configuration options for HTML generation
@@ -161,7 +161,7 @@ export class HtmlGenerator {
    *
    * @example
    * ```typescript
-   * import { asMarkdown } from '../../types/content-formats';
+   * import { asMarkdown } from '../../types/content-formats.js';
    *
    * // ✅ CORRECT - Pass Markdown
    * const html = await generator.generateHtml(
@@ -427,7 +427,7 @@ ${body}
  * Singleton instance of HtmlGenerator for convenient importing
  * @example
  * ```typescript
- * import { htmlGenerator } from './html-generator';
+ * import { htmlGenerator } from './html-generator.js';
  * const html = await htmlGenerator.generateHtml(content);
  * ```
  */

@@ -46,7 +46,7 @@ export interface LegalMdConfig {
  *
  * @example
  * ```ts
- * import { DEFAULT_CONFIG } from './schema';
+ * import { DEFAULT_CONFIG } from './schema.js';
  *
  * console.log(DEFAULT_CONFIG.pdf.connector); // "auto"
  * ```

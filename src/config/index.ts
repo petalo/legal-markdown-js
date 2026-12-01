@@ -2,8 +2,8 @@ import { cosmiconfig } from 'cosmiconfig';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema';
-import { getRuntimeConfig, setRuntimeConfig } from './runtime';
+import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema.js';
+import { getRuntimeConfig, setRuntimeConfig } from './runtime.js';
 
 type ConfigPrimitive = string | number | boolean | null | undefined;
 type PartialDeep<T> = {
@@ -201,5 +201,5 @@ export function clearConfigCache(): void {
   setRuntimeConfig(DEFAULT_CONFIG);
 }
 
-export type { LegalMdConfig } from './schema';
-export { DEFAULT_CONFIG, validateConfig } from './schema';
+export type { LegalMdConfig } from './schema.js';
+export { DEFAULT_CONFIG, validateConfig } from './schema.js';

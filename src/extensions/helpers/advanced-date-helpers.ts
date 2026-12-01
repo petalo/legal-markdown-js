@@ -25,7 +25,7 @@
  * ```
  */
 
-import { getConfig } from '../../config';
+import { getConfig } from '../../config/index.js';
 
 function parseDate(input: string | Date): Date {
   if (input instanceof Date) return new Date(input);
@@ -368,7 +368,7 @@ function getMonthShortNames(locale: string): string[] {
  * {Object} DateFormats
  * @example
  * ```typescript
- * import { formatDate, DateFormats } from './advanced-date-helpers';
+ * import { formatDate, DateFormats } from './advanced-date-helpers.js';
  *
  * const date = new Date('2025-07-16');
  *

@@ -25,7 +25,7 @@
  * ```typescript
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
- * import remarkTemplateFields from './template-fields';
+ * import remarkTemplateFields from './template-fields.js';
  *
  * // Handlebars syntax (current)
  * const processor = unified()
@@ -47,12 +47,15 @@
 import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root } from 'mdast';
-import { logger } from '../../utils/logger';
-import { fieldTracker } from '../../extensions/tracking/field-tracker';
-import { fieldSpan } from '../../extensions/tracking/field-span';
-import { extensionHelpers as helpers } from '../../extensions/helpers/index';
-import { detectBracketValues, unescapeBracketLiteral } from '../../extensions/ast-mixin-processor';
-import type { YamlValue } from '../../types';
+import { logger } from '../../utils/logger.js';
+import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import { fieldSpan } from '../../extensions/tracking/field-span.js';
+import { extensionHelpers as helpers } from '../../extensions/helpers/index.js';
+import {
+  detectBracketValues,
+  unescapeBracketLiteral,
+} from '../../extensions/ast-mixin-processor.js';
+import type { YamlValue } from '../../types.js';
 
 /**
  * Template field definition extracted from text

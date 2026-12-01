@@ -18,7 +18,7 @@ import {
   type INumberingOptions,
 } from 'docx';
 import type { AnyNode, Element as DomElement } from 'domhandler';
-import type { DocxStylesPreset } from './css-style-adapter';
+import type { DocxStylesPreset } from './css-style-adapter.js';
 
 type OrderedListStyle = DocxStylesPreset['lists']['ordered'];
 type BulletListStyle = DocxStylesPreset['lists']['bullet'];

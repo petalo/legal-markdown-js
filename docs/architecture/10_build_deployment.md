@@ -20,14 +20,13 @@ the single truth.
 
 ## Build Targets
 
-| Target           | Output                                               | Source Scripts                                                                     |
-| ---------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| ESM bundle       | `dist/index.js` + `dist/index.d.ts`                  | `npm run build:esm` (tsc + `tsc-alias` + import fixer)                             |
-| CJS bundle       | `dist/index.cjs`                                     | `npm run build:cjs` (tsc + `tsc-alias`)                                            |
-| CLI entry points | `dist/cli/index.js`, `dist/cli/interactive/index.js` | Built as part of TypeScript compilation, then patched by `build:restore-cli`       |
-| Browser bundle   | `dist/legal-markdown-browser.js` (ES module)         | `npx vite build` (vite.config.ts library mode)                                     |
-| Web SPA          | `dist/web/`                                          | `npm run build:web` (copies bundle + `vite build --config src/web/vite.config.ts`) |
-| Assets           | `dist/styles/`, `dist/assets/`, `dist/examples/`     | `build:styles`, `build:assets`, `build:examples`                                   |
+| Target           | Output                                               | Source Scripts                                                                        |
+| ---------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ESM bundle       | `dist/index.js` + `dist/index.d.ts`                  | `npm run build:ts` (`tsc`, NodeNext resolution, explicit `.js` extensions in sources) |
+| CLI entry points | `dist/cli/index.js`, `dist/cli/interactive/index.js` | Built as part of TypeScript compilation, then patched by `build:restore-cli`          |
+| Browser bundle   | `dist/legal-markdown-browser.js` (ES module)         | `npx vite build` (vite.config.ts library mode)                                        |
+| Web SPA          | `dist/web/`                                          | `npm run build:web` (copies bundle + `vite build --config src/web/vite.config.ts`)    |
+| Assets           | `dist/styles/`, `dist/assets/`, `dist/examples/`     | `build:styles`, `build:assets`, `build:examples`                                      |
 
 The combined `npm run build` task runs all subtasks sequentially (TypeScript,
 styles, assets, examples, Vite web build, pipeline to prepare SPA, webpack UMD,
@@ -35,12 +34,12 @@ copy UMD artefacts).
 
 ## Tooling & Scripts
 
-- **TypeScript** - `tsconfig.esm.json` and `tsconfig.cjs.json` drive separate
-  compilations; `tsc-alias` rewrites path aliases after emit
-- **Fixups** - `scripts/fix-esm-imports.js` and
-  `scripts/fix-build-extensions.js` adjust emitted file extensions for Node
-  compatibility; `scripts/build-packages.cjs` prepares secondary package outputs
-  when needed
+- **TypeScript** - `tsconfig.json` compiles the package straight to `dist/`
+  (`module` and `moduleResolution` set to `NodeNext`); the package is ESM only
+  and needs no post-build rewriting. `scripts/build-packages.cjs` prepares
+  secondary package outputs when needed
+- **Tarball check** - `scripts/verify-tarball.mjs` packs the package, installs
+  it outside the repository and checks every public export and its types
 - **Vite (library mode)** - `vite.config.ts` builds the browser ES module
   (`dist/legal-markdown-browser.js`)
 - **Vite (SPA mode)** - `src/web/vite.config.ts` builds the React playground to
@@ -62,14 +61,13 @@ copy UMD artefacts).
 ```json
 {
   "type": "module",
-  "main": "./dist/index.cjs",
+  "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "default": "./dist/index.js"
     }
   }
 }
