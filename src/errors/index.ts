@@ -330,3 +330,29 @@ export class ImportError extends LegalMarkdownError {
     this.name = 'ImportError';
   }
 }
+
+/**
+ * Error thrown when an output file would be written over the document being read.
+ *
+ * Raised before anything is written, so the source is left untouched.
+ *
+ * @example
+ * ```typescript
+ * throw new OutputCollisionError('/docs/contract.md', '/docs/contract.md');
+ * ```
+ */
+export class OutputCollisionError extends LegalMarkdownError {
+  /**
+   * @param {string} inputPath - The document being processed
+   * @param {string} outputPath - The output that resolves to the same file
+   */
+  constructor(inputPath: string, outputPath: string) {
+    super(
+      `Refusing to write "${outputPath}": it is the input file "${inputPath}" and would overwrite it. ` +
+        'Choose a different output name.',
+      'OUTPUT_COLLISION',
+      { inputPath, outputPath }
+    );
+    this.name = 'OutputCollisionError';
+  }
+}

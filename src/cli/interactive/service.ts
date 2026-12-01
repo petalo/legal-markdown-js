@@ -12,6 +12,7 @@ import { RESOLVED_PATHS } from '../../constants/index.js';
 import { InteractiveConfig, ProcessingResult } from './types.js';
 import { ArchiveManager } from '../../utils/archive-manager.js';
 import { readFileSync } from '../../utils/index.js';
+import { isSameFile } from '../../utils/output-guard.js';
 import {
   buildProcessingContext,
   processLegalMarkdown,
@@ -159,6 +160,12 @@ export class InteractiveService {
         html: outputFormats.html,
         docx: outputFormats.docx,
         markdown: outputFormats.markdown && !archiveOptions.enabled, // Skip if archiving
+        // The prompt's default name is the input's own name: keep the Markdown copy from
+        // taking the source's place
+        markdownFilename: isSameFile(inputFile, path.join(outputDir, `${outputFilename}.md`))
+          ? `${outputFilename}.processed`
+          : undefined,
+        inputPath: inputFile,
         metadata: outputFormats.metadata,
         highlight: processingOptions.highlight,
         cssPath,

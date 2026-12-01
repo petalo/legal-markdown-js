@@ -45,7 +45,7 @@ import { confirm, input as promptInput, select } from '@inquirer/prompts';
 import * as yaml from 'js-yaml';
 import type { LegalMarkdownOptions } from '../types.js';
 import { CliService } from './service.js';
-import { FileNotFoundError, PdfDependencyError } from '../errors/index.js';
+import { FileNotFoundError, OutputCollisionError, PdfDependencyError } from '../errors/index.js';
 import { RESOLVED_PATHS } from '../constants/index.js';
 import { getPackageVersion } from './utils/version.js';
 import { createPrivateTempDir } from '../utils/private-temp-dir.js';
@@ -468,7 +468,10 @@ program
   .option('--no-reset', 'Disable header numbering reset (continuous numbering)')
   .option('--no-indent', 'Disable header indentation (flat formatting)')
   .option('--throwOnYamlError', 'Throw error on invalid YAML')
-  .option('--to-markdown', 'Convert output to markdown format')
+  .option(
+    '--to-markdown',
+    'Also write the processed Markdown (as <name>.processed.md when no output name is given)'
+  )
   .optionsGroup('Metadata export:')
   .option('--export-yaml', 'Export metadata as YAML')
   .option('--export-json', 'Export metadata as JSON')
@@ -565,6 +568,18 @@ program
           archiveSource: options.archiveSource,
           stdout: options.stdout,
         };
+
+        // With --stdin the single positional is the OUTPUT path. Two positionals look like
+        // "input output" and the first would be silently overwritten: refuse instead.
+        if (input && output) {
+          console.error(chalk.red('Error: --stdin takes a single output path, not two arguments.'));
+          console.error(
+            chalk.yellow(
+              `"${input}" would be overwritten as the output. Use: ... | legal-md --stdin <output>`
+            )
+          );
+          process.exit(2);
+        }
 
         const cliService = new CliService(cliOptions);
         // When using stdin, first argument is the output file
@@ -723,6 +738,11 @@ program
         );
         console.error('');
         process.exit(1);
+      }
+
+      if (error instanceof OutputCollisionError) {
+        // CliService already printed the message that names the collision
+        process.exit(4);
       }
 
       if (error instanceof PdfDependencyError) {
