@@ -816,7 +816,7 @@ paths:
   archive: .
 
 logging:
-  level: error # error | warn | info | debug
+  level: warn # error | warn | info | debug (default: warn)
   debug: false
 
 processing:
