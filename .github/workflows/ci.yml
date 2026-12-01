@@ -54,6 +54,20 @@ jobs:
           ls -la ~/.cache/puppeteer-global/ || echo "Global cache directory not found"
           find ~/.cache -name "*chrome*" -type d | head -5 || echo "No chrome directories found"
 
+      - name: DIAG chrome
+        if: matrix.node-version == 22
+        continue-on-error: true
+        run: |
+          mkdir -p /tmp/c145 && PUPPETEER_CACHE_DIR=/tmp/c145 npx puppeteer browsers install chrome@145.0.7632.77 | tail -1
+          for C in $(find /tmp/c145 ~/.cache/puppeteer-global -name chrome -type f); do
+            echo "##### $C"
+            $C --version
+            for flags in "--no-sandbox" "--no-sandbox --no-zygote" "--no-sandbox --single-process" "--no-sandbox --no-zygote --single-process"; do
+              echo "=== $flags"
+              timeout 25 $C --headless --disable-gpu $flags --dump-dom about:blank 2>&1 | grep -v dbus | tail -4 | cut -c1-200; echo "exit=${PIPESTATUS[0]}"
+            done
+          done
+
       - name: Type check
         run: npm run typecheck
 
