@@ -1,0 +1,3 @@
+expectedFailure:
+  task: T41
+  reason: 'The \{{ }} escape leaks an internal marker and fields inside inline code and fences are substituted (C46, F63).'

@@ -43,6 +43,8 @@ const EXCLUDE_PATTERNS = [
   /\.test\.(ts|js)/,
   /\.spec\.(ts|js)/,
   /test-fixtures/,
+  // Golden fixtures are compared byte for byte: their characters are the expected output.
+  /tests\/golden\/(spec|snapshots)\//,
   /examples\//,
 ];
 

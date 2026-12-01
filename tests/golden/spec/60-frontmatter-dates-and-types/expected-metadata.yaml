@@ -1,0 +1,11 @@
+_cross_references: []
+_field_mappings: {}
+auto_renew: true
+effective_date: 2026-02-15
+fees:
+  monthly: 1200
+nullable_value: null
+renewal_months: 18
+tags:
+  - legal
+  - services
