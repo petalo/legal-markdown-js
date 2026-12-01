@@ -1,201 +1,102 @@
 # Release Instructions
 
-This document explains how to create and manage releases for the Legal Markdown
-project.
+How a release of Legal Markdown is cut and what it contains.
 
-## Package Types
+## What a release contains
 
-Each release automatically generates 3 types of packages:
+| Channel        | Artifact                                                              |
+| -------------- | --------------------------------------------------------------------- |
+| npm            | `legal-markdown-js`, published with provenance                        |
+| macOS binaries | `legal-md-macos-arm64`, `legal-md-macos-x64`                          |
+| Installer      | `install.sh`, which verifies the binary against `SHA256SUMS`          |
+| Checksums      | `SHA256SUMS` (SHA-256 of both binaries)                               |
+| Homebrew       | Formula in `petalo/homebrew-legal-markdown`, updated with the release |
 
-### 1. 🌐 Web Package (`legal-markdown-web-vX.X.X.zip`)
+Binaries are not signed. Integrity is checked with `SHA256SUMS`, which
+`install.sh` does automatically.
 
-For end users without technical knowledge:
+## How a release happens
 
-- Complete web interface
-- No Node.js required
-- Works directly in the browser
-- Includes local Python server
+Everything runs in `.github/workflows/release.yml` on every push to `main`:
 
-### 2. ⚡ CLI Package (`legal-markdown-cli-vX.X.X.zip`)
+1. **release** runs `semantic-release`: it reads the conventional commits, picks
+   the version, writes the changelog, tags, publishes to npm and creates the
+   GitHub release. It reports whether a new tag was created.
+2. **binaries** (only if a release was created) builds the two macOS binaries
+   from the tag with Bun.
+3. **publish-assets** writes `SHA256SUMS`, uploads both binaries, `SHA256SUMS`
+   and `install.sh` to the release, then runs
+   `scripts/verify-release-assets.sh <tag>`. The workflow fails if any of the
+   four assets is missing.
+4. **homebrew** reads the checksums from the release and updates the formula.
 
-For developers and automation:
+Every job declares its own minimal `permissions`. Jobs that hold credentials
+install dependencies with `npm ci --ignore-scripts`. Every action is pinned to a
+commit SHA (Dependabot keeps them current).
 
-- Command-line tool
-- Requires Node.js
-- Ideal for scripts and CI/CD
-- No web interface
+### npm trusted publishing (manual one-time step)
 
-### 3. 📦 Complete Package (`legal-markdown-complete-vX.X.X.zip`)
+The workflow publishes without an npm token: the `release` job has
+`id-token: write` and sets `NPM_CONFIG_PROVENANCE=true`, and npm exchanges the
+OIDC token for a short-lived publish credential. This only works after the
+package maintainer registers the workflow on npmjs.com:
 
-For developers who want everything:
+1. Open the package on npmjs.com → **Settings** → **Trusted Publisher**.
+2. Choose **GitHub Actions** and enter organization `petalo`, repository
+   `legal-markdown-js`, workflow filename `release.yml`.
+3. Save. No npm token secret is needed afterwards; delete it if it exists.
 
-- CLI + Web + Examples + Documentation
-- Compiled source code
-- Complete use cases
+Until this is done the npm publish step of a release fails. Trusted publishing
+needs npm 11.5.1 or later, which Node 24 provides.
 
-## Release Process
+### Secrets
 
-### Automatic (Recommended)
+| Secret               | Used by  | Purpose                                                |
+| -------------------- | -------- | ------------------------------------------------------ |
+| `RELEASE_TOKEN`      | release  | Optional. Token for pushing the release commit and tag |
+| `HOMEBREW_TAP_TOKEN` | homebrew | Pushes the formula to the tap repository               |
 
-The project uses semantic-release for automatic releases:
+`GITHUB_TOKEN` is used when `RELEASE_TOKEN` is not set.
 
-1. **Make commits following conventions**:
+## Creating a release
 
-   ```bash
-   git commit -m "feat: nueva funcionalidad"
-   git commit -m "fix: corrección de bug"
-   git commit -m "docs: actualizar documentación"
-   ```
+1. Merge commits that follow the conventions below into `main`.
+2. Watch the **Release** workflow. A version is created only if a commit
+   warrants one (`feat`, `fix`, `perf` or a breaking change).
+3. Check the release page: it must list the two binaries, `install.sh` and
+   `SHA256SUMS`.
 
-2. **Push to main**:
-
-   ```bash
-   git push origin main
-   ```
-
-3. **Semantic-release automatically**:
-   - Analyzes commits
-   - Determines version type (patch, minor, major)
-   - Creates the tag
-   - Generates the changelog
-   - Creates the release on GitHub
-   - Uploads packages as assets
-
-### Manual
-
-If you need to create a release manually:
-
-1. **Update version**:
-
-   ```bash
-   npm version patch  # or minor, major
-   ```
-
-2. **Generate packages**:
-
-   ```bash
-   npm run build:packages
-   ```
-
-3. **Create tag and push**:
-
-   ```bash
-   git push origin main --tags
-   ```
-
-4. **Create release on GitHub**:
-   - Go to GitHub → Releases → New Release
-   - Select the created tag
-   - Use the content from `packages/RELEASE-NOTES.md`
-   - Upload the ZIPs from `packages/`
-
-## Generated File Structure
-
-After running `npm run build:packages`, this is created:
-
-```text
-packages/
-├── web/                                    # Temporary folder for web package
-├── cli/                                    # Temporary folder for CLI package
-├── complete/                               # Temporary folder for complete package
-├── legal-markdown-web-vX.X.X.zip          # Web package
-├── legal-markdown-cli-vX.X.X.zip          # CLI package
-├── legal-markdown-complete-vX.X.X.zip     # Complete package
-├── release-info.json                       # Release information
-└── RELEASE-NOTES.md                        # Release notes template
-```
-
-## GitHub Actions Configuration
-
-The `.github/workflows/release.yml` file handles:
-
-- **Job 1: release** - Runs semantic-release on push to main
-- **Job 2: upload-packages** - Uploads packages when a tag is created
-
-### Required Permissions
-
-The workflow requires these permissions:
-
-- `contents: write` - To create releases
-- `issues: write` - For semantic-release
-- `pull-requests: write` - For semantic-release
-- `id-token: write` - For authentication
-
-## Package Usage
-
-### Web Package
+Preview what the next version would be without publishing:
 
 ```bash
-# Download legal-markdown-web-vX.X.X.zip
-unzip legal-markdown-web-vX.X.X.zip
-cd legal-markdown-web-vX.X.X
-python3 -m http.server 8080 --directory web
-# Visit http://localhost:8080
+npm run release:dry
 ```
 
-### CLI Package
+## Installing from a release
 
 ```bash
-# Download legal-markdown-cli-vX.X.X.zip
-unzip legal-markdown-cli-vX.X.X.zip
-cd legal-markdown-cli-vX.X.X
-npm install --production
-node dist/cli/index.js --help
+curl -fsSL https://github.com/petalo/legal-markdown-js/releases/latest/download/install.sh | sh
 ```
 
-### Complete Package
+`install.sh` downloads the binary for your architecture and `SHA256SUMS`,
+refuses to install if the hash differs, and installs to `/usr/local/bin`. If
+that directory is not writable it says so and shows two alternatives: run with
+`sudo`, or set `INSTALL_DIR` to a directory you own.
+
+To verify a binary by hand:
 
 ```bash
-# Download legal-markdown-complete-vX.X.X.zip
-unzip legal-markdown-complete-vX.X.X.zip
-cd legal-markdown-complete-vX.X.X
-npm install --production
-
-# Use CLI
-node dist/cli/index.js input.md output.md
-
-# Use Web
-python3 -m http.server 8080 --directory dist/web
+shasum -a 256 -c SHA256SUMS --ignore-missing
 ```
 
 ## Troubleshooting
 
-### Package build error
-
-```bash
-# Clean and rebuild
-npm run clean
-npm install
-npm run build:packages
-```
-
-### GitHub workflow error
-
-- Verify that the GitHub token has sufficient permissions
-- Verify that semantic-release is configured correctly
-- Review logs in GitHub Actions
-
-### ZIP not generated
-
-- Verify that `zip` is installed on the system
-- Verify that file paths are correct
-- Verify write permissions in `packages/` directory
-
-## Initial Configuration
-
-To configure releases in a new repository:
-
-1. **Install semantic-release**:
-
-   ```bash
-   npm install --save-dev semantic-release
-   ```
-
-2. **Configure .releaserc** (already included in the project)
-
-3. **Configure GitHub token** in repository settings → Secrets
-
-4. **Configure NPM token** if you plan to publish to npm
+- **No release was created**: no commit since the last tag warranted a version,
+  or the head commit message contains `skip ci`.
+- **npm publish failed with an authentication error**: trusted publishing is not
+  configured yet (see above).
+- **"Release is missing assets"**: the `publish-assets` job failed; re-run it
+  from the Actions page. `gh release upload --clobber` makes re-runs safe.
 
 ## Commit Conventions
 

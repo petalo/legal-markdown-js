@@ -36,8 +36,7 @@ copy UMD artefacts).
 
 - **TypeScript** - `tsconfig.json` compiles the package straight to `dist/`
   (`module` and `moduleResolution` set to `NodeNext`); the package is ESM only
-  and needs no post-build rewriting. `scripts/build-packages.cjs` prepares
-  secondary package outputs when needed
+  and needs no post-build rewriting
 - **Tarball check** - `scripts/verify-tarball.mjs` packs the package, installs
   it outside the repository and checks every public export and its types
 - **Vite (library mode)** - `vite.config.ts` builds the browser ES module

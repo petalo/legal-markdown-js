@@ -26,7 +26,6 @@
     "build:llms-module": "node scripts/generate-llms-module.cjs",
     "build:copy-browser": "cp dist/legal-markdown-browser.js dist/web/ 2>/dev/null || true",
     "build:examples": "mkdir -p dist/examples && cp -r examples/* dist/examples/ 2>/dev/null || true",
-    "build:packages": "node scripts/build-packages.cjs",
     "build:styles": "mkdir -p dist/styles && cp -r $(node scripts/build-paths.js styles)/* dist/styles/ 2>/dev/null || true",
     "build:ts": "tsc",
     "build:vite": "vite build",
