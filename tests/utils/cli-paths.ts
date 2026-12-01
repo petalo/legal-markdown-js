@@ -1,91 +1,27 @@
 /**
- * @fileoverview Centralized CLI path configuration for tests
- * 
- * This module provides consistent CLI path resolution across all test files,
- * eliminating fragile hardcoded paths and providing a single source of truth.
+ * @fileoverview Centralized CLI entry points for tests.
+ *
+ * CLI-level tests run the TypeScript sources through small launchers
+ * (`cli-source.mjs`, `cli-source-interactive.mjs`), never a `dist/` build. A
+ * stale or missing build can therefore neither hide a regression nor make the
+ * suite fail on a clean checkout. The launchers are located relative to this
+ * file, so the tests do not depend on the working directory.
  */
 
 import * as path from 'path';
 import { fileURLToPath } from 'url';
 
-/**
- * Get the current directory for ESM modules
- */
-function getCurrentDir(importMetaUrl: string): string {
-  return path.dirname(fileURLToPath(importMetaUrl));
-}
+const utilsDir = path.dirname(fileURLToPath(import.meta.url));
 
-/**
- * CLI path configuration
- */
 export const CLI_PATHS = {
-  /**
-   * Main CLI executable path
-   */
-  main: path.resolve(process.cwd(), 'dist', 'cli', 'index.js'),
-  
-  /**
-   * Interactive CLI path
-   */
-  interactive: path.resolve(process.cwd(), 'dist', 'cli', 'interactive', 'index.js'),
-  
-  /**
-   * Get CLI path relative to a test file
-   * @param testFileUrl - import.meta.url from the test file
-   * @returns Resolved CLI path
-   */
-  fromTestFile: (testFileUrl: string): string => {
-    const testDir = getCurrentDir(testFileUrl);
-    return path.resolve(testDir, '..', '..', 'dist', 'cli', 'index.js');
-  },
-  
-  /**
-   * Get interactive CLI path relative to a test file
-   * @param testFileUrl - import.meta.url from the test file
-   * @returns Resolved interactive CLI path
-   */
-  interactiveFromTestFile: (testFileUrl: string): string => {
-    const testDir = getCurrentDir(testFileUrl);
-    return path.resolve(testDir, '..', '..', 'dist', 'cli', 'interactive', 'index.js');
-  }
+  /** Main CLI, run from `src/cli/index.ts`. Use as `node "<path>"`. */
+  main: path.join(utilsDir, 'cli-source.mjs'),
+
+  /** Interactive CLI, run from `src/cli/interactive/index.ts`. */
+  interactive: path.join(utilsDir, 'cli-source-interactive.mjs'),
 } as const;
 
-/**
- * Validate that CLI paths exist
- * @returns Object with validation results
- */
-export function validateCliPaths(): { main: boolean; interactive: boolean } {
-  const fs = require('fs');
-  
-  return {
-    main: fs.existsSync(CLI_PATHS.main),
-    interactive: fs.existsSync(CLI_PATHS.interactive)
-  };
-}
-
-/**
- * Get CLI path from package.json bin configuration (if available)
- * This provides the most stable resolution based on package configuration
- */
-export function getCliPathFromPackageJson(): string | null {
-  try {
-    const packageJson = require('../../package.json');
-    const binPath = packageJson.bin?.['legal2md'] || packageJson.bin;
-    
-    if (binPath) {
-      return path.resolve(process.cwd(), binPath);
-    }
-    
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-/**
- * Get the best available CLI path, preferring package.json bin over hardcoded paths
- */
+/** Path of the CLI entry that tests should spawn with `node`. */
 export function getBestCliPath(): string {
-  const packagePath = getCliPathFromPackageJson();
-  return packagePath || CLI_PATHS.main;
+  return CLI_PATHS.main;
 }
