@@ -332,8 +332,13 @@ Supported backends:
 Installation examples:
 
 ```bash
-# Puppeteer browser install (if needed)
-npx puppeteer browsers install chrome
+# Download Chrome for Puppeteer (only runs when you ask for it; installing the
+# package never downloads a browser)
+legal-md install-browser
+
+# Docker as root, or a kernel without user namespaces: Chrome cannot start its
+# sandbox. Turn it off only for documents you trust.
+legal-md contract.md --pdf --no-sandbox   # or LEGAL_MD_NO_SANDBOX=1
 
 # macOS
 brew install weasyprint

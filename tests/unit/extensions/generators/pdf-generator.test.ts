@@ -32,10 +32,8 @@ import * as os from 'os';
 import { spawn } from 'child_process';
 import { asMarkdown } from '../../../../src/types/content-formats';
 
-// The generator tries `npx puppeteer browsers install chrome` into
-// ~/.cache/puppeteer-global when no Chrome is found. No test may reach the
-// real process spawner or the home directory: the install attempt is always
-// answered by a fake child that exits 0 at once, and the home directory is private.
+// The generator no longer installs a browser (F29). The spawner is still faked
+// so a regression cannot reach the real one, and the home directory is private.
 const { fakeHome } = vi.hoisted(() => ({
   fakeHome: `${process.env.TMPDIR ?? '/tmp'}/legalmd-pdf-test-home-not-created`,
 }));
@@ -84,6 +82,16 @@ const PRIVATE_DIR = '/tmp/legal-md-render-unit';
 const SLOW_TIMEOUT = process.env.CI ? 60_000 : 30_000;
 
 describe('PdfGenerator', () => {
+  // CI sets LEGAL_MD_NO_SANDBOX for the whole run; these tests decide it themselves
+  const originalNoSandbox = process.env.LEGAL_MD_NO_SANDBOX;
+  beforeEach(() => {
+    delete process.env.LEGAL_MD_NO_SANDBOX;
+  });
+  afterEach(() => {
+    if (originalNoSandbox === undefined) delete process.env.LEGAL_MD_NO_SANDBOX;
+    else process.env.LEGAL_MD_NO_SANDBOX = originalNoSandbox;
+  });
+
   let generator: PdfGenerator;
   let mockPage: any;
   let mockBrowser: any;
@@ -155,12 +163,30 @@ describe('PdfGenerator', () => {
       expect(options.headless).toBe(true);
     });
 
-    it('should configure puppeteer with security args', () => {
+    it('should keep the Chrome sandbox on by default (F26 S2 point 3)', () => {
       const gen = new PdfGenerator();
       const options = (gen as any).puppeteerOptions;
-      expect(options.args).toContain('--no-sandbox');
-      expect(options.args).toContain('--disable-setuid-sandbox');
+      expect(options.args).not.toContain('--no-sandbox');
+      expect(options.args).not.toContain('--disable-setuid-sandbox');
       expect(options.args).toContain('--disable-dev-shm-usage');
+    });
+
+    it('should turn the sandbox off only when LEGAL_MD_NO_SANDBOX is set (F26 S2 point 3)', () => {
+      const previous = process.env.LEGAL_MD_NO_SANDBOX;
+      process.env.LEGAL_MD_NO_SANDBOX = '1';
+      try {
+        const options = (new PdfGenerator() as any).puppeteerOptions;
+        expect(options.args).toContain('--no-sandbox');
+        expect(options.args).toContain('--disable-setuid-sandbox');
+      } finally {
+        if (previous === undefined) delete process.env.LEGAL_MD_NO_SANDBOX;
+        else process.env.LEGAL_MD_NO_SANDBOX = previous;
+      }
+    });
+
+    it('should turn the sandbox off when the caller passes noSandbox (F26 S2 point 3)', () => {
+      const options = (new PdfGenerator({ noSandbox: true }) as any).puppeteerOptions;
+      expect(options.args).toContain('--no-sandbox');
     });
 
     it('should configure puppeteer with timeout', () => {
@@ -468,13 +494,25 @@ describe('PdfGenerator', () => {
 
       await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow();
 
-      // The install attempt goes through the faked spawner and the faked home,
-      // so nothing is downloaded and ~/.cache/puppeteer-global is not created.
-      for (const call of vi.mocked(spawn).mock.calls) {
-        expect(call[1]).toEqual(['puppeteer', 'browsers', 'install', 'chrome']);
-      }
-      expect(vi.isMockFunction(spawn)).toBe(true);
+      // Nothing is spawned at all: generating a PDF never installs a browser (F29)
+      expect(spawn).not.toHaveBeenCalled();
       expect(os.homedir()).toBe(fakeHome);
+    });
+
+    it('should name the three ways out and spawn nothing when no browser exists (F29)', async () => {
+      mockedFsSync.existsSync = vi.fn().mockReturnValue(false);
+      mockedFsSync.readdirSync = vi.fn().mockReturnValue([]);
+      vi.mocked(spawn).mockClear();
+
+      const failure = await generator
+        .generatePdf(markdown, outputPath)
+        .then(() => null, (error: Error) => error);
+
+      expect(failure).not.toBeNull();
+      expect(failure!.message).toContain('legal-md install-browser');
+      expect(failure!.message).toMatch(/Chrome|Chromium/);
+      expect(failure!.message).toContain('weasyprint');
+      expect(spawn).not.toHaveBeenCalled();
     });
 
     it(
@@ -483,11 +521,17 @@ describe('PdfGenerator', () => {
         const originalPlatform = process.platform;
         Object.defineProperty(process, 'platform', { value: 'darwin' });
 
-        mockedPuppeteer.launch = vi.fn().mockRejectedValue(new Error('Chrome not found'));
-        mockedFsSync.existsSync = vi.fn().mockReturnValue(false);
+        // A browser is present but fails to start
+        mockedPuppeteer.launch = vi.fn().mockRejectedValue(new Error('Chrome crashed'));
+        mockedFsSync.existsSync = vi.fn().mockReturnValue(true);
         mockedFsSync.readdirSync = vi.fn().mockReturnValue([]);
 
-        await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow(/macOS/);
+        const failure = await generator
+          .generatePdf(markdown, outputPath)
+          .then(() => null, (error: Error) => error);
+        expect(failure?.message).toMatch(/macOS/);
+        expect(failure?.message).toContain('legal-md install-browser');
+        expect(failure?.message).toContain('--no-sandbox');
 
         Object.defineProperty(process, 'platform', { value: originalPlatform });
       },

@@ -7,6 +7,7 @@ import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
 import { buildPageCss } from './page-footer.js';
 import { runRenderProcess } from './run-process.js';
 import { logger } from '../../../utils/logger.js';
+import { resolveNoSandbox, SANDBOX_HINT } from './sandbox.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 function execFileAsync(
@@ -149,10 +150,12 @@ export class SystemChromeConnector implements PdfConnector {
       // Chrome writes inside the private directory; only a whole PDF is copied to the target.
       const renderedPath = tempDir.resolve('output.pdf');
       const fileUrl = pathToFileURL(path.resolve(tempHtmlPath)).toString();
+      const noSandbox = resolveNoSandbox(options.noSandbox);
       const args = [
         '--headless',
         '--disable-gpu',
-        '--no-sandbox',
+        // Chrome's sandbox stays on unless the caller or the environment opts out
+        ...(noSandbox ? ['--no-sandbox'] : []),
         // A profile of its own keeps concurrent runs from handing the job to one another's browser
         `--user-data-dir=${tempDir.resolve('profile')}`,
         // No browser header or footer (date, title, file:// path). The old spelling is for old Chrome.
@@ -171,6 +174,10 @@ export class SystemChromeConnector implements PdfConnector {
         // Chrome can exit non-zero (or linger until the timeout) after the PDF is whole on
         // disk. A complete file is the result that counts; anything else is the failure.
         if (!(await isCompletePdf(renderedPath))) {
+          // Chrome's own output is not captured, so a failed start is explained here
+          if (!noSandbox && error instanceof Error && /exited with code/.test(error.message)) {
+            throw new Error(`${error.message}. ${SANDBOX_HINT}`);
+          }
           throw error;
         }
         logger.warn('System chrome reported an error but wrote a complete PDF; keeping it', {
