@@ -127,6 +127,52 @@ jobs:
       - name: Verify installed tarball
         run: node scripts/verify-tarball.mjs
 
+  binary:
+    # The compiled binary is what Homebrew and install.sh users run. The
+    # Ubuntu test job has no bun, so it skips every [binary] e2e variant
+    # instead of aliasing them to the Node CLI; this job builds the binary
+    # on macOS and runs them, plus a repeated DOCX smoke test (F33, F75).
+    name: CI / Binary (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install WeasyPrint for PDF generation
+        run: |
+          brew install weasyprint
+          weasyprint --version
+
+      - name: Build binary
+        # build:binary embeds the web bundle that build:vite produces.
+        run: |
+          npm run build:vite
+          npm run build:binary
+
+      - name: DOCX smoke test (20 runs and an unresponsive proxy)
+        run: node scripts/smoke-binary-docx.mjs dist/bin/legal-md --runs 20 --timeout 60
+
+      - name: Binary e2e tests
+        run: npx vitest run tests/e2e/cli-params.e2e.test.ts tests/e2e/cli-flag-coverage.e2e.test.ts tests/e2e/docx-remote-assets.e2e.test.ts -t binary
+        env:
+          LEGAL_MD_BINARY: dist/bin/legal-md
+
   security:
     name: CI / Security Audit (pull_request)
     runs-on: ubuntu-latest
