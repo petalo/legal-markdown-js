@@ -138,7 +138,7 @@ npx semantic-release
 1. **Setup Environment**
 
    ```bash
-   git clone https://github.com/your-org/legal-markdown-js.git
+   git clone https://github.com/petalo/legal-markdown-js.git
    cd legal-markdown-js
    npm install
    npm run dev
@@ -238,7 +238,7 @@ npx semantic-release
 
 ```bash
 # Clone and setup
-git clone https://github.com/your-org/legal-markdown-js.git
+git clone https://github.com/petalo/legal-markdown-js.git
 cd legal-markdown-js
 
 # Install dependencies
@@ -271,8 +271,8 @@ npm run validate
 For project-specific questions or maintainer contact:
 
 - Review [Contributing Guide](contributing.md) for communication channels
-- Check [GitHub Issues](https://github.com/your-org/legal-markdown-js/issues)
-  for existing discussions
+- Check [GitHub Issues](https://github.com/petalo/legal-markdown-js/issues) for
+  existing discussions
 - Follow issue templates for bug reports and feature requests
 
 ---
