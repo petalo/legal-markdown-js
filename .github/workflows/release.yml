@@ -104,8 +104,10 @@ jobs:
       - name: Setup Bun
         uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
 
+      # Same command as the 'CI / Binary (macOS)' job: build:binaries runs
+      # build:vite first, which build:binary needs (dist/legal-markdown-browser.js).
       - name: Build macOS binaries
-        run: npm run build:binary:all
+        run: npm run build:binaries
 
       - name: Upload binaries
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

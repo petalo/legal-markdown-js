@@ -118,9 +118,24 @@ describe('workflows: binaries ship from the release run (F72)', () => {
 
   it('builds the binaries and verifies the uploaded assets in the same workflow', () => {
     const text = fs.readFileSync(path.join(workflowsDir, 'release.yml'), 'utf8');
-    expect(text).toMatch(/build:binary:all/);
+    expect(text).toMatch(/build:binaries/);
     expect(text).toMatch(/SHA256SUMS/);
     expect(text).toMatch(/scripts\/verify-release-assets\.sh/);
+  });
+
+  it('builds the binaries with the same script as the macOS CI job (F72 follow-up)', () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    // build:binary needs dist/legal-markdown-browser.js, produced by build:vite.
+    expect(pkg.scripts['build:binaries']).toMatch(
+      /^npm run build:vite && npm run build:binary:all$/
+    );
+    const stepRun = (file: string, job: string) =>
+      (load(file).jobs[job].steps ?? [])
+        .map(s => s.run ?? '')
+        .filter(r => /build:binar/.test(r))
+        .map(r => r.split('\n')[0].trim());
+    expect(stepRun('release.yml', 'binaries')).toEqual(['npm run build:binaries']);
+    expect(stepRun('ci.yml', 'binary')).toEqual(['npm run build:binaries']);
   });
 
   it('no longer builds or uploads the zip packages', () => {
