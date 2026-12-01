@@ -41,10 +41,10 @@ import chalk from 'chalk';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { confirm, input as promptInput, select } from '@inquirer/prompts';
 import * as yaml from 'js-yaml';
 import type { LegalMarkdownOptions } from '../types.js';
 import { CliService } from './service.js';
+import { runInit } from './init-command.js';
 import { FileNotFoundError, OutputCollisionError, PdfDependencyError } from '../errors/index.js';
 import { RESOLVED_PATHS } from '../constants/index.js';
 import { getPackageVersion } from './utils/version.js';
@@ -239,97 +239,17 @@ program
   .helpGroup('Commands:')
   .description('Create a legal-md configuration file')
   .option('-g, --global', 'Write to global config (~/.config/legal-md/config.yaml)')
+  .option('-y, --yes', 'Write the current values as defaults without asking (no terminal needed)')
   .action(async options => {
-    await loadConfig();
-    const current = getConfig();
-
-    const scope = options.global
-      ? 'global'
-      : await select({
-          message: 'Where should configuration be saved?',
-          choices: [
-            { name: 'Project (.legalmdrc.yaml)', value: 'project' },
-            { name: 'Global (~/.config/legal-md/config.yaml)', value: 'global' },
-          ],
-        });
-
-    const configPath = scope === 'global' ? getGlobalConfigPath() : getProjectConfigPath();
-
-    const images = await promptInput({
-      message: 'Images directory',
-      default: current.paths.images,
+    const result = await runInit(options, {
+      isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+      getProjectConfigPath,
+      getGlobalConfigPath,
+      writeConfigFile,
     });
-    const styles = await promptInput({
-      message: 'Styles directory',
-      default: current.paths.styles,
-    });
-    const inputDir = await promptInput({
-      message: 'Default input directory',
-      default: current.paths.input,
-    });
-    const outputDir = await promptInput({
-      message: 'Default output directory',
-      default: current.paths.output,
-    });
-    const archiveDir = await promptInput({
-      message: 'Archive directory',
-      default: current.paths.archive,
-    });
-
-    const logLevel = await select({
-      message: 'Log level',
-      default: current.logging.level,
-      choices: [
-        { name: 'error', value: 'error' },
-        { name: 'warn', value: 'warn' },
-        { name: 'info', value: 'info' },
-        { name: 'debug', value: 'debug' },
-      ],
-    });
-
-    const debug = await confirm({
-      message: 'Enable debug logging?',
-      default: current.logging.debug,
-    });
-
-    const validationMode = await select({
-      message: 'Validation mode',
-      default: current.processing.validationMode,
-      choices: [
-        { name: 'auto', value: 'auto' },
-        { name: 'strict', value: 'strict' },
-        { name: 'permissive', value: 'permissive' },
-      ],
-    });
-
-    const config = validateConfig({
-      ...current,
-      paths: {
-        ...current.paths,
-        images,
-        styles,
-        input: inputDir,
-        output: outputDir,
-        archive: archiveDir,
-      },
-      logging: {
-        ...current.logging,
-        level: logLevel,
-        debug,
-      },
-      processing: {
-        ...current.processing,
-        validationMode,
-      },
-    });
-
-    // `writeConfigFile` and `getByPath` accept `Record<string, unknown>`.
-    // `LegalMdConfig` is structurally compatible but nominally distinct, so the
-    // cast is required to satisfy the utility function's generic signature.
-    writeConfigFile(configPath, config as unknown as Record<string, unknown>);
-    clearConfigCache();
-    await loadConfig();
-    console.log(chalk.green(`✅ Configuration written to ${configPath}`));
+    if (result.exitCode !== 0) {
+      process.exit(result.exitCode);
+    }
   });
 
 program
