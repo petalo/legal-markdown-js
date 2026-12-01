@@ -247,40 +247,4 @@ level1:
       expect(result.content).toContain('Deep value');
     });
   });
-
-  describe('CI/CD Integration', () => {
-    it('should document CI/CD cross-platform testing', () => {
-      console.log('\n' + '='.repeat(80));
-      console.log('CROSS-PLATFORM TESTING');
-      console.log('='.repeat(80));
-      console.log('This project uses GitHub Actions for comprehensive cross-platform testing:');
-      console.log('');
-      console.log('Tested platforms:');
-      console.log('  - Windows Server (latest)');
-      console.log('  - macOS (latest)');
-      console.log('  - Ubuntu Linux (latest)');
-      console.log('');
-      console.log('Node.js versions tested:');
-      console.log('  - Node 18.x (LTS)');
-      console.log('  - Node 20.x (LTS)');
-      console.log('  - Node latest');
-      console.log('');
-      console.log('Full test suite runs on each platform/version combination.');
-      console.log('See .github/workflows/*.yml for CI/CD configuration.');
-      console.log('='.repeat(80) + '\n');
-
-      // This test always passes - it's for documentation
-      expect(true).toBe(true);
-    });
-
-    it('should verify test suite runs successfully', async () => {
-      // If we're here, tests are running, which means the platform is supported
-      const platform = os.platform();
-      const nodeVersion = process.version;
-
-      console.log(`✓ Tests running successfully on ${platform} with Node ${nodeVersion}`);
-
-      expect(true).toBe(true);
-    });
-  });
 });

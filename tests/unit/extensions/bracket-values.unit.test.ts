@@ -11,7 +11,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { detectBracketValues, processMixins } from '../../../src/extensions/ast-mixin-processor';
+import { detectBracketValues } from '../../../src/extensions/ast-mixin-processor';
 import { fieldTracker } from '../../../src/extensions/tracking/field-tracker';
 
 describe('Bracket Value Detection', () => {
@@ -164,97 +164,6 @@ describe('Bracket Value Detection', () => {
       const bracketFields = detectBracketValues(metadata);
       expect(bracketFields.has('company')).toBe(false);
       expect(bracketFields.size).toBe(0);
-    });
-  });
-
-  describe('Bracket Values in Mixin Processing', () => {
-    it('should treat bracket values as missing fields', () => {
-      const content = 'Client: {{client_name}}, Address: {{client_address}}';
-      const metadata = {
-        client_name: '[CLIENT NAME]',
-        client_address: '[ADDRESS]',
-      };
-
-      const result = processMixins(content, metadata);
-
-      // Bracket values should be treated as missing
-      expect(result).toContain('{{client_name}}');
-      expect(result).toContain('{{client_address}}');
-    });
-
-    it('should process real values and leave bracket values as missing', () => {
-      const content = 'Name: {{name}}, Email: {{email}}, Phone: {{phone}}';
-      const metadata = {
-        name: 'John Doe', // Real value
-        email: '[EMAIL]', // Placeholder
-        phone: '555-1234', // Real value
-      };
-
-      const result = processMixins(content, metadata);
-
-      expect(result).toContain('Name: John Doe');
-      expect(result).toContain('{{email}}'); // Should remain as placeholder
-      expect(result).toContain('Phone: 555-1234');
-    });
-
-    it('should track bracket values as empty in field tracking', () => {
-      const content = 'Value: {{placeholder_field}}';
-      const metadata = {
-        placeholder_field: '[PLACEHOLDER]',
-      };
-      const options = { enableFieldTracking: true };
-
-      processMixins(content, metadata, options);
-
-      const fields = fieldTracker.getFields();
-      const field = fields.get('placeholder_field');
-
-      // Should be tracked as empty/missing
-      expect(field).toBeDefined();
-      expect(field?.value).toBeUndefined();
-    });
-
-    it('should show bracket values as missing with field tracking in markdown', () => {
-      const content = 'Client: {{client_name}}';
-      const metadata = {
-        client_name: '[CLIENT NAME]',
-      };
-      const options = { enableFieldTrackingInMarkdown: true };
-
-      const result = processMixins(content, metadata, options);
-
-      // Should show as missing value with highlighting
-      expect(result).toContain('missing-value');
-      expect(result).toContain('client_name');
-    });
-
-    it('should handle nested bracket values', () => {
-      const content = 'Contact: {{client.contact.email}}';
-      const metadata = {
-        client: {
-          contact: {
-            email: '[EMAIL ADDRESS]',
-          },
-        },
-      };
-
-      const result = processMixins(content, metadata);
-
-      // Should treat nested bracket value as missing
-      expect(result).toContain('{{client.contact.email}}');
-    });
-
-    it('should handle bracket values with underscores in variable names', () => {
-      const content = 'Version: {{doc_version}}, Terms: {{payment_terms}}';
-      const metadata = {
-        doc_version: '[VERSION_NUMBER]',
-        payment_terms: '[PAYMENT_TERMS]',
-      };
-
-      const result = processMixins(content, metadata);
-
-      expect(result).toContain('{{doc_version}}');
-      expect(result).toContain('{{payment_terms}}');
     });
   });
 

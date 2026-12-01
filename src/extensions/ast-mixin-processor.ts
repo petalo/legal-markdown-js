@@ -20,7 +20,7 @@
  *
  * @example
  * ```typescript
- * import { processMixins } from './ast-mixin-processor.js';
+ * import { parseContentToAST, processMixinAST } from './ast-mixin-processor.js';
  *
  * const content = `
  * Client: {{client.name}}
@@ -34,7 +34,7 @@
  *   premium: true
  * };
  *
- * const result = processMixins(content, metadata);
+ * const result = processMixinAST(parseContentToAST(content).nodes, metadata);
  * // No text contamination - each mixin processed independently
  * ```
  *
@@ -762,62 +762,6 @@ export function processMixinAST(
   });
 
   return processedNodes.join('');
-}
-
-/**
- * Main entry point for mixin processing with AST-based approach
- *
- * This function provides complete API compatibility with the original processMixins
- * while using the new AST-based processing to prevent text contamination.
- *
- * @param content - The document content containing mixin references
- * @param metadata - Document metadata with variable values
- * @param options - Processing options
- * @returns Processed content with mixins resolved
- *
- * @example
- * ```typescript
- * // API identical to original processMixins
- * const content = `
- * Client: {{client.name}}
- * Amount: {{formatCurrency(amount, "EUR")}}
- * {{premium ? "Premium service" : "Standard service"}}
- * `;
- *
- * const metadata = {
- *   client: { name: "Acme Corp" },
- *   amount: 50000,
- *   premium: true
- * };
- *
- * const result = processMixins(content, metadata, { enableFieldTrackingInMarkdown: true });
- * // Clean output without text contamination
- * ```
- */
-export function processMixins(
-  content: string,
-  metadata: Record<string, YamlValue>,
-  options: LegalMarkdownOptions = {}
-): string {
-  try {
-    // Parse content into AST
-    const parseResult = parseContentToAST(content);
-
-    // Log any parsing errors for debugging
-    if (parseResult.hasErrors) {
-      logger.warn('Mixin parsing errors detected', { errors: parseResult.errors });
-    }
-
-    // Process the AST and return resolved content
-    return processMixinAST(parseResult.nodes, metadata, options);
-  } catch (error) {
-    logger.error('Critical error in AST mixin processing, falling back to original content', {
-      error: error instanceof Error ? error.message : String(error),
-    });
-
-    // Fallback: return original content if AST processing fails completely
-    return content;
-  }
 }
 
 // Exported for testing - not part of public API
