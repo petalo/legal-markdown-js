@@ -1,7 +1,7 @@
 # Export Format Buttons (DOCX + PDF) Implementation Plan
 
-> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to
-> implement this plan task-by-task.
+> **Status: histórico, no ejecutar.** Plan ya implementado (PR #173). Se
+> conserva como registro. No seguir sus pasos ni sus comandos `git`.
 
 **Goal:** Add `.docx` and `.pdf` download buttons to the third column toolbar of
 the playground UI.

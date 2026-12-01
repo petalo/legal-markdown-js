@@ -1,5 +1,8 @@
 # Design: Export Format Buttons in Playground (DOCX + PDF)
 
+> **Status: histórico, no ejecutar.** Diseño ya implementado (PR #173). El
+> código actual puede diferir de este documento. Se conserva como registro.
+
 ## Context
 
 The playground UI has three resizable columns:

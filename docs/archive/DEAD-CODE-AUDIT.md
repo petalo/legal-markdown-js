@@ -1,5 +1,9 @@
 # Dead Code & Legacy Audit Report
 
+> **Status: histórico, no ejecutar.** Auditoría puntual de 2026-03-01. Muchas de
+> las rutas que cita ya no existen. El estado vigente lo marca knip
+> (`knip.config.ts`).
+
 > Generated: 2026-03-01 Branch: claude/analyze-legal-markdown-refactor-OiNHB
 > Context: Post-B11 refactoring completion audit Verified: 2026-03-01
 > (independent cross-check of every claim)
