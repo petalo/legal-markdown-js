@@ -15,10 +15,9 @@ permissions:
 jobs:
   test:
     name: CI / Test (Node ${{ matrix.node-version }}) (pull_request)
-    # Pinned: ubuntu-latest now resolves to Ubuntu 26.04, where the Chrome
-    # launched by the PDF tests (with --single-process --no-zygote) hangs and
-    # then dies with TargetCloseError. 24.04 is the image CI was green on.
-    # Revisit together with the Chrome launch flags (see audit task T21).
+    # Pinned to a fixed image: ubuntu-latest moved to Ubuntu 26.04 (Nov 2026),
+    # which is not the environment this workflow was validated on. Bump
+    # deliberately (see audit task T02, which also moves CI to Node 24/26).
     runs-on: ubuntu-24.04
     strategy:
       matrix:
@@ -54,33 +53,19 @@ jobs:
           ls -la ~/.cache/puppeteer-global/ || echo "Global cache directory not found"
           find ~/.cache -name "*chrome*" -type d | head -5 || echo "No chrome directories found"
 
-      - name: DIAG chrome
-        if: matrix.node-version == 22
-        continue-on-error: true
+      - name: Remove preinstalled system Chrome/Chromium
+        # PdfGenerator prefers a system Chrome (/usr/bin/google-chrome, ...) over
+        # the Puppeteer-installed one. The runner image preinstalls a very recent
+        # Google Chrome (158 at the time of writing) that dies with
+        # "TargetCloseError: Target closed" when launched with the app's
+        # --single-process --no-zygote flags, while the Puppeteer-installed Chrome
+        # (pinned by the lockfile) works. Removing the system browsers makes the
+        # tests use the Puppeteer one, as they did when CI was last green.
+        # Revisit together with the launch flags / Chrome selection (audit task T21).
         run: |
-          ls -l /usr/bin/google-chrome* /usr/bin/chromium* /opt/google/chrome/chrome 2>&1 | head
-          /usr/bin/google-chrome --version 2>&1 | head -2
-          cat > diag.cjs <<'EOS'
-          const puppeteer = require('puppeteer');
-          (async () => {
-            const args = ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-accelerated-2d-canvas','--no-first-run','--no-zygote','--single-process','--disable-gpu'];
-            for (const exe of ['/usr/bin/google-chrome', puppeteer.executablePath()]) {
-              console.log('=== ' + exe);
-              try {
-                const b = await puppeteer.launch({ headless: true, args, executablePath: exe, dumpio: true, timeout: 15000 });
-                const p = await b.newPage();
-                await p.setContent('<h1>x</h1>');
-                const pdf = await p.pdf();
-                console.log('RESULT OK pdf bytes=' + pdf.length);
-                await b.close();
-              } catch (e) { console.log('RESULT FAIL ' + e.message.split('\n')[0]); }
-            }
-            process.exit(0);
-          })();
-          EOS
-          export PUPPETEER_CACHE_DIR=$HOME/.cache/puppeteer-global
-          timeout -s KILL 90 node diag.cjs 2>&1 | grep -vE "dbus" | cut -c1-240 | tail -40 || true
-          rm -f diag.cjs
+          sudo rm -f /usr/bin/google-chrome /usr/bin/google-chrome-stable \
+            /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium
+          sudo rm -rf /opt/google/chrome
 
       - name: Type check
         run: npm run typecheck
