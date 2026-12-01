@@ -140,10 +140,14 @@ export class CliService {
   }
 
   /**
-   * Resolves output file path using environment variables for relative paths
+   * Resolves where an output file goes.
    *
-   * @param {string} outputPath - The output path to resolve
-   * @returns {string} The resolved absolute output path
+   * The command line wins: a path that carries a directory (`build/out.pdf`,
+   * `./out.pdf`, an absolute path) is taken as given, relative to the cwd.
+   * `paths.output` only applies to a bare file name.
+   *
+   * @param {string} outputPath - The output path as the user typed it
+   * @returns {string} The absolute output path
    * @private
    */
   private resolveOutputPath(outputPath: string): string {
@@ -151,22 +155,26 @@ export class CliService {
       return outputPath;
     }
 
-    return resolveFilePath(RESOLVED_PATHS.DEFAULT_OUTPUT_DIR, outputPath);
+    const hasDirectory = /[\\/]/.test(outputPath);
+    return hasDirectory
+      ? path.resolve(process.cwd(), outputPath)
+      : resolveFilePath(RESOLVED_PATHS.DEFAULT_OUTPUT_DIR, outputPath);
   }
 
   /**
-   * Determines the output directory for generated files
+   * Determines the output directory for generated files, by the same rule as
+   * {@link CliService.resolveOutputPath}. The caller creates it when missing.
    *
    * @param {string | undefined} outputPath - The output path (if provided)
    * @returns {string} The directory to use for output files
    * @private
    */
   private getOutputDirectory(outputPath: string | undefined): string {
-    if (outputPath && path.isAbsolute(outputPath)) {
-      return path.dirname(outputPath);
+    if (!outputPath) {
+      return RESOLVED_PATHS.DEFAULT_OUTPUT_DIR;
     }
 
-    return RESOLVED_PATHS.DEFAULT_OUTPUT_DIR;
+    return path.dirname(this.resolveOutputPath(outputPath));
   }
 
   /**
