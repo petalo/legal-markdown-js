@@ -96,14 +96,14 @@ processing:
   locale: es-ES
 ```
 
-| Key                                           | Type              | Values                       | Default       | Description                                                        |
-| --------------------------------------------- | ----------------- | ---------------------------- | ------------- | ------------------------------------------------------------------ |
-| `processing.highlight`                        | `boolean`         | `true` `false`               | `false`       | Include highlighting CSS for HTML/PDF output                       |
-| `processing.enableFieldTracking`              | `boolean`         | `true` `false`               | `false`       | Add tracking spans in markdown output                              |
-| `processing.astFieldTracking`                 | `boolean`         | `true` `false`               | `false`       | AST-first tracking route (Phase 2 tokens -> Phase 3)              |
-| `processing.logicBranchHighlighting`          | `boolean`         | `true` `false`               | `false`       | Winner-branch annotations for conditionals                         |
-| `processing.validationMode`                   | `string` (enum)   | `strict` `permissive` `auto` | `auto`        | YAML validation strictness                                         |
-| `processing.locale`                           | `string` (BCP 47) | -                            | system locale | Locale for number and date formatting                              |
+| Key                                  | Type              | Values                       | Default       | Description                                          |
+| ------------------------------------ | ----------------- | ---------------------------- | ------------- | ---------------------------------------------------- |
+| `processing.highlight`               | `boolean`         | `true` `false`               | `false`       | Include highlighting CSS for HTML/PDF output         |
+| `processing.enableFieldTracking`     | `boolean`         | `true` `false`               | `false`       | Add tracking spans in markdown output                |
+| `processing.astFieldTracking`        | `boolean`         | `true` `false`               | `false`       | AST-first tracking route (Phase 2 tokens -> Phase 3) |
+| `processing.logicBranchHighlighting` | `boolean`         | `true` `false`               | `false`       | Winner-branch annotations for conditionals           |
+| `processing.validationMode`          | `string` (enum)   | `strict` `permissive` `auto` | `auto`        | YAML validation strictness                           |
+| `processing.locale`                  | `string` (BCP 47) | -                            | system locale | Locale for number and date formatting                |
 
 #### `processing.locale`
 

@@ -24,14 +24,14 @@ CSS.
 **Input:**
 
 ```markdown
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 ```
 
 **Output:**
 
 ```markdown
 Signature:
-<span class="signature-line">****\*\*\*\*****\_\_****\*\*\*\*****</span>
+<span class="signature-line">__________________________</span>
 ```
 
 ## Basic Usage
@@ -41,9 +41,9 @@ Signature:
 ```markdown
 **Client Representative**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Date: ____________________
 ```
 
 The longer underscore sequence (26 underscores) and shorter one (20 underscores)
@@ -54,11 +54,11 @@ are both detected and wrapped with CSS classes.
 ```markdown
 **Party A**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\***** Date: \***\*\_\_\*\***
+Signature: __________________________ Date: __________
 
 **Party B**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\***** Date: \***\*\_\_\*\***
+Signature: __________________________ Date: __________
 ```
 
 All signature lines in the document are automatically detected and styled.
@@ -72,19 +72,19 @@ All signature lines in the document are automatically detected and styled.
 
 **Client Representative**
 
-Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Name: __________________________
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Date: ____________________
 
 **Service Provider**
 
-Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Name: __________________________
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Date: ____________________
 ```
 
 ## Configuration
@@ -200,19 +200,19 @@ The parties have executed this agreement as of the date first written above.
 
 **CLIENT**
 
-Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Name: __________________________
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Date: ____________________
 
 **SERVICE PROVIDER**
 
-Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Name: __________________________
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Date: ____________________
 ```
 
 ### Witness Section
@@ -224,15 +224,15 @@ The undersigned witnesses have witnessed the execution of this document.
 
 **Witness 1**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\***** Date: \***\*\_\_\*\***
+Signature: __________________________ Date: __________
 
-Print Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Print Name: __________________________
 
 **Witness 2**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\***** Date: \***\*\_\_\*\***
+Signature: __________________________ Date: __________
 
-Print Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Print Name: __________________________
 ```
 
 ### Notary Block
@@ -242,13 +242,13 @@ Print Name: ****\*\*\*\*****\_\_****\*\*\*\*****
 
 **Notary Public**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Print Name: ****\*\*\*\*****\_\_****\*\*\*\*****
+Print Name: __________________________
 
-My Commission Expires: **\*\*\*\***\_\_\_\_**\*\*\*\***
+My Commission Expires: ____________________
 
-Notary Seal: ****\*\*\*\*****\_\_****\*\*\*\*****
+Notary Seal: __________________________
 ```
 
 ### Table Format
@@ -256,9 +256,9 @@ Notary Seal: ****\*\*\*\*****\_\_****\*\*\*\*****
 ```markdown
 | Party   | Signature                            | Date             |
 | ------- | ------------------------------------ | ---------------- |
-| Party A | ****\*\*\*\*****\_\_****\*\*\*\***** | \***\*\_\_\*\*** |
-| Party B | ****\*\*\*\*****\_\_****\*\*\*\***** | \***\*\_\_\*\*** |
-| Witness | ****\*\*\*\*****\_\_****\*\*\*\***** | \***\*\_\_\*\*** |
+| Party A | __________________________ | __________ |
+| Party B | __________________________ | __________ |
+| Witness | __________________________ | __________ |
 ```
 
 ## Best Practices
@@ -270,12 +270,12 @@ Use consistent underscore lengths for signature lines throughout your document:
 ```markdown
 <!-- ✅ Good - consistent lengths -->
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\***** Date:
-**\*\*\*\***\_\_\_\_**\*\*\*\***
+Signature: __________________________ Date:
+____________________
 
 <!-- ❌ Avoid - inconsistent lengths -->
 
-Signature: **\*\***\_**\*\*** Date: **\_\_\_**
+Signature: _______________ Date: __________
 ```
 
 ### 2. Minimum 10 Underscores
@@ -285,11 +285,11 @@ Use at least 10 underscores to ensure detection:
 ```markdown
 <!-- ✅ Good - 10+ underscores -->
 
-Signature: \***\*\_\_\*\***
+Signature: __________
 
 <!-- ❌ Won't be detected - only 9 underscores -->
 
-Signature: \***\*\_\*\***
+Signature: _________
 ```
 
 ### 3. Label Signature Lines
@@ -299,8 +299,8 @@ Always label what each signature line is for:
 ```markdown
 <!-- ✅ Good - clear labels -->
 
-**Client Representative** Signature: ****\*\*\*\*****\_\_****\*\*\*\***** Date:
-**\*\*\*\***\_\_\_\_**\*\*\*\***
+**Client Representative** Signature: __________________________ Date:
+____________________
 
 <!-- ❌ Avoid - unlabeled -->
 
@@ -316,8 +316,8 @@ Keep related signature lines together:
 ```markdown
 **Party A**
 
-Name: ****\*\*\*\*****\_\_****\*\*\*\***** Signature:
-****\*\*\*\*****\_\_****\*\*\*\***** Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Name: __________________________ Signature:
+__________________________ Date: ____________________
 ```
 
 ### 5. Add Spacing
@@ -331,13 +331,13 @@ Add whitespace around signature blocks for readability:
 
 **Client**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
 ---
 
 **Provider**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 ```
 
 ### 6. Print Considerations
@@ -347,7 +347,7 @@ Test your signature lines in print preview to ensure adequate space:
 ```markdown
 <!-- Provide enough underscores for physical signatures -->
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 <!-- ~26 underscores = ~3 inches -->
 ```
 
@@ -358,7 +358,7 @@ Include descriptive text near signature lines:
 ```markdown
 **Sign below to indicate agreement:**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 ```
 
 ## Advanced Usage
@@ -372,7 +372,7 @@ When field tracking is enabled, signature lines are preserved:
 enableFieldTracking: true
 ---
 
-Client: {{client_name}} Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Client: {{client_name}} Signature: __________________________
 ```
 
 The signature line will be wrapped with CSS while the `{{client_name}}` field is
@@ -395,9 +395,9 @@ parties:
 ```markdown
 {{#parties}} **{{name}}** ({{role}})
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\***
+Date: ____________________
 
 {{/parties}}
 ```
@@ -409,9 +409,9 @@ Show signature lines only when needed:
 ```markdown
 {{#if requires_witness}} **Witness**
 
-Signature: ****\*\*\*\*****\_\_****\*\*\*\*****
+Signature: __________________________
 
-Date: **\*\*\*\***\_\_\_\_**\*\*\*\*** {{/if}}
+Date: ____________________ {{/if}}
 ```
 
 ## Integration with Other Features
@@ -423,7 +423,7 @@ As stated in Section |introduction|, the parties agree to the terms below.
 
 **Signatures** (see |signatures|)
 
-|signatures| **Client**: ****\*\*\*\*****\_\_****\*\*\*\*****
+|signatures| **Client**: __________________________
 ```
 
 ### With Headers
