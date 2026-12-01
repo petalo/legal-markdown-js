@@ -81,6 +81,7 @@ jobs:
           })();
           EOS
           cp /tmp/diag.cjs ./diag.cjs
+          export PUPPETEER_CACHE_DIR=$HOME/.cache/puppeteer-global
           timeout -s KILL 120 node diag.cjs 2>&1 | grep -vE "dbus" | cut -c1-240 | tail -60 || true
           rm -f diag.cjs
 
