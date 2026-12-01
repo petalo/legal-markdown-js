@@ -170,17 +170,18 @@ describe('HtmlGenerator internals', () => {
       expect(result).toContain('<style>');
     });
 
-    it('should include primitive metadata as meta tags', async () => {
+    it('should include closed-list metadata as meta tags and drop the rest', async () => {
       const result = await _buildHtmlDocument({
         body: '',
         css: '',
         title: 'Doc',
-        metadata: { author: 'Alice', version: 2, draft: true },
+        metadata: { author: 'Alice', version: 2, draft: true, keywords: 'a, b' },
         useDefaultCss: false,
       });
       expect(result).toContain('<meta name="author" content="Alice">');
-      expect(result).toContain('<meta name="version" content="2">');
-      expect(result).toContain('<meta name="draft" content="true">');
+      expect(result).toContain('<meta name="keywords" content="a, b">');
+      expect(result).not.toContain('name="version"');
+      expect(result).not.toContain('name="draft"');
     });
 
     it('should skip object and array metadata values', async () => {
