@@ -15,7 +15,10 @@ permissions:
 jobs:
   test:
     name: CI / Test (Node ${{ matrix.node-version }}) (pull_request)
-    runs-on: ubuntu-latest
+    # Pinned to a fixed image: ubuntu-latest moved to Ubuntu 26.04 (Nov 2026),
+    # which is not the environment this workflow was validated on. Bump
+    # deliberately (see audit task T02, which also moves CI to Node 24/26).
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
         node-version: [20, 22]
@@ -49,6 +52,20 @@ jobs:
           echo "Checking Chrome installation..."
           ls -la ~/.cache/puppeteer-global/ || echo "Global cache directory not found"
           find ~/.cache -name "*chrome*" -type d | head -5 || echo "No chrome directories found"
+
+      - name: Remove preinstalled system Chrome/Chromium
+        # PdfGenerator prefers a system Chrome (/usr/bin/google-chrome, ...) over
+        # the Puppeteer-installed one. The runner image preinstalls a very recent
+        # Google Chrome (158 at the time of writing) that dies with
+        # "TargetCloseError: Target closed" when launched with the app's
+        # --single-process --no-zygote flags, while the Puppeteer-installed Chrome
+        # (pinned by the lockfile) works. Removing the system browsers makes the
+        # tests use the Puppeteer one, as they did when CI was last green.
+        # Revisit together with the launch flags / Chrome selection (audit task T21).
+        run: |
+          sudo rm -f /usr/bin/google-chrome /usr/bin/google-chrome-stable \
+            /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium
+          sudo rm -rf /opt/google/chrome
 
       - name: Type check
         run: npm run typecheck
