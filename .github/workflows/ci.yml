@@ -91,6 +91,9 @@ jobs:
           VITEST_TEST_TIMEOUT: 45000
           # Ensure Chrome is available
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          # Chrome's sandbox is on by default. The runner image restricts
+          # unprivileged user namespaces, so the sandbox cannot start there.
+          LEGAL_MD_NO_SANDBOX: '1'
 
       - name: Upload coverage to Codecov
         if: matrix.node-version == 24

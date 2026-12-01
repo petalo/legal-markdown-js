@@ -18,6 +18,8 @@ export interface PdfOptions {
   version?: string;
   /** Kill the renderer process if it runs longer than this (default 60000) */
   timeoutMs?: number;
+  /** Launch Chrome without its sandbox. Defaults to the LEGAL_MD_NO_SANDBOX variable, else off. */
+  noSandbox?: boolean;
 }
 
 export interface ConnectorInfo {

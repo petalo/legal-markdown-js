@@ -17,6 +17,9 @@ export const CLI_PATHS = {
   /** Main CLI, run from `src/cli/index.ts`. Use as `node "<path>"`. */
   main: path.join(utilsDir, 'cli-source.mjs'),
 
+  /** Unified entry point (routes `ui`, `playground`, `install-browser`), run from `src/cli/main.ts`. */
+  router: path.join(utilsDir, 'cli-source-router.mjs'),
+
   /** Interactive CLI, run from `src/cli/interactive/index.ts`. */
   interactive: path.join(utilsDir, 'cli-source-interactive.mjs'),
 } as const;

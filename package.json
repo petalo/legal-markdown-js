@@ -15,7 +15,6 @@
   },
   "sideEffects": false,
   "scripts": {
-    "postinstall": "node scripts/postinstall.cjs || true",
     "prepare": "husky",
     "prepublishOnly": "npm run build",
     "prerelease": "npm run clean && npm run build && npm run test",

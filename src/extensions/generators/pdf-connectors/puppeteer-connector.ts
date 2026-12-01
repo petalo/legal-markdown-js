@@ -24,7 +24,7 @@ export class PuppeteerConnector implements PdfConnector {
   }
 
   async generatePdf(html: string, outputPath: string, options: PdfOptions): Promise<void> {
-    const generator = new PdfGenerator();
+    const generator = new PdfGenerator({ noSandbox: options.noSandbox });
     // A version asks for the footer; without one (or a custom template) the page stays clean
     const footerTemplate =
       options.footerTemplate ??

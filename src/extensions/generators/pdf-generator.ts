@@ -35,7 +35,6 @@ import * as path from 'path';
 import * as os from 'os';
 import * as https from 'https';
 import * as http from 'http';
-import { spawn } from 'child_process';
 import { logger } from '../../utils/logger.js';
 import { getCurrentDir } from '../../utils/esm-utils.js';
 import type { MarkdownString } from '../../types/content-formats.js';
@@ -47,6 +46,7 @@ import { PdfTemplates } from './pdf-templates.js';
 import { createPrivateTempDir, type PrivateTempDir } from '../../utils/private-temp-dir.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
 import { PdfDependencyError } from '../../errors/index.js';
+import { resolveNoSandbox, SANDBOX_HINT } from './pdf-connectors/sandbox.js';
 import type * as Puppeteer from 'puppeteer';
 
 type PuppeteerModule = typeof import('puppeteer');
@@ -370,14 +370,16 @@ export class PdfGenerator {
   /**
    * Creates a new PDF generator instance
    *
+   * @param settings.noSandbox - Launch Chrome without its sandbox. Defaults to
+   *   the `LEGAL_MD_NO_SANDBOX` environment variable, else the sandbox stays on.
    */
-  constructor() {
+  constructor(settings: { noSandbox?: boolean } = {}) {
+    const noSandbox = resolveNoSandbox(settings.noSandbox);
     // Initialize Puppeteer options with platform-specific settings
     this.puppeteerOptions = {
       headless: true,
       args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
+        ...(noSandbox ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
         '--disable-dev-shm-usage',
         '--disable-accelerated-2d-canvas',
         '--no-first-run',
@@ -538,11 +540,43 @@ export class PdfGenerator {
   }
 
   /**
-   * Ensures Chrome is available for Puppeteer, installing it if necessary
+   * Turns a failed Chrome start into an error that says what to try.
+   * @private
+   */
+  private explainLaunchFailure(launchError: unknown): Error {
+    const original = launchError instanceof Error ? launchError.message : String(launchError);
+
+    if (process.platform === 'darwin') {
+      return new Error(`
+Failed to launch Chrome/Chromium for PDF generation.
+
+Common solutions for macOS:
+1. Run: legal-md install-browser
+2. Install Google Chrome from: https://www.google.com/chrome/
+3. If using M1/M2 Mac, ensure Rosetta 2 is installed: softwareupdate --install-rosetta
+4. ${SANDBOX_HINT}
+
+Original error: ${original}
+`);
+    }
+
+    const error = new Error(
+      `Failed to launch Chrome/Chromium for PDF generation: ${original}\n${SANDBOX_HINT}`
+    );
+    (error as Error & { cause?: unknown }).cause = launchError;
+    return error;
+  }
+
+  /**
+   * Checks that a Chrome is available for Puppeteer.
+   *
+   * Never installs anything: a browser is downloaded only when the user runs
+   * `legal-md install-browser`.
+   *
+   * @throws {PdfDependencyError} When no browser is found, naming the three ways out
    * @private
    */
   private async ensureChrome(): Promise<void> {
-    // Check if we already have Chrome available
     const systemChrome = this.getSystemChromeExecutable();
     const puppeteerChrome = this.getPuppeteerChromeExecutable();
     const hasCache = this.hasChromiumCache();
@@ -554,77 +588,15 @@ export class PdfGenerator {
     });
 
     if (systemChrome || puppeteerChrome || hasCache) {
-      logger.debug('Chrome is available, skipping installation');
       return;
     }
 
-    logger.info('Chrome not found. For PDF generation to work, Chrome must be available.');
-    logger.info('Trying to install Chrome in global cache (this may take a few minutes)...');
-
-    try {
-      // Use global cache directory to avoid multiple downloads
-      const globalCacheDir = path.join(os.homedir(), '.cache', 'puppeteer-global');
-      await fs.mkdir(globalCacheDir, { recursive: true });
-
-      // Use spawn with explicit arguments to avoid command injection
-      const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-      const args = ['puppeteer', 'browsers', 'install', 'chrome'];
-
-      const installSuccess = await new Promise<boolean>(resolve => {
-        const childProcess = spawn(command, args, {
-          stdio: 'inherit',
-          env: {
-            ...process.env,
-            PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'false',
-            PUPPETEER_CACHE_DIR: globalCacheDir,
-          },
-        });
-
-        // Set timeout manually since spawn doesn't have built-in timeout
-        const timeout = setTimeout(() => {
-          childProcess.kill('SIGTERM');
-          logger.error('Chrome installation timed out after 5 minutes');
-          resolve(false);
-        }, 300000); // 5 minutes
-
-        childProcess.on('close', code => {
-          clearTimeout(timeout);
-          resolve(code === 0);
-        });
-
-        childProcess.on('error', () => {
-          clearTimeout(timeout);
-          resolve(false);
-        });
-      });
-
-      if (installSuccess) {
-        logger.info('✅ Chrome installed successfully!');
-      } else {
-        throw new Error('Chrome installation failed');
-      }
-    } catch (_npxError) {
-      logger.error('❌ Failed to automatically install Chrome.');
-      logger.error('📋 Chrome Setup Status:');
-
-      const { checkChromeStatus } = await import('../../utils/chrome-setup-helper.js');
-      const status = checkChromeStatus();
-
-      logger.error(`   System Chrome: ${status.hasSystemChrome ? '✅ Found' : '❌ Not found'}`);
-      logger.error(`   Puppeteer Cache: ${status.hasPuppeteerCache ? '✅ Found' : '❌ Not found'}`);
-
-      logger.error('🔧 To enable PDF generation, run ONE of these commands:');
-      logger.error('   1. npx puppeteer browsers install chrome');
-      logger.error('   2. Download Chrome from: https://www.google.com/chrome/');
-
-      if (process.platform === 'darwin' && os.arch().includes('arm')) {
-        logger.error('   3. For Apple Silicon Mac: softwareupdate --install-rosetta');
-      }
-
-      throw new Error(
-        'Chrome installation failed. Please install Chrome manually to enable PDF generation.'
-      );
-    }
+    throw new PdfDependencyError(
+      'No browser was found to generate the PDF. Do one of:\n' +
+        '  1. Run: legal-md install-browser (downloads Chrome for Puppeteer)\n' +
+        '  2. Install Chrome, Chromium, Edge, Brave or Arc, and use --pdf-connector=system-chrome\n' +
+        '  3. Install WeasyPrint (brew install weasyprint or pip install weasyprint) and use --pdf-connector=weasyprint'
+    );
   }
 
   /**
@@ -786,22 +758,7 @@ export class PdfGenerator {
       try {
         browser = await puppeteer.launch(this.puppeteerOptions);
       } catch (launchError: unknown) {
-        // Provide helpful error message for macOS users
-        if (process.platform === 'darwin') {
-          const errorMessage = `
-Failed to launch Chrome/Chromium for PDF generation.
-
-Common solutions for macOS:
-1. Run: npx puppeteer browsers install chrome
-2. Install Google Chrome from: https://www.google.com/chrome/
-3. If using M1/M2 Mac, ensure Rosetta 2 is installed: softwareupdate --install-rosetta
-4. Try running with sudo if permission issues: sudo npm install
-
-Original error: ${launchError instanceof Error ? launchError.message : String(launchError)}
-`;
-          throw new Error(errorMessage);
-        }
-        throw launchError;
+        throw this.explainLaunchFailure(launchError);
       }
 
       const page = await browser.newPage();
@@ -1006,22 +963,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       try {
         browser = await puppeteer.launch(this.puppeteerOptions);
       } catch (launchError: unknown) {
-        // Provide helpful error message for macOS users
-        if (process.platform === 'darwin') {
-          const errorMessage = `
-Failed to launch Chrome/Chromium for PDF generation.
-
-Common solutions for macOS:
-1. Run: npx puppeteer browsers install chrome
-2. Install Google Chrome from: https://www.google.com/chrome/
-3. If using M1/M2 Mac, ensure Rosetta 2 is installed: softwareupdate --install-rosetta
-4. Try running with sudo if permission issues: sudo npm install
-
-Original error: ${launchError instanceof Error ? launchError.message : String(launchError)}
-`;
-          throw new Error(errorMessage);
-        }
-        throw launchError;
+        throw this.explainLaunchFailure(launchError);
       }
 
       const page = await browser.newPage();

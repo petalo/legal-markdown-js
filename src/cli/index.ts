@@ -58,6 +58,7 @@ import {
   validateConfig,
 } from '../config/index.js';
 import type { PdfConnectorPreference } from '../extensions/generators/pdf-connectors/index.js';
+import { NO_SANDBOX_ENV } from '../extensions/generators/pdf-connectors/sandbox.js';
 import { LLMS_TXT } from '../generated/llms-txt.js';
 
 const version = getPackageVersion('../../package.json');
@@ -485,6 +486,10 @@ program
     '--pdf-connector <connector>',
     'PDF backend: auto | puppeteer | system-chrome | weasyprint'
   )
+  .option(
+    '--no-sandbox',
+    'Launch Chrome without its sandbox for PDF output (also LEGAL_MD_NO_SANDBOX=1). Needed in Docker as root; turns off a security layer'
+  )
   .option('--archive-source [dir]', 'Archive source file after successful processing')
   .optionsGroup('Review and debugging:')
   .option('-d, --debug', 'Enable debug mode')
@@ -503,6 +508,11 @@ program
   .option('--llms-txt', 'Print bundled llms.txt for AI agents')
   .action(async (input, output, options) => {
     try {
+      if (options.sandbox === false) {
+        // Read by both PDF generators when they launch Chrome
+        process.env[NO_SANDBOX_ENV] = '1';
+      }
+
       if (options.llmsTxt) {
         printLlmsTxt();
         return;
@@ -778,6 +788,7 @@ program.addHelpText(
   `Subcommands (pass as first argument before any options):
   legal-md ui                       Launch interactive terminal UI
   legal-md playground               Start local web playground (http://127.0.0.1:7891)
+  legal-md install-browser          Download Chrome for PDF output (the only command that downloads a browser)
 `
 );
 

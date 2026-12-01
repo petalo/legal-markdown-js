@@ -77,6 +77,12 @@ try {
       !JSON.stringify(installedPkg.exports).includes('.cjs'),
     'exports map has no require/cjs condition'
   );
+  check(
+    !installedPkg.scripts?.postinstall &&
+      !installedPkg.scripts?.preinstall &&
+      !installedPkg.scripts?.install,
+    'package runs nothing at install time (no install lifecycle script)'
+  );
   const distFiles = readdirSync(join(installed, 'dist'));
   check(
     !distFiles.some(f => f.endsWith('.cjs') || f.endsWith('.d.cts')),

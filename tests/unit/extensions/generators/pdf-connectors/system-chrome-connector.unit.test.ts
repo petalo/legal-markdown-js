@@ -46,6 +46,16 @@ const DEFAULT_PDF_OPTIONS: PdfOptions = {
 };
 
 describe('SystemChromeConnector', () => {
+  // CI sets LEGAL_MD_NO_SANDBOX for the whole run; these tests decide it themselves
+  const originalNoSandbox = process.env.LEGAL_MD_NO_SANDBOX;
+  beforeEach(() => {
+    delete process.env.LEGAL_MD_NO_SANDBOX;
+  });
+  afterEach(() => {
+    if (originalNoSandbox === undefined) delete process.env.LEGAL_MD_NO_SANDBOX;
+    else process.env.LEGAL_MD_NO_SANDBOX = originalNoSandbox;
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockFsp.open.mockImplementation(async () => wholePdfHandle());
@@ -182,10 +192,43 @@ describe('SystemChromeConnector', () => {
       );
       expect(args).toContain('--headless');
       expect(args).toContain('--disable-gpu');
-      expect(args).toContain('--no-sandbox');
+      // The sandbox stays on unless the caller opts out (F26 S2 point 3)
+      expect(args).not.toContain('--no-sandbox');
       expect(args).toContain('--no-pdf-header-footer');
       expect(args).toContain('--print-to-pdf-no-header');
       expect(args.find((a: string) => a.startsWith('--print-to-pdf='))).toBeTruthy();
+    });
+
+    it('adds --no-sandbox only when the option asks for it (F26 S2 point 3)', async () => {
+      mockFs.existsSync.mockImplementation(
+        (p: string) =>
+          p === '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+      );
+      mockSpawn.mockImplementation(() => ({
+        on: vi.fn((event: string, handler: Function) => {
+          if (event === 'exit') {
+            setTimeout(() => handler(0), 0);
+          }
+        }),
+      }));
+
+      const connector = new SystemChromeConnector('darwin');
+      await connector.generatePdf('<h1>hi</h1>', '/tmp/out.pdf', {
+        ...DEFAULT_PDF_OPTIONS,
+        noSandbox: true,
+      });
+      expect(mockSpawn.mock.calls[0][1]).toContain('--no-sandbox');
+
+      mockSpawn.mockClear();
+      const previous = process.env.LEGAL_MD_NO_SANDBOX;
+      process.env.LEGAL_MD_NO_SANDBOX = '1';
+      try {
+        await connector.generatePdf('<h1>hi</h1>', '/tmp/out.pdf', DEFAULT_PDF_OPTIONS);
+      } finally {
+        if (previous === undefined) delete process.env.LEGAL_MD_NO_SANDBOX;
+        else process.env.LEGAL_MD_NO_SANDBOX = previous;
+      }
+      expect(mockSpawn.mock.calls[0][1]).toContain('--no-sandbox');
     });
 
     it('writes HTML to temp file before spawning', async () => {
