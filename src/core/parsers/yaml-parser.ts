@@ -234,27 +234,33 @@ function countYamlAliasReferences(yamlContent: string): number {
   return yamlContent.match(aliasPattern)?.length ?? 0;
 }
 
-function getYamlDepth(value: unknown, currentDepth = 0): number {
+/**
+ * Computes the nesting depth of a parsed YAML value.
+ *
+ * YAML aliases make the parsed value a DAG: the same object can be reachable
+ * through many paths. Walking it as a tree is exponential in the alias nesting
+ * (nine levels of ten references to the previous anchor is about 10^9 visits),
+ * so each node is measured once and memoised by identity.
+ */
+function getYamlDepth(value: unknown, memo: Map<object, number> = new Map()): number {
   if (value === null || value === undefined || typeof value !== 'object') {
-    return currentDepth;
+    return 0;
   }
 
-  const nextDepth = currentDepth + 1;
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) {
-      return nextDepth;
-    }
-
-    return Math.max(...value.map(item => getYamlDepth(item, nextDepth)));
+  const cached = memo.get(value);
+  if (cached !== undefined) {
+    return cached;
   }
 
-  const objectValues = Object.values(value);
-  if (objectValues.length === 0) {
-    return nextDepth;
+  const children: unknown[] = Array.isArray(value) ? value : Object.values(value);
+  let deepestChild = 0;
+  for (const child of children) {
+    deepestChild = Math.max(deepestChild, getYamlDepth(child, memo));
   }
 
-  return Math.max(...objectValues.map(item => getYamlDepth(item, nextDepth)));
+  const depth = deepestChild + 1;
+  memo.set(value, depth);
+  return depth;
 }
 
 /**
