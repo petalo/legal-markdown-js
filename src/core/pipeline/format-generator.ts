@@ -21,6 +21,7 @@ import type { ProcessingOptions } from '../../types.js';
 import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
 import { ProcessingError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
+import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
 import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors/index.js';
 import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors/index.js';
 
@@ -45,6 +46,18 @@ export interface FormatGenerationOptions {
 
   /** Generate Markdown output */
   markdown?: boolean;
+
+  /**
+   * File name (without extension) of the Markdown output. Defaults to
+   * `baseFilename`; the CLI sets `<name>.processed` when the user named no output.
+   */
+  markdownFilename?: string;
+
+  /**
+   * The document being processed. When set, no output may resolve to it:
+   * generation fails with `OutputCollisionError` before anything is written.
+   */
+  inputPath?: string;
 
   /** Generate metadata output */
   metadata?: boolean;
@@ -131,6 +144,8 @@ export function buildFormatGenerationOptions(
     html: contextOptions.html ?? baseOptions.html,
     docx: contextOptions.docx ?? baseOptions.docx,
     markdown: baseOptions.markdown,
+    markdownFilename: baseOptions.markdownFilename,
+    inputPath: baseOptions.inputPath,
     metadata: baseOptions.metadata,
 
     // Processing options: prioritize context.options (force-commands)
@@ -185,6 +200,23 @@ export interface FormatGenerationResult {
 }
 
 /**
+ * Every file `generateAllFormats` will write for these options (metadata exports
+ * excluded: they are written earlier, while the document is processed).
+ */
+export function plannedOutputPaths(options: FormatGenerationOptions): string[] {
+  const named = (name: string, ext: string) => path.join(options.outputDir, `${name}.${ext}`);
+  const base = options.baseFilename;
+  const planned: string[] = [];
+  for (const ext of ['html', 'pdf', 'docx'] as const) {
+    if (!options[ext]) continue;
+    planned.push(named(base, ext));
+    if (options.highlight) planned.push(named(`${base}.HIGHLIGHT`, ext));
+  }
+  if (options.markdown) planned.push(named(options.markdownFilename ?? base, 'md'));
+  return planned;
+}
+
+/**
  * Generate all requested formats from cached processing result
  *
  * This is the main entry point for Phase 3. It takes the cached result
@@ -219,6 +251,11 @@ export async function generateAllFormats(
   const startTime = Date.now();
   const generatedFiles: string[] = [];
   const results: FormatGenerationResult['results'] = {};
+
+  // Before anything is written (or any directory created): no output may be the source
+  if (options.inputPath) {
+    assertOutputsAreNotInput(options.inputPath, plannedOutputPaths(options));
+  }
 
   // Ensure output directory exists (create parent directories if needed)
   try {
@@ -651,7 +688,10 @@ async function generateMarkdownFormat(
   processedResult: LegalMarkdownProcessorResult,
   options: FormatGenerationOptions
 ): Promise<string> {
-  const mdPath = path.join(options.outputDir, `${options.baseFilename}.md`);
+  const mdPath = path.join(
+    options.outputDir,
+    `${options.markdownFilename ?? options.baseFilename}.md`
+  );
   writeFileSync(mdPath, processedResult.content);
   return mdPath;
 }

@@ -34,6 +34,7 @@ import { processLegalMarkdown } from '../extensions/remark/legal-markdown-proces
 import { LegalMarkdownOptions } from '../types.js';
 import { readFileSync, writeFileSync, resolveFilePath } from '../utils/index.js';
 import { LegalMarkdownError, FileNotFoundError, PdfDependencyError } from '../errors/index.js';
+import { assertOutputsAreNotInput } from '../utils/output-guard.js';
 import {
   extractForceCommands,
   parseForceCommands,
@@ -200,6 +201,13 @@ export class CliService {
         enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
       });
 
+      // A metadata export is written while the document is processed: make sure it
+      // is not the source either, before anything runs.
+      if (effectiveOptions.exportMetadata && effectiveOptions.exportPath) {
+        // The exporter takes the path as given, relative to the cwd
+        assertOutputsAreNotInput(resolvedInputPath, [path.resolve(effectiveOptions.exportPath)]);
+      }
+
       // Determine output format using effective options (after force commands)
       if (effectiveOptions.pdf || effectiveOptions.html || effectiveOptions.docx) {
         await this.generateFormattedOutputWithOptions(
@@ -235,6 +243,7 @@ export class CliService {
 
         if (outputPath) {
           const resolvedOutputPath = this.resolveOutputPath(outputPath);
+          assertOutputsAreNotInput(resolvedInputPath, [resolvedOutputPath]);
           writeFileSync(resolvedOutputPath, result.content);
           this.log(`Output written to: ${resolvedOutputPath}`, 'success');
           console.error('Successfully processed');
@@ -418,6 +427,9 @@ export class CliService {
       html: options.html,
       docx: options.docx,
       markdown: options.toMarkdown || (!options.html && !options.pdf && !options.docx),
+      // Without an explicit output name the Markdown copy must not take the source's own name
+      markdownFilename: outputPath ? undefined : `${baseName}.processed`,
+      inputPath: resolvedInputPath,
       metadata: options.exportMetadata,
       highlight: options.highlight,
       cssPath,

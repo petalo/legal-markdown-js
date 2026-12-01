@@ -75,8 +75,13 @@ export async function runCli(
     stdout += String(chunk);
     return true;
   });
+  // The real process.exit never returns, so the first code is the exit code. The
+  // thrown stand-in can be caught by the program's own catch-all, which may call
+  // process.exit again with a different code; that second call must not win.
+  let firstExit: number | undefined;
   vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
-    throw new CliExit(code ?? 0);
+    firstExit ??= code ?? 0;
+    throw new CliExit(firstExit);
   }) as never);
   if (options.stdin !== undefined) {
     Object.defineProperty(process, 'stdin', {
