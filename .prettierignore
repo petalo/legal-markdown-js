@@ -2,6 +2,7 @@ dist/
 node_modules/
 coverage/
 tests/fixtures/
-tests/golden/fixtures/
+tests/golden/spec/
+tests/golden/snapshots/
 examples/playground/
 docs/audits/

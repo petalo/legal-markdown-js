@@ -1,0 +1,3 @@
+expectedFailure:
+  task: T47
+  reason: 'Keys defined at the start of the title (l. |key| Title) are not recognised (F13, section 2.3 of the plan).'

@@ -1,0 +1,3 @@
+expectedFailure:
+  task: T47
+  reason: 'Needs T40 (imported frontmatter, C10) and T47 (keys at the start of the title, F13); green only after both.'

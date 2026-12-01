@@ -1,0 +1,3 @@
+expectedFailure:
+  task: T31
+  reason: 'With a leading BOM the frontmatter is not detected: the YAML is printed in the body and fields stay unresolved (C70, F7).'

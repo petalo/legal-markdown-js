@@ -1,0 +1,11 @@
+_cross_references:
+  - key: sec-primary
+    sectionNumber: (1)
+    sectionText: (1) As stated in
+  - key: sec-secondary
+    sectionNumber: (2)
+    sectionText: (2) See also
+_field_mappings: {}
+level-one: Article %n.
+level-three: (%n)
+level-two: Section %n.
