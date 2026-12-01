@@ -40,16 +40,16 @@
  * ```
  */
 
-import { htmlGenerator } from './extensions/generators/html-generator';
-import { pdfGenerator } from './extensions/generators/pdf-generator';
-import { LegalMarkdownOptions } from './types';
-import { processLegalMarkdown as processLegalMarkdownImpl } from './extensions/remark/legal-markdown-processor';
-import { docxGenerator } from './extensions/generators/docx-generator';
+import { htmlGenerator } from './extensions/generators/html-generator.js';
+import { pdfGenerator } from './extensions/generators/pdf-generator.js';
+import { LegalMarkdownOptions } from './types.js';
+import { processLegalMarkdown as processLegalMarkdownImpl } from './extensions/remark/legal-markdown-processor.js';
+import { docxGenerator } from './extensions/generators/docx-generator.js';
 import {
   resolvePdfConnector,
   type PdfConnectorPreference,
   type PdfOptions,
-} from './extensions/generators/pdf-connectors';
+} from './extensions/generators/pdf-connectors/index.js';
 import * as fs from 'fs/promises';
 import path from 'path';
 
@@ -481,15 +481,15 @@ export async function generateDocxVersions(
 }
 
 // Export all sub-modules
-export * from './types';
-export * from './core/index';
-export * from './errors/index';
-export * from './constants/index';
-export * from './utils/index';
-export * from './extensions/index';
+export * from './types.js';
+export * from './core/index.js';
+export * from './errors/index.js';
+export * from './constants/index.js';
+export * from './utils/index.js';
+export * from './extensions/index.js';
 
 // Specific re-exports to avoid conflicts (extensions take precedence)
-export { fieldTracker } from './extensions/tracking/field-tracker';
-export { htmlGenerator } from './extensions/generators/html-generator';
-export { pdfGenerator } from './extensions/generators/pdf-generator';
-export { docxGenerator } from './extensions/generators/docx-generator';
+export { fieldTracker } from './extensions/tracking/field-tracker.js';
+export { htmlGenerator } from './extensions/generators/html-generator.js';
+export { pdfGenerator } from './extensions/generators/pdf-generator.js';
+export { docxGenerator } from './extensions/generators/docx-generator.js';

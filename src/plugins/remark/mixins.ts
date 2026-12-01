@@ -18,7 +18,7 @@
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
  * import remarkStringify from 'remark-stringify';
- * import { remarkMixins } from './mixins';
+ * import { remarkMixins } from './mixins.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -37,8 +37,8 @@ import { Root, Paragraph, Text } from 'mdast';
 import { visit } from 'unist-util-visit';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Options for the remark mixins plugin

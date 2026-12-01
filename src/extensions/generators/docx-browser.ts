@@ -11,8 +11,8 @@ import {
   type IPageMarginAttributes,
   type IPageSizeAttributes,
 } from 'docx';
-import { adaptCssToDocxStyles } from './docx/css-style-adapter';
-import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx';
+import { adaptCssToDocxStyles } from './docx/css-style-adapter.js';
+import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
 
 const PAGE_SIZES: Record<'A4' | 'Letter' | 'Legal', { width: number; height: number }> = {
   A4: { width: 11906, height: 16838 },

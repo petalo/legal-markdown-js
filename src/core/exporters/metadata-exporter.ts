@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { exportMetadata } from './metadata-exporter';
+ * import { exportMetadata } from './metadata-exporter.js';
  *
  * // Export metadata to YAML
  * const result = exportMetadata(metadata, 'yaml', './output');
@@ -35,11 +35,11 @@
  */
 
 import * as fs from 'fs';
-import { logger } from '../../utils/logger';
+import { logger } from '../../utils/logger.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import type { YamlValue } from '../../types';
-import { MetadataExportResult } from '../../types';
+import type { YamlValue } from '../../types.js';
+import { MetadataExportResult } from '../../types.js';
 
 /**
  * Exports document metadata to external files
@@ -55,7 +55,7 @@ import { MetadataExportResult } from '../../types';
  * @returns {MetadataExportResult} Result object with list of exported files
  * @example
  * ```typescript
- * import { exportMetadata } from './metadata-exporter';
+ * import { exportMetadata } from './metadata-exporter.js';
  *
  * // Basic metadata export
  * const metadata = {
@@ -181,7 +181,7 @@ export function exportMetadata(
  * @returns {Record<string, any>} Filtered metadata object suitable for export
  * @example
  * ```typescript
- * import { filterMetadataForExport } from './metadata-exporter';
+ * import { filterMetadataForExport } from './metadata-exporter.js';
  *
  * const metadata = {
  *   title: 'Legal Agreement',

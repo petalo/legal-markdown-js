@@ -9,8 +9,8 @@
  */
 
 import { confirm, input } from '@inquirer/prompts';
-import { RESOLVED_PATHS } from '../../../constants/index';
-import { ArchiveManager } from '../../../utils/archive-manager';
+import { RESOLVED_PATHS } from '../../../constants/index.js';
+import { ArchiveManager } from '../../../utils/archive-manager.js';
 import chalk from 'chalk';
 
 /**

@@ -18,7 +18,7 @@
  * ```typescript
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
- * import { remarkCrossReferencesAST } from './cross-references-ast';
+ * import { remarkCrossReferencesAST } from './cross-references-ast.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -33,11 +33,11 @@
 import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root, Heading, Text, PhrasingContent, Node } from 'mdast';
-import { fieldTracker } from '../../extensions/tracking/field-tracker';
-import { fieldSpan } from '../../extensions/tracking/field-span';
-import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import { fieldSpan } from '../../extensions/tracking/field-span.js';
+import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Custom AST node type for cross-references

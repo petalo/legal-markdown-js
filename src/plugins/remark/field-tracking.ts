@@ -16,7 +16,7 @@
  * ```typescript
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
- * import remarkFieldTracking from './field-tracking';
+ * import remarkFieldTracking from './field-tracking.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -32,9 +32,9 @@
 import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root, Text, Node } from 'mdast';
-import { fieldTracker } from '../../extensions/tracking/field-tracker';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Configuration options for the field tracking plugin

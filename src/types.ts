@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { LegalMarkdownOptions, YamlParsingResult } from './types';
+ * import { LegalMarkdownOptions, YamlParsingResult } from './types.js';
  *
  * const options: LegalMarkdownOptions = {
  *   basePath: './documents',
@@ -32,8 +32,8 @@
  */
 
 // Re-export branded content format types
-export type { MarkdownString, HtmlString, PlainTextString } from './types/content-formats';
-export type { ProcessingContext, ProcessingOptions } from './types/pipeline';
+export type { MarkdownString, HtmlString, PlainTextString } from './types/content-formats.js';
+export type { ProcessingContext, ProcessingOptions } from './types/pipeline.js';
 export {
   isHtml,
   isMarkdown,
@@ -42,7 +42,7 @@ export {
   asPlainText,
   toMarkdown,
   toHtml,
-} from './types/content-formats';
+} from './types/content-formats.js';
 
 /**
  * Configuration options for processing Legal Markdown documents

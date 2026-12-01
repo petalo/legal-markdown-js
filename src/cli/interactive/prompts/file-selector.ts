@@ -11,10 +11,10 @@
 import { select } from '@inquirer/prompts';
 import chalk from 'chalk';
 import * as fs from 'fs';
-import { RESOLVED_PATHS } from '../../../constants/index';
-import { scanDirectory } from '../utils/file-scanner';
-import { formatWarningMessage } from '../utils/format-helpers';
-import { handleBrowseFolder, handleManualInput } from '../utils/file-input-helpers';
+import { RESOLVED_PATHS } from '../../../constants/index.js';
+import { scanDirectory } from '../utils/file-scanner.js';
+import { formatWarningMessage } from '../utils/format-helpers.js';
+import { handleBrowseFolder, handleManualInput } from '../utils/file-input-helpers.js';
 
 /** Option for browsing alternative directories */
 const BROWSE_OPTION = '📁 Browse other folder...';

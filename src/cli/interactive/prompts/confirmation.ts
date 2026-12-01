@@ -3,8 +3,8 @@
  */
 
 import { confirm } from '@inquirer/prompts';
-import { InteractiveConfig } from '../types';
-import { formatConfigSummary } from '../utils/format-helpers';
+import { InteractiveConfig } from '../types.js';
+import { formatConfigSummary } from '../utils/format-helpers.js';
 
 /**
  * Show configuration summary and prompt for confirmation

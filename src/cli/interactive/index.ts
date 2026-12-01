@@ -24,28 +24,28 @@
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { selectInputFile } from './prompts/file-selector';
-import { selectOutputFormats } from './prompts/output-format';
-import { promptProcessingOptions } from './prompts/processing-options';
-import { selectCssFile } from './prompts/css-selector';
-import { promptOutputFilename } from './prompts/filename';
-import { promptArchiveOptions } from './prompts/archive-options';
-import { confirmConfiguration } from './prompts/confirmation';
-import { InteractiveService } from './service';
-import { InteractiveConfig } from './types';
-import { formatSuccessMessage, formatErrorMessage } from './utils/format-helpers';
-import { readFileSync as readFileSyncUtil } from '../../utils/index';
-import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser';
+import { selectInputFile } from './prompts/file-selector.js';
+import { selectOutputFormats } from './prompts/output-format.js';
+import { promptProcessingOptions } from './prompts/processing-options.js';
+import { selectCssFile } from './prompts/css-selector.js';
+import { promptOutputFilename } from './prompts/filename.js';
+import { promptArchiveOptions } from './prompts/archive-options.js';
+import { confirmConfiguration } from './prompts/confirmation.js';
+import { InteractiveService } from './service.js';
+import { InteractiveConfig } from './types.js';
+import { formatSuccessMessage, formatErrorMessage } from './utils/format-helpers.js';
+import { readFileSync as readFileSyncUtil } from '../../utils/index.js';
+import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
 import {
   extractForceCommands,
   parseForceCommands,
   applyForceCommands,
-} from '../../core/parsers/force-commands-parser';
-import { CliService } from '../service';
+} from '../../core/parsers/force-commands-parser.js';
+import { CliService } from '../service.js';
 import * as path from 'path';
-import { RESOLVED_PATHS } from '../../constants/index';
-import { getPackageVersion } from '../utils/version';
-import { loadConfig } from '../../config';
+import { RESOLVED_PATHS } from '../../constants/index.js';
+import { getPackageVersion } from '../utils/version.js';
+import { loadConfig } from '../../config/index.js';
 
 const version = getPackageVersion('../../../package.json');
 

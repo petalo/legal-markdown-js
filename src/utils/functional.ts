@@ -11,7 +11,7 @@
  *
  * @example
  * ```typescript
- * import { debounce, deepMerge } from './functional';
+ * import { debounce, deepMerge } from './functional.js';
  *
  * // Create debounced function
  * const debouncedSave = debounce(saveDocument, 300);

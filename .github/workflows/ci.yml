@@ -17,11 +17,11 @@ jobs:
     name: CI / Test (Node ${{ matrix.node-version }}) (pull_request)
     # Pinned to a fixed image: ubuntu-latest moved to Ubuntu 26.04 (Nov 2026),
     # which is not the environment this workflow was validated on. Bump
-    # deliberately (see audit task T02, which also moves CI to Node 24/26).
+    # deliberately.
     runs-on: ubuntu-24.04
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [24, 26]
 
     steps:
       - name: Checkout
@@ -96,12 +96,39 @@ jobs:
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
 
       - name: Upload coverage to Codecov
-        if: matrix.node-version == 20
+        if: matrix.node-version == 24
         uses: codecov/codecov-action@v5
         with:
           files: ./coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
+
+  package:
+    name: CI / Package (installed tarball)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: '1'
+
+      - name: Build
+        run: npm run build
+
+      # Packs the package, installs the tarball in a directory outside the
+      # repository and checks every public export and its types from there.
+      - name: Verify installed tarball
+        run: node scripts/verify-tarball.mjs
 
   security:
     name: CI / Security Audit (pull_request)
@@ -114,7 +141,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: Install dependencies

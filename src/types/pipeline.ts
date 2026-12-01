@@ -1,4 +1,4 @@
-import type { LegalMarkdownOptions, YamlValue } from '../types';
+import type { LegalMarkdownOptions, YamlValue } from '../types.js';
 
 export interface ProcessingContext {
   content: string;

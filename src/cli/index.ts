@@ -43,11 +43,11 @@ import * as os from 'os';
 import * as path from 'path';
 import { confirm, input as promptInput, select } from '@inquirer/prompts';
 import * as yaml from 'js-yaml';
-import type { LegalMarkdownOptions } from '../types';
-import { CliService } from './service';
-import { FileNotFoundError, PdfDependencyError } from '../errors/index';
-import { RESOLVED_PATHS } from '../constants/index';
-import { getPackageVersion } from './utils/version';
+import type { LegalMarkdownOptions } from '../types.js';
+import { CliService } from './service.js';
+import { FileNotFoundError, PdfDependencyError } from '../errors/index.js';
+import { RESOLVED_PATHS } from '../constants/index.js';
+import { getPackageVersion } from './utils/version.js';
 import {
   clearConfigCache,
   DEFAULT_CONFIG,
@@ -55,9 +55,9 @@ import {
   loadConfig,
   SEARCH_PLACES,
   validateConfig,
-} from '../config';
-import type { PdfConnectorPreference } from '../extensions/generators/pdf-connectors';
-import { LLMS_TXT } from '../generated/llms-txt';
+} from '../config/index.js';
+import type { PdfConnectorPreference } from '../extensions/generators/pdf-connectors/index.js';
+import { LLMS_TXT } from '../generated/llms-txt.js';
 
 const version = getPackageVersion('../../package.json');
 

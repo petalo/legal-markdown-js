@@ -1,17 +1,17 @@
-import { ProcessingError } from '../errors';
-import { fieldTracker } from './tracking/field-tracker';
-import { fieldSpan } from './tracking/field-span';
+import { ProcessingError } from '../errors/index.js';
+import { fieldTracker } from './tracking/field-tracker.js';
+import { fieldSpan } from './tracking/field-span.js';
 import {
   setFieldTrackingEnabled,
   isFieldTrackingEnabled,
   setAstFieldTrackingEnabled,
   isAstFieldTrackingEnabled,
   setLogicBranchHighlightingEnabled,
-} from './tracking/field-tracking-state';
-import { lmFieldToken } from './tracking/tracking-token';
-import { compileHandlebarsTemplate, handlebarsInstance } from './handlebars-engine';
-import { unescapeBracketLiteral } from './ast-mixin-processor';
-import type { YamlValue } from '../types';
+} from './tracking/field-tracking-state.js';
+import { lmFieldToken } from './tracking/tracking-token.js';
+import { compileHandlebarsTemplate, handlebarsInstance } from './handlebars-engine.js';
+import { unescapeBracketLiteral } from './ast-mixin-processor.js';
+import type { YamlValue } from '../types.js';
 
 const MAX_LOOP_ITERATIONS = 10_000;
 const MAX_NESTING_DEPTH = 10;

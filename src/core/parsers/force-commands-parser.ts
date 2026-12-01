@@ -25,10 +25,10 @@
  * ```
  */
 
-import type { YamlValue } from '../../types';
-import { LegalMarkdownOptions } from '../../types';
-import { logger } from '../../utils/logger';
-import { replaceTemplateVariables } from '../utils/template-variable-replacer';
+import type { YamlValue } from '../../types.js';
+import { LegalMarkdownOptions } from '../../types.js';
+import { logger } from '../../utils/logger.js';
+import { replaceTemplateVariables } from '../utils/template-variable-replacer.js';
 
 /**
  * Interface for parsed command line arguments

@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { parseYamlFrontMatter } from './yaml-parser';
+ * import { parseYamlFrontMatter } from './yaml-parser.js';
  *
  * const content = `---
  * title: Legal Agreement
@@ -37,10 +37,10 @@
  */
 
 import * as yaml from 'js-yaml';
-import { YamlParsingResult } from '../../types';
-import type { YamlValue } from '../../types';
-import { YamlParsingError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { YamlParsingResult } from '../../types.js';
+import type { YamlValue } from '../../types.js';
+import { YamlParsingError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 
 // ============================================================================
 // CUSTOM YAML SCHEMA FOR ISO DATE PARSING

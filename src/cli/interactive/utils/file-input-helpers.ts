@@ -11,8 +11,8 @@ import { select, input } from '@inquirer/prompts';
 import * as path from 'path';
 import * as fs from 'fs';
 import chalk from 'chalk';
-import { scanDirectory, isValidFile } from './file-scanner';
-import { formatWarningMessage } from './format-helpers';
+import { scanDirectory, isValidFile } from './file-scanner.js';
+import { formatWarningMessage } from './format-helpers.js';
 
 /** Option for manual path entry */
 const MANUAL_OPTION = '📝 Enter path manually...';

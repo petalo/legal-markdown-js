@@ -18,7 +18,7 @@
  * ```typescript
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
- * import remarkCrossReferences from './cross-references';
+ * import remarkCrossReferences from './cross-references.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -34,11 +34,11 @@ import { visit } from 'unist-util-visit';
 import { toString } from 'mdast-util-to-string';
 import type { Plugin } from 'unified';
 import type { Root, Heading, Text } from 'mdast';
-import { fieldTracker } from '../../extensions/tracking/field-tracker';
-import { fieldSpan } from '../../extensions/tracking/field-span';
-import { getRomanNumeral, getAlphaLabel } from '../../utils/number-utilities';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import { fieldSpan } from '../../extensions/tracking/field-span.js';
+import { getRomanNumeral, getAlphaLabel } from '../../utils/number-utilities.js';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Cross-reference definition extracted from headers

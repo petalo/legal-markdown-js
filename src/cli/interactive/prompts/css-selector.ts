@@ -5,10 +5,10 @@
  */
 
 import { select } from '@inquirer/prompts';
-import { RESOLVED_PATHS } from '../../../constants/index';
-import { scanCssFiles } from '../utils/file-scanner';
-import { formatWarningMessage } from '../utils/format-helpers';
-import { OutputFormat } from '../types';
+import { RESOLVED_PATHS } from '../../../constants/index.js';
+import { scanCssFiles } from '../utils/file-scanner.js';
+import { formatWarningMessage } from '../utils/format-helpers.js';
+import { OutputFormat } from '../types.js';
 
 const NO_CSS_OPTION = 'No custom CSS';
 

@@ -65,7 +65,7 @@ development experience in Legal Markdown JS.
 
 ### Prerequisites
 
-- Node.js >= 16.0.0
+- Node.js >= 24
 - npm >= 7.0.0
 - Git
 
@@ -275,7 +275,7 @@ git checkout -b hotfix/critical-fix
 
 **Jobs**:
 
-- **Multi-Node Testing**: Tests on Node 16, 18, 20
+- **Multi-Node Testing**: Tests on Node 24 and 26
 - **Quality Gates**: TypeScript, ESLint, Prettier, Build
 - **Test Coverage**: Jest with coverage upload to Codecov
 - **Security Audit**: npm audit + audit-ci

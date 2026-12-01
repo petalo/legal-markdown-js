@@ -27,13 +27,13 @@
  */
 
 // Re-export all extension helpers
-export * from './advanced-date-helpers';
-export * from './number-helpers';
-export * from './string-helpers';
-export * from './math-helpers';
+export * from './advanced-date-helpers.js';
+export * from './number-helpers.js';
+export * from './string-helpers.js';
+export * from './math-helpers.js';
 
 // Individual imports for convenience and registry
-import { addYears, addMonths, addDays, formatDate, DateFormats } from './advanced-date-helpers';
+import { addYears, addMonths, addDays, formatDate, DateFormats } from './advanced-date-helpers.js';
 
 import {
   formatInteger,
@@ -48,7 +48,7 @@ import {
   abs,
   max,
   min,
-} from './number-helpers';
+} from './number-helpers.js';
 
 import {
   capitalize,
@@ -71,9 +71,9 @@ import {
   join,
   length,
   defaultVal,
-} from './string-helpers';
+} from './string-helpers.js';
 
-import { multiply, divide, add, subtract, modulo, power } from './math-helpers';
+import { multiply, divide, add, subtract, modulo, power } from './math-helpers.js';
 
 /**
  * Registry of extension helper functions for template processing

@@ -14,13 +14,13 @@ import {
   type IPageMarginAttributes,
   type IPageSizeAttributes,
 } from 'docx';
-import { logger } from '../../utils/logger';
-import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator';
-import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants';
-import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter';
-import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx';
-import type { MarkdownString } from '../../types/content-formats';
-import { getCurrentDir } from '../../utils/esm-utils';
+import { logger } from '../../utils/logger.js';
+import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
+import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
+import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
+import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
+import type { MarkdownString } from '../../types/content-formats.js';
+import { getCurrentDir } from '../../utils/esm-utils.js';
 
 const MODULE_DIR = getCurrentDir();
 

@@ -26,13 +26,18 @@
  */
 
 // Core constants: default options, formats, extensions, error codes
-export { DEFAULT_OPTIONS, SUPPORTED_FORMATS, FILE_EXTENSIONS, ERROR_CODES } from './core';
+export { DEFAULT_OPTIONS, SUPPORTED_FORMATS, FILE_EXTENSIONS, ERROR_CODES } from './core.js';
 
 // Pattern constants: regex patterns for parsing
-export { HEADER_PATTERNS, IMPORT_PATTERNS, CLAUSE_PATTERNS, REFERENCE_PATTERNS } from './patterns';
+export {
+  HEADER_PATTERNS,
+  IMPORT_PATTERNS,
+  CLAUSE_PATTERNS,
+  REFERENCE_PATTERNS,
+} from './patterns.js';
 
 // PDF constants: template styling and configuration
-export { PDF_TEMPLATE_CONSTANTS } from './pdf';
+export { PDF_TEMPLATE_CONSTANTS } from './pdf.js';
 
 // Path constants: environment-based paths
-export { PATHS, RESOLVED_PATHS } from './paths';
+export { PATHS, RESOLVED_PATHS } from './paths.js';

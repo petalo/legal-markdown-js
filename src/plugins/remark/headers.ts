@@ -17,7 +17,7 @@
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
  * import remarkStringify from 'remark-stringify';
- * import { remarkHeaders } from './headers';
+ * import { remarkHeaders } from './headers.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -35,9 +35,9 @@
 import { Plugin } from 'unified';
 import { Root, Heading } from 'mdast';
 import { visit } from 'unist-util-visit';
-import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers';
-import type { YamlValue } from '../../types';
-import { logger } from '../../utils/logger';
+import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
+import type { YamlValue } from '../../types.js';
+import { logger } from '../../utils/logger.js';
 
 /** Extended heading node with remark-specific data properties */
 interface LegalHeading extends Heading {

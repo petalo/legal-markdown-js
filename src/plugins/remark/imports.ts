@@ -18,7 +18,7 @@
  * import { unified } from 'unified';
  * import remarkParse from 'remark-parse';
  * import remarkStringify from 'remark-stringify';
- * import { remarkImports } from './imports';
+ * import { remarkImports } from './imports.js';
  *
  * const processor = unified()
  *   .use(remarkParse)
@@ -35,16 +35,20 @@
 import { Plugin } from 'unified';
 import { Root, Paragraph, Content, type Html } from 'mdast';
 import { visit, SKIP } from 'unist-util-visit';
-import type { YamlValue } from '../../types';
+import type { YamlValue } from '../../types.js';
 import * as fs from 'fs';
 import * as path from 'path';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
-import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser';
-import { mergeSequentially, MergeOptions, MergeResult } from '../../core/utils/frontmatter-merger';
-import type { PluginMetadata } from './types';
-import { ProcessingPhase } from './types';
-import { logger } from '../../utils/logger';
+import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
+import {
+  mergeSequentially,
+  MergeOptions,
+  MergeResult,
+} from '../../core/utils/frontmatter-merger.js';
+import type { PluginMetadata } from './types.js';
+import { ProcessingPhase } from './types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Options for the remark imports plugin

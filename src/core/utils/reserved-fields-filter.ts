@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { filterReservedFields, isReservedField } from './reserved-fields-filter';
+ * import { filterReservedFields, isReservedField } from './reserved-fields-filter.js';
  *
  * const importedMetadata = {
  *   'level-one': 'HACKED',        // Reserved - will be filtered
@@ -28,7 +28,7 @@
  * ```
  */
 
-import { logger } from '../../utils/logger';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Complete list of reserved field names that should not be imported

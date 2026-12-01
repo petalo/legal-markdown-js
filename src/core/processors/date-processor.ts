@@ -18,7 +18,7 @@
  *
  * @example
  * ```typescript
- * import { processDateReferences } from './date-processor';
+ * import { processDateReferences } from './date-processor.js';
  *
  * const content = `
  * This document is dated @today.
@@ -43,8 +43,8 @@
  * ```
  */
 
-import { ParseError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { ParseError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Date format options that can be specified in YAML front matter

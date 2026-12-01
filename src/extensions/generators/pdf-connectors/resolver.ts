@@ -1,8 +1,8 @@
-import { PdfDependencyError } from '../../../errors';
-import { PuppeteerConnector } from './puppeteer-connector';
-import { SystemChromeConnector } from './system-chrome-connector';
-import { WeasyprintConnector } from './weasyprint-connector';
-import type { PdfConnector, PdfConnectorPreference } from './types';
+import { PdfDependencyError } from '../../../errors/index.js';
+import { PuppeteerConnector } from './puppeteer-connector.js';
+import { SystemChromeConnector } from './system-chrome-connector.js';
+import { WeasyprintConnector } from './weasyprint-connector.js';
+import type { PdfConnector, PdfConnectorPreference } from './types.js';
 
 const CONNECTOR_FACTORIES: Record<Exclude<PdfConnectorPreference, 'auto'>, () => PdfConnector> = {
   puppeteer: () => new PuppeteerConnector(),

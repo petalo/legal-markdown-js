@@ -25,7 +25,7 @@
  * ```
  */
 
-import { ValidationError } from '../../errors';
+import { ValidationError } from '../../errors/index.js';
 
 /**
  * Returns the current date - implements `@today` functionality from Ruby legal-markdown

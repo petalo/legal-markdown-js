@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { CoreFieldState, FieldTrackingOptions } from './field-state';
+ * import { CoreFieldState, FieldTrackingOptions } from './field-state.js';
  *
  * const fieldState = new CoreFieldState();
  * fieldState.trackField('client.name', {
@@ -27,14 +27,14 @@
  * ```
  */
 
-import type { YamlValue } from '../../types';
+import type { YamlValue } from '../../types.js';
 
 /**
  * Enumeration of possible field statuses during processing
  *
  * @example
  * ```typescript
- * import { FieldStatus } from './field-state';
+ * import { FieldStatus } from './field-state.js';
  *
  * // Check field status
  * if (field.status === FieldStatus.FILLED) {

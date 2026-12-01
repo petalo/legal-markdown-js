@@ -15,7 +15,7 @@
  *
  * @example
  * ```typescript
- * import { mergeFlattened, validateMergeCompatibility } from './frontmatter-merger';
+ * import { mergeFlattened, validateMergeCompatibility } from './frontmatter-merger.js';
  *
  * const current = {
  *   title: "Main Document",
@@ -42,11 +42,11 @@ import {
   NUMERIC_TYPED_ARRAY_TYPES,
   isBuffer,
   isBigIntTypedArray,
-} from './object-flattener';
-import { ProcessingError } from '../../errors';
-import { logger } from '../../utils/logger';
-import { filterReservedFields } from './reserved-fields-filter';
-import type { YamlValue } from '../../types';
+} from './object-flattener.js';
+import { ProcessingError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
+import { filterReservedFields } from './reserved-fields-filter.js';
+import type { YamlValue } from '../../types.js';
 
 /**
  * Options for frontmatter merging

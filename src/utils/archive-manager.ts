@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { generateArchivePaths, areContentsIdentical } from './file-naming';
+import { generateArchivePaths, areContentsIdentical } from './file-naming.js';
 
 /**
  * Configuration options for archiving operations

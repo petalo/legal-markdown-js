@@ -7,9 +7,9 @@
  * @module plugins/remark/plugin-metadata-registry
  */
 
-import type { PluginMetadata, PluginMetadataRegistry } from './types';
-import { ProcessingPhase } from './types';
-import { createPluginRegistry } from './plugin-order-validator';
+import type { PluginMetadata, PluginMetadataRegistry } from './types.js';
+import { ProcessingPhase } from './types.js';
+import { createPluginRegistry } from './plugin-order-validator.js';
 
 /**
  * Metadata for all remark plugins

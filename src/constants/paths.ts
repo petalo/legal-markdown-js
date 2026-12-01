@@ -1,5 +1,5 @@
 import * as path from 'path';
-import { getRuntimeConfig } from '../config/runtime';
+import { getRuntimeConfig } from '../config/runtime.js';
 
 /**
  * Path constants loaded from environment variables

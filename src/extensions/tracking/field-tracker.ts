@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { fieldTracker, FieldStatus } from './field-tracker';
+ * import { fieldTracker, FieldStatus } from './field-tracker.js';
  *
  * // Track a field during processing
  * fieldTracker.trackField('client.name', {
@@ -33,11 +33,11 @@
  * ```
  */
 
-import { logger } from '../../utils/logger';
-import { FieldStatus } from '../../core/tracking/field-state';
-import type { TrackedField } from '../../core/tracking/field-state';
-import { fieldSpan } from './field-span';
-import type { YamlValue } from '../../types';
+import { logger } from '../../utils/logger.js';
+import { FieldStatus } from '../../core/tracking/field-state.js';
+import type { TrackedField } from '../../core/tracking/field-state.js';
+import { fieldSpan } from './field-span.js';
+import type { YamlValue } from '../../types.js';
 
 // Re-export for compatibility
 export { FieldStatus };
@@ -52,7 +52,7 @@ export type { TrackedField };
  * @class FieldTracker
  * @example
  * ```typescript
- * import { FieldTracker, FieldStatus } from './field-tracker';
+ * import { FieldTracker, FieldStatus } from './field-tracker.js';
  *
  * const tracker = new FieldTracker();
  *

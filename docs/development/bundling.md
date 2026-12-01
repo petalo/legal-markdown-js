@@ -9,7 +9,6 @@ the known issues with each.
 | Target            | Entry point             | Built with  | Output                           |
 | ----------------- | ----------------------- | ----------- | -------------------------------- |
 | npm (ESM)         | `src/index.ts`          | tsc + vite  | `dist/index.js`                  |
-| npm (CJS)         | `src/index.ts`          | tsc         | `dist/index.cjs`                 |
 | Browser           | `src/browser-modern.ts` | vite        | `dist/legal-markdown-browser.js` |
 | Standalone binary | `src/cli/main.ts`       | Bun compile | `dist/bin/legal-md`              |
 

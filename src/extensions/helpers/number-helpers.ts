@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { formatCurrency, formatPercent, numberToWords } from './number-helpers';
+ * import { formatCurrency, formatPercent, numberToWords } from './number-helpers.js';
  *
  * // Currency formatting
  * const amount = formatCurrency(1234.56, 'USD');  // "$1,234.56"
@@ -29,7 +29,7 @@
  * ```
  */
 
-import { getConfig } from '../../config';
+import { getConfig } from '../../config/index.js';
 
 function parseNumber(value: string | number): number {
   if (typeof value === 'number') return value;

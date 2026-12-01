@@ -3,7 +3,7 @@
  */
 
 import { checkbox } from '@inquirer/prompts';
-import { OutputFormat } from '../types';
+import { OutputFormat } from '../types.js';
 
 /**
  * Prompt user to select output formats
