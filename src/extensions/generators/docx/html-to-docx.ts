@@ -19,6 +19,7 @@ import {
 } from 'docx';
 import type { AnyNode, Element as DomElement } from 'domhandler';
 import type { DocxStylesPreset } from './css-style-adapter.js';
+import { fetchRemoteAsset, isRemoteAsset } from './remote-assets.js';
 
 type OrderedListStyle = DocxStylesPreset['lists']['ordered'];
 type BulletListStyle = DocxStylesPreset['lists']['bullet'];
@@ -352,14 +353,8 @@ async function loadImageData(source: string, basePath?: string): Promise<Buffer 
     return Buffer.from(encoded, 'base64');
   }
 
-  if (source.startsWith('http://') || source.startsWith('https://')) {
-    const response = await fetch(source);
-    if (!response.ok) {
-      return undefined;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    return Buffer.from(arrayBuffer);
+  if (isRemoteAsset(source)) {
+    return fetchRemoteAsset(source);
   }
 
   const resolved = path.isAbsolute(source)
