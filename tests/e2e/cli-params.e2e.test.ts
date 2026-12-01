@@ -47,20 +47,33 @@ async function run(
 }
 
 /** Helper: run on node CLI */
-const runNode = (args: string, opts?: { cwd?: string }) =>
-  run(`node "${NODE_CLI}"`, args, opts);
+const runNode = (args: string, opts?: { cwd?: string }) => run(`node "${NODE_CLI}"`, args, opts);
 
-const TARGETS = [
-  {
-    name: 'node',
-    run: (args: string, opts?: { cwd?: string }) => runNode(args, opts),
-  },
-  {
-    name: 'binary',
-    run: (args: string, opts?: { cwd?: string }) =>
-      run(BINARY_CMD, args, opts),
-  },
-] as const;
+interface CliTarget {
+  name: 'node' | 'binary';
+  /** Shell command that starts this target. */
+  cmd: string;
+  run: (args: string, opts?: { cwd?: string }) => ReturnType<typeof run>;
+}
+
+const NODE_CMD = `node "${NODE_CLI}"`;
+
+/**
+ * The binary target exists only when `LEGAL_MD_BINARY` names a compiled
+ * binary (see cli-target-command.ts); it never stands in for the Node CLI.
+ */
+const TARGETS: CliTarget[] = [
+  { name: 'node', cmd: NODE_CMD, run: (args, opts) => runNode(args, opts) },
+  ...(BINARY_CMD
+    ? [
+        {
+          name: 'binary' as const,
+          cmd: BINARY_CMD,
+          run: (args: string, opts?: { cwd?: string }) => run(BINARY_CMD, args, opts),
+        },
+      ]
+    : []),
+];
 
 let tmpDir: string;
 
@@ -207,9 +220,7 @@ describe('nonexistent input', () => {
 describe('file -> stdout (no output arg)', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] processes headers and references`, async () => {
-      const { stdout, exitCode } = await target.run(
-        `"${path.join(FIXTURES, 'full.md')}"`
-      );
+      const { stdout, exitCode } = await target.run(`"${path.join(FIXTURES, 'full.md')}"`);
       expect(exitCode).toBe(0);
       expect(stdout).toContain('Article 1.');
       expect(stdout).toContain('Section 1.');
@@ -222,9 +233,7 @@ describe('file -> output file', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] creates output file with processed content`, async () => {
       const out = path.join(tmpDir, `${target.name}-basic.md`);
-      const { exitCode } = await target.run(
-        `"${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      const { exitCode } = await target.run(`"${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(exitCode).toBe(0);
       expect(fs.existsSync(out)).toBe(true);
       expect(fs.readFileSync(out, 'utf8')).toContain('Article 1.');
@@ -281,9 +290,7 @@ describe('--no-headers', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] skips numbering, keeps raw l. markers`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-headers.md`);
-      await target.run(
-        `--no-headers "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-headers "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).not.toContain('Article 1.');
       expect(content).toMatch(/l\. Parties/);
@@ -298,9 +305,7 @@ describe('--no-clauses', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] keeps clause syntax unprocessed`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-clauses.md`);
-      await target.run(
-        `--no-clauses "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-clauses "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).toContain('{include_warranty}');
     });
@@ -314,9 +319,7 @@ describe('--no-references', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] keeps pipe references unresolved`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-refs.md`);
-      await target.run(
-        `--no-references "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-references "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).toContain('|client_name|');
     });
@@ -330,9 +333,7 @@ describe('--no-imports', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] skips @import, imported content absent`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-imports.md`);
-      await target.run(
-        `--no-imports "${path.join(FIXTURES, 'with-import.md')}" "${out}"`
-      );
+      await target.run(`--no-imports "${path.join(FIXTURES, 'with-import.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).not.toContain('imported clause');
     });
@@ -360,9 +361,7 @@ describe('--no-mixins', () => {
 describe('--no-reset', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] exits 0`, async () => {
-      const { exitCode } = await target.run(
-        `--no-reset "${path.join(FIXTURES, 'full.md')}"`
-      );
+      const { exitCode } = await target.run(`--no-reset "${path.join(FIXTURES, 'full.md')}"`);
       expect(exitCode).toBe(0);
     });
   }
@@ -372,9 +371,7 @@ describe('--no-indent', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] sub-headers are not indented with spaces`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-indent.md`);
-      await target.run(
-        `--no-indent "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-indent "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).not.toMatch(/^  Section/m);
     });
@@ -408,9 +405,7 @@ describe('--throwOnYamlError', () => {
 describe('--to-markdown', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] exits 0`, async () => {
-      const { exitCode } = await target.run(
-        `--to-markdown "${path.join(FIXTURES, 'minimal.md')}"`
-      );
+      const { exitCode } = await target.run(`--to-markdown "${path.join(FIXTURES, 'minimal.md')}"`);
       expect(exitCode).toBe(0);
     });
   }
@@ -436,8 +431,7 @@ describe('--stdin with binary formats', () => {
     it(`[${target.name}] writes DOCX to file when --stdin is used`, async () => {
       const content = fs.readFileSync(path.join(FIXTURES, 'minimal.md'), 'utf8');
       const out = path.join(tmpDir, `${target.name}-stdin.docx`);
-      const cliCmd =
-        target.name === 'node' ? `node "${NODE_CLI}"` : BINARY_CMD;
+      const cliCmd = target.cmd;
 
       const { exitCode } = await run(
         `echo "${content.replace(/"/g, '\\"')}" | ${cliCmd}`,
@@ -451,8 +445,7 @@ describe('--stdin with binary formats', () => {
 
     it(`[${target.name}] rejects --stdin --docx --stdout`, async () => {
       const content = fs.readFileSync(path.join(FIXTURES, 'minimal.md'), 'utf8');
-      const cliCmd =
-        target.name === 'node' ? `node "${NODE_CLI}"` : BINARY_CMD;
+      const cliCmd = target.cmd;
 
       const { stderr, exitCode } = await run(
         `echo "${content.replace(/"/g, '\\"')}" | ${cliCmd}`,
@@ -465,8 +458,7 @@ describe('--stdin with binary formats', () => {
 
     it(`[${target.name}] rejects --stdin --pdf --stdout`, async () => {
       const content = fs.readFileSync(path.join(FIXTURES, 'minimal.md'), 'utf8');
-      const cliCmd =
-        target.name === 'node' ? `node "${NODE_CLI}"` : BINARY_CMD;
+      const cliCmd = target.cmd;
 
       const { stderr, exitCode } = await run(
         `echo "${content.replace(/"/g, '\\"')}" | ${cliCmd}`,
@@ -482,9 +474,7 @@ describe('--stdin with binary formats', () => {
 describe('--stdout', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] writes processed content to stdout`, async () => {
-      const { stdout, exitCode } = await target.run(
-        `--stdout "${path.join(FIXTURES, 'full.md')}"`
-      );
+      const { stdout, exitCode } = await target.run(`--stdout "${path.join(FIXTURES, 'full.md')}"`);
       expect(exitCode).toBe(0);
       expect(stdout).toContain('Article 1.');
     });
@@ -521,9 +511,7 @@ describe('--export-json', () => {
       );
       const metaFile = path.join(metaDir, 'metadata.json');
       expect(fs.existsSync(metaFile)).toBe(true);
-      expect(JSON.parse(fs.readFileSync(metaFile, 'utf8'))).toHaveProperty(
-        'title'
-      );
+      expect(JSON.parse(fs.readFileSync(metaFile, 'utf8'))).toHaveProperty('title');
     });
   }
 });
@@ -535,9 +523,7 @@ describe('--html to file', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] creates HTML file with <html> tag`, async () => {
       const out = path.join(tmpDir, `${target.name}-output.html`);
-      const { exitCode } = await target.run(
-        `--html "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      const { exitCode } = await target.run(`--html "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(exitCode).toBe(0);
       expect(fs.existsSync(out)).toBe(true);
       expect(fs.readFileSync(out, 'utf8')).toContain('<html');
@@ -549,9 +535,7 @@ describe('--html --title', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] sets document title in HTML file`, async () => {
       const out = path.join(tmpDir, `${target.name}-titled.html`);
-      await target.run(
-        `--html --title "My Contract" "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--html --title "My Contract" "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(fs.readFileSync(out, 'utf8')).toContain('My Contract');
     });
   }
@@ -561,9 +545,7 @@ describe('--html --highlight', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] adds CSS class attributes to HTML output`, async () => {
       const out = path.join(tmpDir, `${target.name}-highlight.html`);
-      await target.run(
-        `--html --highlight "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--html --highlight "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(fs.readFileSync(out, 'utf8')).toContain('class=');
     });
   }
@@ -575,9 +557,7 @@ describe('--html --css', () => {
       const cssFile = path.join(tmpDir, 'custom.css');
       fs.writeFileSync(cssFile, 'body { color: red; }');
       const out = path.join(tmpDir, `${target.name}-css.html`);
-      await target.run(
-        `--html --css "${cssFile}" "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--html --css "${cssFile}" "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(fs.readFileSync(out, 'utf8')).toContain('color: red');
     });
   }
@@ -601,9 +581,7 @@ Hello {{name}}
       );
 
       const out = path.join(tmpDir, `${target.name}-tracking.md`);
-      const { exitCode } = await target.run(
-        `--enable-field-tracking "${fixture}" "${out}"`
-      );
+      const { exitCode } = await target.run(`--enable-field-tracking "${fixture}" "${out}"`);
       expect(exitCode).toBe(0);
 
       const content = fs.readFileSync(out, 'utf8');
@@ -775,9 +753,7 @@ describe('--pdf', () => {
         expect(fs.existsSync(out)).toBe(true);
       } else {
         // PDF backend not available in this environment - skip gracefully
-        console.warn(
-          `[${target.name}] PDF backend not available (exit ${exitCode})`
-        );
+        console.warn(`[${target.name}] PDF backend not available (exit ${exitCode})`);
       }
     });
   }
@@ -831,9 +807,7 @@ describe('--archive-source', () => {
       const archiveDir = path.join(tmpDir, `${target.name}-archive`);
       fs.mkdirSync(archiveDir);
       fs.copyFileSync(path.join(FIXTURES, 'minimal.md'), src);
-      const { exitCode } = await target.run(
-        `--archive-source "${archiveDir}" "${src}" "${out}"`
-      );
+      const { exitCode } = await target.run(`--archive-source "${archiveDir}" "${src}" "${out}"`);
       expect(exitCode).toBe(0);
       expect(fs.existsSync(out)).toBe(true);
       expect(fs.readdirSync(archiveDir).length).toBeGreaterThan(0);

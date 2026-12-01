@@ -19,6 +19,7 @@ import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
 import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
 import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
+import { fetchRemoteAsset, isRemoteAsset } from './docx/remote-assets.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 import { getCurrentDir } from '../../utils/esm-utils.js';
 
@@ -149,15 +150,9 @@ function detectLogoFromCss(cssContent: string): string | null {
 
 async function loadLogoData(logoRef: string): Promise<Buffer | null> {
   try {
-    if (logoRef.startsWith('http://') || logoRef.startsWith('https://')) {
-      const response = await fetch(logoRef);
-      if (!response.ok) {
-        return null;
-      }
-
-      const arrayBuffer = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuffer);
-      if (!isPng(buffer) || buffer.length > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
+    if (isRemoteAsset(logoRef)) {
+      const buffer = await fetchRemoteAsset(logoRef);
+      if (!buffer || !isPng(buffer) || buffer.length > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
         return null;
       }
 
