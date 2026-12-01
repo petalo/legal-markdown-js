@@ -9,7 +9,22 @@ const mockFsp = vi.hoisted(() => ({
   mkdtemp: vi.fn().mockResolvedValue('/tmp/legal-md-render-unit'),
   chmod: vi.fn().mockResolvedValue(undefined),
   rm: vi.fn().mockResolvedValue(undefined),
+  copyFile: vi.fn().mockResolvedValue(undefined),
+  open: vi.fn(),
 }));
+
+/** A file handle onto a whole PDF, as the connector reads it to judge the run. */
+function wholePdfHandle() {
+  const pdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n', 'latin1');
+  return {
+    stat: async () => ({ size: pdf.length }),
+    read: async (target: Buffer, offset: number, length: number, position: number) => {
+      pdf.copy(target, offset, position, position + length);
+      return { bytesRead: length };
+    },
+    close: async () => undefined,
+  };
+}
 
 const mockExecFile = vi.hoisted(() => vi.fn());
 const mockSpawn = vi.hoisted(() => vi.fn());
@@ -33,6 +48,7 @@ const DEFAULT_PDF_OPTIONS: PdfOptions = {
 describe('SystemChromeConnector', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFsp.open.mockImplementation(async () => wholePdfHandle());
   });
 
   // ---------------------------------------------------------------------------
@@ -167,6 +183,7 @@ describe('SystemChromeConnector', () => {
       expect(args).toContain('--headless');
       expect(args).toContain('--disable-gpu');
       expect(args).toContain('--no-sandbox');
+      expect(args).toContain('--no-pdf-header-footer');
       expect(args).toContain('--print-to-pdf-no-header');
       expect(args.find((a: string) => a.startsWith('--print-to-pdf='))).toBeTruthy();
     });
@@ -246,6 +263,7 @@ describe('SystemChromeConnector', () => {
         }),
       };
       mockSpawn.mockReturnValue(fakeChild);
+      mockFsp.open.mockRejectedValue(new Error('ENOENT'));
 
       const connector = new SystemChromeConnector('darwin');
       await expect(
@@ -282,6 +300,8 @@ describe('SystemChromeConnector', () => {
       const kill = vi.fn();
       // never emits 'exit': a stuck browser
       mockSpawn.mockReturnValue({ on: vi.fn(), kill });
+      // and it wrote nothing
+      mockFsp.open.mockRejectedValue(new Error('ENOENT'));
 
       const connector = new SystemChromeConnector('darwin');
       await expect(

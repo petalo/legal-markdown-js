@@ -173,6 +173,7 @@
     "lucide-react": "^0.576.0",
     "next-themes": "^0.4.6",
     "path-browserify": "^1.0.1",
+    "pdfjs-dist": "^6.5.438",
     "prettier": "^3.8.1",
     "publint": "^0.3.18",
     "radix-ui": "^1.4.3",

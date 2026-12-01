@@ -609,7 +609,7 @@ async function generatePdfFormats(
     metadata: processedResult.metadata,
   };
 
-  // Extract version from metadata for PDF footer
+  // Version from metadata: when present, the connectors print it and the page numbers in the footer
   const version = processedResult.metadata?.version;
 
   const normalizedPdfFormat: PdfOptions['format'] = options.format === 'Letter' ? 'Letter' : 'A4';
@@ -619,13 +619,12 @@ async function generatePdfFormats(
     margin: options.pdfMargin ?? {
       top: '1cm',
       right: '1cm',
-      bottom: '1cm',
+      // Room for the footer line when there is a version to print
+      bottom: version ? '1.5cm' : '1cm',
       left: '1cm',
     },
     landscape: options.landscape,
-    footerTemplate: version
-      ? `<div style="font-size:8px;width:100%;text-align:right;">${version}</div>`
-      : undefined,
+    version: version === undefined || version === null ? undefined : String(version),
   };
 
   if (options.highlight) {
