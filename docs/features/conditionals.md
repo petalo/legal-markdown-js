@@ -1,649 +1,150 @@
-# Conditional Logic in Legal Markdown
+# Conditionals
 
-Legal Markdown supports powerful conditional logic using Handlebars-style syntax
-with **enhanced expression evaluation**.
+`{{#if condition}}...{{else}}...{{/if}}` prints a part of the document only when a condition holds.
+It can hold a word, a whole paragraph or several sections, headers included. For a clause inside a
+sentence, [`[text]{condition}`](optional-clauses.md) uses the same conditions.
 
-## Table of Contents
+Every example on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`).
 
-- [Overview](#overview)
-- [Basic Conditionals](#basic-conditionals)
-- [Comparison Operators](#comparison-operators)
-- [Comparison Helpers](#comparison-helpers)
-- [Boolean Operators](#boolean-operators)
-- [Value Types](#value-types)
-- [Else Branches](#else-branches)
-- [Nested Conditionals](#nested-conditionals)
-- [Unless (Negative Conditional)](#unless-negative-conditional)
-- [Array Iteration with Conditionals](#array-iteration-with-conditionals)
-- [Best Practices](#best-practices)
-- [Comparison with Other Template Engines](#comparison-with-other-template-engines)
-- [Technical Details](#technical-details)
+## A condition
 
-## Overview
+A condition is a field, a comparison, or a combination of both.
 
-Legal Markdown supports full conditional expressions with comparison and boolean
-operators, making it **more powerful than Handlebars** (which requires helper
-functions) and on par with Liquid templates.
+| Form                     | Is true when                                                        |
+| ------------------------ | ------------------------------------------------------------------- |
+| `vip`                    | the field is not missing, `false`, `0`, empty text or an empty list |
+| `client.active`          | the same, for a field inside an object                              |
+| `amount > 1000`          | the comparison holds (`==`, `!=`, `>`, `>=`, `<`, `<=`)             |
+| `tier == "gold"`         | the texts are equal; single quotes work too                         |
+| `vip && amount > 1000`   | both are true                                                       |
+| `vip \|\| amount > 1000` | one of them is true                                                 |
+| `!vip`                   | `vip` is false                                                      |
+| `(a \|\| b) && c`        | parentheses group; without them `&&` goes before `\|\|`             |
+| `(gt amount 1000)`       | a [helper](../helpers/handlebars-builtins.md) in parentheses        |
 
-**Key Features:**
+```markdown
+---
+amount: 5000
+tier: gold
+vip: true
+client:
+  country: US
+---
 
-- ✅ Comparison operators: `==`, `!=`, `>`, `<`, `>=`, `<=`
-- ✅ Boolean operators: `&&`, `||`
-- ✅ Automatic inline conversion to helper subexpressions
-- ✅ Nested expressions with parentheses
-- ✅ Multiple value types: strings, numbers, booleans, null
-- ✅ Dot notation for nested objects
-- ✅ Else branches for alternative content
+{{#if vip}}VIP customer.{{/if}}
+{{#if amount > 1000}}Above the threshold.{{/if}}
+{{#if tier == "gold" && client.country == "US"}}Gold in the US.{{/if}}
+{{#if (or (eq tier "silver") (gte amount 5000))}}Silver, or 5000 and over.{{/if}}
+```
 
-## Basic Conditionals
+```text
+VIP customer.
+Above the threshold.
+Gold in the US.
+Silver, or 5000 and over.
+```
 
-### Simple Truthiness Check
+A text is not a number: `"5"` is not equal to `5`. Write numbers unquoted in the frontmatter if you
+compare them.
 
-Check if a variable exists and is truthy:
+An expression that cannot be evaluated is an error with exit code 6 and the line, never read as
+false.
 
-```yaml
+## `{{else}}` and `{{else if}}`
+
+```markdown
+---
+tier: silver
+---
+
+{{#if tier == "gold"}}Gold terms.{{else if tier == "silver"}}Silver terms.{{else}}Standard terms.{{/if}}
+```
+
+```text
+Silver terms.
+```
+
+## `{{#unless}}`
+
+`{{#unless condition}}` prints when the condition is false.
+
+```markdown
+---
+signed: false
+---
+
+{{#unless signed}}This agreement has not been signed.{{/unless}}
+```
+
+```text
+This agreement has not been signed.
+```
+
+## Sections and nesting
+
+A block can hold headers and paragraphs. Blocks nest. Leave a blank line before and after the tags
+when the block holds whole paragraphs.
+
+```markdown
 ---
 includeWarranty: true
+premium: true
 ---
-```
 
-```markdown
 {{#if includeWarranty}}
 
-## Warranty Clause
+l. Warranty
 
-This product includes a warranty... {{/if}}
-```
+The Provider warrants the services.
 
-### Variable Existence
+{{#if premium}}
 
-Check if an object property exists:
+ll. Premium support
 
-```yaml
----
-client:
-  name: 'Acme Corp'
----
-```
-
-```markdown
-{{#if client.name}} Client: {{client.name}} {{/if}}
-```
-
-## Comparison Operators
-
-Legal Markdown supports full comparison expressions. Inline expressions are
-automatically converted to Handlebars helper subexpressions during processing.
-
-### Equality Comparison
-
-Use `==` for loose equality checks:
-
-```yaml
----
-contract:
-  type: 'service'
----
-```
-
-```markdown
-{{#if contract.type == "service"}}
-
-## Service Agreement Terms
-
-This is a service agreement... {{else}}
-
-## Product Sale Terms
-
-This is a product sale... {{/if}}
-```
-
-### Numeric Comparisons
-
-Compare numeric values with `>`, `<`, `>=`, `<=`:
-
-```yaml
----
-contract:
-  amount: 50000
-  jurisdiction: 'spain'
----
-```
-
-```markdown
-{{#if contract.amount > 10000}} **High Value Contract** - Special terms apply
-{{/if}}
-
-{{#if contract.amount >= 100000}} Board approval required {{/if}}
-```
-
-### Not Equal
-
-Use `!=` to check inequality:
-
-```yaml
----
-status: 'active'
----
-```
-
-```markdown
-{{#if status != "cancelled"}} This contract is active {{/if}}
-```
-
-This inline syntax is converted internally to:
-`{{#if (neq status "cancelled")}}`.
-
-## Boolean Operators
-
-Combine multiple conditions using `&&` (AND) and `||` (OR).
-
-### AND Operator
-
-Both conditions must be true:
-
-```yaml
----
-contract:
-  amount: 50000
-  jurisdiction: 'spain'
-  type: 'service'
----
-```
-
-```markdown
-{{#if contract.amount > 10000 && contract.jurisdiction == "spain"}}
-
-## Spanish High-Value Contract Provisions
-
-Special provisions for Spanish contracts over €10,000... {{/if}}
-```
-
-### OR Operator
-
-At least one condition must be true:
-
-```yaml
----
-jurisdiction: 'madrid'
----
-```
-
-```markdown
-{{#if jurisdiction == "madrid" || jurisdiction == "barcelona"}} Applicable law:
-Spanish Civil Code {{/if}}
-```
-
-## Comparison Helpers
-
-Handlebars `{{#if}}` only checks truthiness. For comparisons, use subexpression
-helpers:
-
-| Helper | Usage               | Description       |
-| ------ | ------------------- | ----------------- |
-| `eq`   | `{{#if (eq a b)}}`  | Equal (`===`)     |
-| `neq`  | `{{#if (neq a b)}}` | Not equal (`!==`) |
-| `gt`   | `{{#if (gt a b)}}`  | Greater than      |
-| `gte`  | `{{#if (gte a b)}}` | Greater or equal  |
-| `lt`   | `{{#if (lt a b)}}`  | Less than         |
-| `lte`  | `{{#if (lte a b)}}` | Less or equal     |
-| `and`  | `{{#if (and a b)}}` | Logical AND       |
-| `or`   | `{{#if (or a b)}}`  | Logical OR        |
-| `not`  | `{{#if (not a)}}`   | Logical NOT       |
-
-### Inline comparison syntax
-
-For convenience, inline comparisons are automatically converted:
-
-```handlebars
-{{#if status == "active"}}   →  {{#if (eq status "active")}}
-{{#if amount > 1000}}        →  {{#if (gt amount 1000)}}
-{{#if a && b}}               →  {{#if (and a b)}}
-```
-
-### Complex Expressions
-
-Combine AND/OR with parentheses for grouping:
-
-```yaml
----
-amount: 75000
-type: 'service'
-vip: false
-jurisdiction: 'spain'
----
-```
-
-```markdown
-{{#if (amount > 50000 && type == "service") || vip == true}} VIP service terms
-apply {{/if}}
-```
-
-### Operator Precedence
-
-- **AND (`&&`)** has higher precedence than OR (`||`)
-- Use parentheses to control evaluation order
-
-```markdown
-<!-- AND is evaluated first --> {{#if premium && active || trial}} Content
+Support is available all day.
 
 {{/if}}
 
-<!-- Equivalent to: (premium && active) || trial -->
-
-<!-- Use parentheses to change order --> {{#if premium && (active || trial)}}
-
-Content {{/if}}
-```
-
-## Value Types
-
-Legal Markdown correctly handles different value types in comparisons:
-
-### Strings
-
-Compare strings using quotes:
-
-```yaml
----
-city: 'madrid'
----
-```
-
-```markdown
-{{#if city == "madrid"}} Madrid-specific clause {{/if}}
-```
-
-### Numbers
-
-Compare numbers without quotes:
-
-```yaml
----
-amount: 15000
----
-```
-
-```markdown
-{{#if amount > 1000}} High-value contract {{/if}}
-
-{{#if amount >= 10000 && amount < 50000}} Mid-tier pricing applies {{/if}}
-```
-
-### Booleans
-
-Use boolean values directly:
-
-```yaml
----
-active: true
-premium: false
----
-```
-
-```markdown
-{{#if active == true}} Active account {{/if}}
-
-{{#if active}} Active account {{/if}}
-
-<!-- Same as above -->
-
-{{#if premium == false}} Standard features only {{/if}}
-```
-
-### Null/Undefined
-
-Check for null or missing values:
-
-```yaml
----
-description: null
----
-```
-
-```markdown
-{{#if description == null}} No description provided {{/if}}
-```
-
-## Else Branches
-
-Provide alternative content when a condition is false:
-
-```yaml
----
-contract:
-  type: 'service'
----
-```
-
-```markdown
-{{#if contract.type == "service"}} Service agreement clauses {{else}} Standard
-sale clauses {{/if}}
-```
-
-### Chained If-Else
-
-While Legal Markdown doesn't have `else if`, you can nest conditions:
-
-```markdown
-{{#if tier == "premium"}} Premium features {{else}} {{#if tier == "standard"}}
-Standard features {{else}} Basic features {{/if}} {{/if}}
-```
-
-## Nested Conditionals
-
-Conditions can be nested for complex logic:
-
-```yaml
----
-contract:
-  jurisdiction: 'spain'
-  amount: 50000
----
-```
-
-```markdown
-{{#if contract.jurisdiction == "spain"}} Spanish law applies
-
-{{#if contract.amount > 10000}} High-value Spanish contract addendum {{/if}}
-{{else}} {{#if contract.jurisdiction == "portugal"}} Portuguese law applies
-{{/if}} {{/if}}
-```
-
-## Unless (Negative Conditional)
-
-Use `unless` to show content when a condition is false:
-
-```yaml
----
-contract:
-  expired: false
----
-```
-
-```markdown
-{{#unless contract.expired}} This contract is still active {{/unless}}
-```
-
-Equivalent to:
-
-```markdown
-{{#if contract.expired == false}} This contract is still active {{/if}}
-```
-
-## Array Iteration with Conditionals
-
-Combine conditionals with array iteration:
-
-```yaml
----
-parties:
-  - name: 'Acme Corp'
-    role: 'client'
-    vip: true
-  - name: 'Tech Solutions'
-    role: 'contractor'
-    vip: false
----
-```
-
-```markdown
-{{#parties}}
-
-- **{{name}}** {{#if role == "client"}} (Client - invoicing entity) {{else}}
-  (Contractor - service provider) {{/if}} {{#if vip}} **VIP Client** - Priority
-  support {{/if}} {{/parties}}
-```
-
-**Output:**
-
-```markdown
-- **Acme Corp** (Client - invoicing entity) **VIP Client** - Priority support
-
-- **Tech Solutions** (Contractor - service provider)
-```
-
-## Best Practices
-
-### 1. Pre-compute Complex Logic
-
-For very complex conditions, consider pre-computing boolean values in metadata:
-
-```yaml
----
-contract:
-  amount: 50000
-  jurisdiction: 'spain'
-
-# Pre-computed
-isHighValueSpanishContract: true
----
-```
-
-```markdown
-{{#if isHighValueSpanishContract}} Special provisions... {{/if}}
-```
-
-**Advantages:**
-
-- More readable templates
-- Easier to test business logic
-- Reusable across multiple conditions
-
-### 2. Use Descriptive Variable Names
-
-```yaml
-# Good
-{{#if requiresBoardApproval}} Executive approval needed {{/if}}
-
-# Less clear
-{{#if amount > 100000 && type == "acquisition"}} Executive approval needed
 {{/if}}
 ```
 
-### 3. Keep Expressions Readable
+```text
+# 1. Warranty
 
-Break complex conditions into nested ifs when appropriate:
+The Provider warrants the services.
+
+##   1. Premium support
+
+Support is available all day.
+```
+
+The numbering of the headers counts only what is printed: a header in a block that is not printed
+takes no number.
+
+## `{{#field}}`
+
+`{{#field}}...{{/field}}` is the same as `{{#if field}}`, for a field of the document.
 
 ```markdown
-<!-- Instead of this -->
-
-{{#if type == "service" && (jurisdiction == "spain" || jurisdiction ==
-"portugal") && amount > 10000}} Content {{/if}}
-
-<!-- Consider this -->
-
-{{#if type == "service"}} {{#if jurisdiction == "spain" || jurisdiction ==
-"portugal"}} {{#if amount > 10000}} Content {{/if}} {{/if}} {{/if}}
-```
-
-### 4. Comment Complex Conditions
-
-Add comments in YAML or markdown to explain complex logic:
-
-```yaml
 ---
-# High-value contracts in EU require additional approvals
-requiresExecutiveApproval: true # Based on amount > 100000 && region == "EU"
+vip: true
 ---
+
+{{#vip}}Priority handling.{{/vip}}
 ```
 
-### 5. Test Edge Cases
-
-Test your conditions with various values:
-
-```yaml
-# Test with:
-# - Empty strings
-# - Zero values
-# - Null/undefined
-# - Boundary values (e.g., exactly 10000)
-amount: 0 # Will this work as expected?
-status: '' # Is empty string falsy?
+```text
+Priority handling.
 ```
 
-## Comparison with Other Template Engines
+## An import inside a block
 
-Legal Markdown has **more ergonomic conditional syntax** than Handlebars:
+An `@import` is resolved before the conditions run. The imported file is read even in a block that
+is not printed, so it must exist, and an error in it stops the run. See
+[Partial imports](partial-imports.md#imports-and-conditions).
 
-| Feature           | Handlebars                      | Liquid                | Legal Markdown        |
-| ----------------- | ------------------------------- | --------------------- | --------------------- |
-| Simple truthiness | ✅ `{{#if var}}`                | ✅ `{% if var %}`     | ✅ `{{#if var}}`      |
-| Comparisons       | ❌ Requires `{{#if (eq a b)}}`  | ✅ `{% if a == b %}`  | ✅ `{{#if a == b}}`\* |
-| Numeric           | ❌ Requires `{{#if (gt a 10)}}` | ✅ `{% if a > 10 %}`  | ✅ `{{#if a > 10}}`\* |
-| Boolean logic     | ❌ Requires `{{#if (and a b)}}` | ✅ `{% if a and b %}` | ✅ `{{#if a && b}}`\* |
-| Else branches     | ✅ `{{else}}`                   | ✅ `{% else %}`       | ✅ `{{else}}`         |
-| Unless            | ✅ `{{#unless}}`                | ✅ `{% unless %}`     | ✅ `{{#unless}}`      |
+## See also
 
-\* Inline expressions are automatically converted to helper subexpressions
-(`eq`, `gt`, `and`, etc.).
-
-**Why this matters:**
-
-- **No helper functions needed** - Direct comparison syntax is more readable
-- **Familiar syntax** - Similar to JavaScript, easier for developers
-- **Less verbose** - Compare `{{#if a == b}}` vs `{{#if (eq a b)}}`
-
-## Technical Details
-
-### Processing Order
-
-Conditional evaluation happens in **Phase 3** of the processing pipeline, after
-variable expansion:
-
-1. **Phase 1**: Context Building (parse YAML, merge options)
-2. **Phase 2**: Variable Expansion (`{{variable}}` → actual values)
-3. **Phase 3**: Conditional Evaluation (`{{#if}}` blocks)
-4. **Phase 4**: Structure Parsing (headers, cross-references)
-
-This ensures that conditionals evaluate against **expanded values**, not raw
-`{{variable}}` syntax. (Fixes Issue #120)
-
-### Implementation
-
-Conditional evaluation happens in `src/extensions/template-loops.ts`:
-
-**Main functions:**
-
-- `evaluateCondition()` - Entry point, delegates to specialized evaluators
-- `evaluateBooleanExpression()` - Handles `&&` and `||` operators
-- `evaluateComparisonExpression()` - Handles `==`, `!=`, `>`, `<`, `>=`, `<=`
-- `parseComparisonValue()` - Parses string/number/boolean literals and variables
-- `resolveVariablePath()` - Resolves nested object paths (e.g., `client.name`)
-
-**Evaluation logic:**
-
-```typescript
-function evaluateCondition(condition: string, metadata: Record<string, any>): boolean {
-  // 1. Check for boolean operators
-  if (condition.includes('&&') || condition.includes('||')) {
-    return evaluateBooleanExpression(condition, metadata);
-  }
-
-  // 2. Check for comparison operators
-  if (condition.includes('==') || condition.includes('!=') || ...) {
-    return evaluateComparisonExpression(condition, metadata);
-  }
-
-  // 3. Fallback to truthiness check
-  const value = resolveVariablePath(condition, metadata);
-  return isTruthy(value);
-}
-```
-
-### Performance
-
-Expression evaluation adds minimal overhead:
-
-- Simple variable check: < 0.1ms
-- Comparison expression: < 0.5ms
-- Complex boolean expression: < 1ms
-
-No significant impact on document processing time.
-
-## Common Patterns
-
-### Legal Document Clauses
-
-```yaml
----
-confidentiality_required: true
-jurisdiction: 'California'
-contract_value: 75000
-client_type: 'enterprise'
----
-```
-
-```markdown
-{{#if confidentiality_required}}
-
-## Confidentiality
-
-All information is confidential. {{/if}}
-
-{{#if contract_value > 50000 && client_type == "enterprise"}}
-
-## Enterprise High-Value Terms
-
-Special provisions for enterprise contracts over $50,000. {{/if}}
-
-{{#if jurisdiction == "California"}} This agreement is governed by California
-law. {{/if}}
-```
-
-### Service Level Variations
-
-```yaml
----
-service_tier: 'premium'
-region: 'US'
-active_subscription: true
----
-```
-
-```markdown
-{{#if service_tier == "premium" && active_subscription}}
-
-## Premium Service Features
-
-- 24/7 priority support
-- Dedicated account manager
-- 99.9% uptime SLA
-
-{{#if region == "US"}}
-
-### US-Specific Benefits
-
-- Toll-free phone support
-- Business hours: All US time zones {{/if}} {{/if}}
-```
-
-### Contract Pricing Tiers
-
-```yaml
----
-contract:
-  amount: 25000
-  duration: 12
-  region: 'EU'
----
-```
-
-```markdown
-{{#if contract.amount < 10000}} Standard pricing tier {{else}} {{#if
-contract.amount >= 10000 && contract.amount < 50000}} Mid-tier pricing {{else}}
-Enterprise pricing {{/if}} {{/if}}
-
-{{#if contract.duration >= 12 && contract.amount > 10000}} Annual discount
-applied {{/if}}
-
-{{#if contract.region == "EU" && contract.amount > 15000}} VAT calculation
-required {{/if}}
-```
-
-## Related
-
-- [Optional Clauses](./optional-clauses.md) - Alternative conditional syntaxes
-- [Variables & Mixins](./mixins-variables.md) - Variable substitution basics
-- [YAML Frontmatter](./yaml-frontmatter.md) - Defining variables for conditions
-- [Helper Functions](../helpers/README.md) - Date, number, and string formatting
+- [Built-in helpers](../helpers/handlebars-builtins.md): `eq`, `gt`, `and`, `or`, `not`...
+- [Optional clauses](optional-clauses.md)
+- [Template loops](template-loops.md)

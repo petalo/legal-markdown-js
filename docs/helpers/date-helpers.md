@@ -1,321 +1,310 @@
 # Date Helpers
 
-Helpers for formatting and manipulating dates in legal documents.
+Helpers that print and move calendar dates. Every example on this page is run by the docs test
+(`tests/unit/docs/docs-outputs.test.ts`): each example prints the output shown below it. The test
+sets the clock to 2025-10-26, so `@today` is that day here.
 
-## Table of Contents
+## Dates have no time zone
 
-- [`today`](#today) - Current date
-- [`formatDate`](#formatdate) - Format dates with multiple formats
-- [`addYears`](#addyears) - Add/subtract years
-- [`addMonths`](#addmonths) - Add/subtract months
-- [`addDays`](#adddays) - Add/subtract days
-- [`formatBasicDate`](#formatbasicdate) - Simple date formatting
+A date in the frontmatter (`start: 2025-01-15`) is a day of the calendar. It prints the same day
+wherever the document is processed. Without a format it prints as ISO (`2025-01-15`).
 
+```markdown
+---
+start: 2025-01-15
 ---
 
-## `today`
-
-Returns the current date as a Date object.
-
-### Syntax
-
-```handlebars
-{{today}}
+Starts on {{start}}.
 ```
 
-### Examples
-
-```handlebars
-Current date:
-{{formatDate today 'YYYY-MM-DD'}}
-Next year:
-{{formatDate (addYears today 1) 'legal'}}
+```text
+Starts on 2025-01-15.
 ```
 
-### Output
-
-```
-Current date: 2025-10-26
-Next year: October 26, 2026
-```
-
-### Notes
-
-- Returns a JavaScript Date object
-- Must be used with `formatDate` or date arithmetic helpers to display
-- Use `@today` in frontmatter or special contexts
-
----
+`@today` is the local date of whoever runs the tool. As the whole value of a field, quoted or not,
+it is that date too (`signed: @today`). The `timezone` key does not exist.
 
 ## `formatDate`
 
-Formats a date according to a specified format string.
-
-### Syntax
-
 ```handlebars
-{{formatDate date format}}
+{{formatDate date format locale}}
 ```
 
-### Parameters
+- **`date`**: a date from the frontmatter, `@today`, or the result of `addYears`, `addMonths` or
+  `addDays`. A text such as `"2025-01-15"` also works.
+- **`format`**: a named format or a pattern (below). Without one, the date prints in its own
+  format.
+- **`locale`**: optional, for the month names (`"es"`, `"de"`...). Without one, the `locale` of the
+  document, or English.
 
-- **`date`** (Date | string) - Date object or ISO date string
-- **`format`** (string) - Format specification
+An empty `date` prints nothing. A missing one leaves the expression as written and counts as
+unresolved.
 
-### Format Options
+### Named formats
 
-| Format           | Output Example   | Description                  |
-| ---------------- | ---------------- | ---------------------------- |
-| `"YYYY-MM-DD"`   | 2025-10-26       | ISO format                   |
-| `"legal"`        | October 26, 2025 | Legal format (long)          |
-| `"long"`         | October 26, 2025 | Long format                  |
-| `"medium"`       | Oct 26, 2025     | Medium format                |
-| `"short"`        | Oct 26, 25       | Short format                 |
-| `"US"`           | 10/26/2025       | US format (MM/DD/YYYY)       |
-| `"EU"`           | 26/10/2025       | European format (DD/MM/YYYY) |
-| `"MMMM D, YYYY"` | October 26, 2025 | Custom format                |
-| `"MMM DD, YY"`   | Oct 26, 25       | Custom short format          |
+The name can be in any case.
 
-### Examples
+| Format                 | Prints for 2025-10-26 |
+| ---------------------- | --------------------- |
+| `"ISO"`                | 2025-10-26            |
+| `"US"`                 | 10/26/2025            |
+| `"EU"`                 | 26/10/2025            |
+| `"legal"` and `"long"` | October 26, 2025      |
+| `"medium"`             | Oct 26, 2025          |
+| `"short"`              | Oct 26, 25            |
 
-```handlebars
-{{formatDate startDate 'legal'}}
-{{formatDate contractDate 'YYYY-MM-DD'}}
-{{formatDate effectiveDate 'MMMM D, YYYY'}}
-{{formatDate @today 'US'}}
+```markdown
+---
+d: 2025-10-26
+---
+
+{{formatDate d "ISO"}}
+{{formatDate d "US"}}
+{{formatDate d "EU"}}
+{{formatDate d "legal"}}
+{{formatDate d "long"}}
+{{formatDate d "medium"}}
+{{formatDate d "short"}}
 ```
 
-### Output
-
-```
-October 26, 2025
+```text
 2025-10-26
-October 26, 2025
 10/26/2025
+26/10/2025
+October 26, 2025
+October 26, 2025
+Oct 26, 2025
+Oct 26, 25
 ```
 
-### With Subexpressions
+A name that is not one of these, and a pattern with no date token, is an error: the name of the
+format never prints in place of a date.
 
-```handlebars
-Expiration:
-{{formatDate (addYears startDate 2) 'legal'}}
-Deadline:
-{{formatDate (addDays @today 30) 'MMMM D, YYYY'}}
-```
-
+```markdown
+---
+d: 2025-10-26
 ---
 
-## `addYears`
-
-Adds a specified number of years to a date.
-
-### Syntax
-
-```handlebars
-{{addYears date years}}
+{{formatDate d "nonsense"}}
 ```
 
-### Parameters
-
-- **`date`** (Date | string) - Base date
-- **`years`** (number) - Number of years to add (can be negative)
-
-### Examples
-
-```handlebars
-{{formatDate (addYears startDate 2) 'legal'}}
-{{formatDate (addYears @today -1) 'YYYY-MM-DD'}}
-{{formatDate (addYears contractDate 5) 'MMMM D, YYYY'}}
+```text
+Error: Unknown date format "nonsense"
 ```
 
-### Output
+### Patterns
 
-```
-October 26, 2027
-2024-10-26
-October 26, 2030
-```
+| Token  | Prints                   |
+| ------ | ------------------------ |
+| `YYYY` | 2025                     |
+| `YY`   | 25                       |
+| `MMMM` | October (follows locale) |
+| `MMM`  | Oct (follows locale)     |
+| `MM`   | 10                       |
+| `M`    | 10                       |
+| `DD`   | 05                       |
+| `D`    | 5                        |
+| `Do`   | 5th                      |
+| `dddd` | Sunday (always English)  |
+| `ddd`  | Sun (always English)     |
 
-### Notes
-
-- Returns a Date object (use with `formatDate` to display)
-- Negative numbers subtract years
-- Handles leap years correctly
-
+```markdown
+---
+d: 2025-10-05
 ---
 
-## `addMonths`
-
-Adds a specified number of months to a date.
-
-### Syntax
-
-```handlebars
-{{addMonths date months}}
+{{formatDate d "MMMM D, YYYY"}}
+{{formatDate d "dddd, MMMM Do, YYYY"}}
+{{formatDate d "DD.MM.YY"}}
 ```
 
-### Parameters
-
-- **`date`** (Date | string) - Base date
-- **`months`** (number) - Number of months to add (can be negative)
-
-### Examples
-
-```handlebars
-{{formatDate (addMonths startDate 6) 'legal'}}
-{{formatDate (addMonths @today -3) 'YYYY-MM-DD'}}
-{{formatDate (addMonths effectiveDate 12) 'MMMM D, YYYY'}}
+```text
+October 5, 2025
+Sunday, October 5th, 2025
+05.10.25
 ```
 
-### Output
+### Month names in other languages
 
-```
-April 26, 2026
-July 26, 2025
-October 26, 2026
-```
+The third argument, or the `locale` of the document, sets the language of `MMMM` and `MMM`. The
+weekday names stay in English.
 
-### Notes
-
-- Returns a Date object (use with `formatDate` to display)
-- Negative numbers subtract months
-- Handles month boundaries (e.g., Jan 31 + 1 month = Feb 28/29)
-
+```markdown
+---
+d: 2025-03-14
+locale: de
 ---
 
-## `addDays`
-
-Adds a specified number of days to a date.
-
-### Syntax
-
-```handlebars
-{{addDays date days}}
+{{formatDate d "D MMMM YYYY"}}
+{{formatDate d "D MMMM YYYY" "es"}}
 ```
 
-### Parameters
-
-- **`date`** (Date | string) - Base date
-- **`days`** (number) - Number of days to add (can be negative)
-
-### Examples
-
-```handlebars
-{{formatDate (addDays startDate 30) 'legal'}}
-{{formatDate (addDays @today -7) 'YYYY-MM-DD'}}
-{{formatDate (addDays dueDate 90) 'MMMM D, YYYY'}}
+```text
+14 März 2025
+14 marzo 2025
 ```
 
-### Output
+## `date-format`: how every date of the document prints
 
-```
-November 25, 2025
-October 19, 2025
-January 24, 2026
-```
+`date-format` in the frontmatter is the format of every date that has no format of its own: a date
+printed as `{{start}}`, and the result of `addYears`, `addMonths` and `addDays`. It takes the same
+names and patterns as `formatDate`, and `locale` sets the language.
 
-### Notes
-
-- Returns a Date object (use with `formatDate` to display)
-- Negative numbers subtract days
-- Most commonly used for payment terms, notice periods, deadlines
-
+```markdown
 ---
+start: 2025-01-15
+date-format: legal
+---
+
+Starts on {{start}} and ends on {{addYears start 2}}.
+```
+
+```text
+Starts on January 15, 2025 and ends on January 15, 2027.
+```
+
+A `date-format` that is not a format is an error.
+
+## `addYears`, `addMonths`, `addDays`
+
+```handlebars
+{{addYears date amount}}
+{{addMonths date amount}}
+{{addDays date amount}}
+```
+
+The amount is a whole number, negative to go back. A number written as text (`"5"`) adds as a
+number: 5 years, never the text "20255". The result is a date: print it with `formatDate`, or let
+it print in the `date-format` of the document, or in ISO.
+
+```markdown
+---
+start: 2025-01-15
+term: "5"
+---
+
+{{addYears start term}}
+{{formatDate (addYears start 2) "legal"}}
+{{formatDate (addMonths start -3) "ISO"}}
+{{formatDate (addDays start 30) "MMMM D, YYYY"}}
+```
+
+```text
+2030-01-15
+January 15, 2027
+2024-10-15
+February 14, 2025
+```
+
+`addMonths` keeps the day of the month and moves to the last day when the month is shorter:
+January 31 plus one month is February 28 (29 in a leap year). `addYears` from February 29 lands on
+March 1 of a year that is not a leap year.
+
+```markdown
+---
+d: 2025-01-31
+leap: 2024-02-29
+---
+
+{{addMonths d 1}}
+{{addMonths d 13}}
+{{addYears leap 1}}
+```
+
+```text
+2025-02-28
+2026-02-28
+2025-03-01
+```
+
+An empty date or amount prints nothing. A missing one leaves the expression as written and counts
+as unresolved.
 
 ## `formatBasicDate`
 
-Simple date formatting (legacy compatibility helper).
+`{{formatBasicDate date}}` prints a date in ISO. It takes no format: use `formatDate`.
 
-### Syntax
+## `@today`
 
-```handlebars
-{{formatBasicDate date}}
+`@today` is the local date of the machine that runs the tool. It prints in the `date-format` of
+the document, or in ISO. In `{{ }}` it takes a format in brackets and arithmetic.
+
+| Syntax               | Prints (today is 2025-10-26) |
+| -------------------- | ---------------------------- |
+| `{{@today}}`         | 2025-10-26                   |
+| `{{@today[legal]}}`  | October 26, 2025             |
+| `{{@today[US]}}`     | 10/26/2025                   |
+| `{{@today+30d}}`     | 2025-11-25                   |
+| `{{@today-90d}}`     | 2025-07-28                   |
+| `{{@today+1y}}`      | 2026-10-26                   |
+| `{{@today+2m}}`      | 2025-12-26                   |
+| `{{@today+1y+6m}}`   | 2027-04-26                   |
+| `{{@today+30d[US]}}` | 11/25/2025                   |
+
+```markdown
+{{@today}}
+{{@today[legal]}}
+{{@today[US]}}
+{{@today+30d}}
+{{@today-90d}}
+{{@today+1y}}
+{{@today+2m}}
+{{@today+1y+6m}}
+{{@today+30d[US]}}
 ```
 
-### Parameters
-
-- **`date`** (Date | string) - Date to format
-
-### Example
-
-```handlebars
-{{formatBasicDate @today}}
-{{formatBasicDate startDate}}
-```
-
-### Output
-
-```
+```text
+2025-10-26
 October 26, 2025
-October 26, 2025
+10/26/2025
+2025-11-25
+2025-07-28
+2026-10-26
+2025-12-26
+2027-04-26
+11/25/2025
 ```
 
-### Notes
+The units are `d` (days, the default when there is none), `m` (months) and `y` (years). Several
+steps chain with their signs (`+1y+6m`). A format in brackets goes last.
 
-- Always outputs in "Month Day, Year" format
-- For more control, use `formatDate` instead
-- Provided for backward compatibility
+```markdown
+Effective {{@today[legal]}}, renewal on {{@today+1y[legal]}}, notice by {{@today+30d[US]}}.
+Chained: {{@today+1y+6m}}.
+```
 
+```text
+Effective October 26, 2025, renewal on October 26, 2026, notice by 11/25/2025.
+Chained: 2027-04-26.
+```
+
+For anything else, use a helper: `{{formatDate (addDays @today 45) "legal"}}` prints
+`December 10, 2025`.
+
+```markdown
+{{formatDate (addDays @today 45) "legal"}}
+```
+
+```text
+December 10, 2025
+```
+
+In the frontmatter `@today` is a value. It must be the whole value of the field:
+
+```markdown
+---
+signed: @today
 ---
 
-## Complex Date Examples
-
-### Contract Duration
-
-```handlebars
---- startDate: 2025-01-15 duration: 24 --- This agreement begins on
-{{formatDate startDate 'legal'}}
-and expires on
-{{formatDate (addMonths startDate duration) 'legal'}}, unless renewed.
+{{signed}} {{formatDate signed "legal"}}
 ```
 
-**Output:**
-
-```
-This agreement begins on January 15, 2025 and expires on
-January 15, 2027, unless renewed.
+```text
+2025-10-26 October 26, 2025
 ```
 
-### Payment Terms
+## See also
 
-```handlebars
---- invoiceDate: 2025-10-26 paymentDays: 30 --- Invoice Date:
-{{formatDate invoiceDate 'MMMM D, YYYY'}}
-Payment Due:
-{{formatDate (addDays invoiceDate paymentDays) 'MMMM D, YYYY'}}
-```
-
-**Output:**
-
-```
-Invoice Date: October 26, 2025
-Payment Due: November 25, 2025
-```
-
-### Notice Period
-
-```handlebars
---- terminationDate: 2025-12-31 noticeDays: 60 --- To terminate this agreement
-effective
-{{formatDate terminationDate 'legal'}}, notice must be provided no later than
-{{formatDate (addDays terminationDate (multiply noticeDays -1)) 'legal'}}.
-```
-
-**Output:**
-
-```
-To terminate this agreement effective December 31, 2025,
-notice must be provided no later than November 1, 2025.
-```
-
----
-
-## See Also
-
-- [Number Helpers](number-helpers.md) - For formatting numbers with dates
-- [Special Values](special-values.md) - Details on `@today`
-- [String Helpers](string-helpers.md) - For text formatting
-
----
-
-[← Back to Helpers](README.md)
+- [Special values](special-values.md): the loop variables
+- [Number helpers](number-helpers.md)
+- [YAML frontmatter](../features/yaml-frontmatter.md): `date-format` and `locale`
