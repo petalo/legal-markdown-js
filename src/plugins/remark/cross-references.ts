@@ -34,14 +34,22 @@ import { CalendarDate, toCalendarDate } from '../../core/dates/calendar-date.js'
 import { visit } from 'unist-util-visit';
 import { toString } from 'mdast-util-to-string';
 import type { Plugin } from 'unified';
-import type { Html, Root, Heading, Text } from 'mdast';
+import type { Html, Root, Text } from 'mdast';
 import type { FieldTracker } from '../../extensions/tracking/field-tracker.js';
 import type { ValueSpan, ValueTable } from '../../core/pipeline/value-table.js';
 import { getRomanNumeral, getAlphaLabel } from '../../utils/number-utilities.js';
 import type { YamlValue } from '../../types.js';
 import { logger } from '../../utils/logger.js';
 import { reportUnresolved, reportWarning, type PluginFile } from './diagnostics.js';
-import { appendText, sliceText, type EscapedText } from './nodes.js';
+import {
+  appendText,
+  isLegalHeader,
+  isTitle,
+  MAX_HEADING_LEVEL,
+  sliceText,
+  type EscapedText,
+  type TitleNode,
+} from './nodes.js';
 
 /** What a cross-reference key looks like between its pipes. */
 const REFERENCE_KEY = /^[\w.-]+$/;
@@ -270,7 +278,7 @@ function generateSectionNumber(
  * Append a warning badge text node to a heading when a |key| definition
  * was found but is not at the end of the heading text.
  */
-function appendMisplacedKeyBadge(node: Heading): void {
+function appendMisplacedKeyBadge(node: TitleNode): void {
   node.children.push({
     type: 'text',
     value: ' ⚠️*(cross-ref not extracted)*',
@@ -308,7 +316,7 @@ function extractCrossReferencesFromAST(
     level6: toStr(metadata['level6'] || metadata['level-six'], DEFAULT_LEVEL_FORMATS.level6),
   };
 
-  visit(root, 'heading', (node: Heading) => {
+  visit(root, isTitle, (node: TitleNode) => {
     const headingText = toString(node);
 
     // Check for cross-reference key pattern: **Text** |key|
@@ -317,13 +325,16 @@ function extractCrossReferencesFromAST(
 
     if (crossRefMatch) {
       const [, headerContent, key] = crossRefMatch;
-      const level = node.depth;
+      const level = isLegalHeader(node) ? node.data.legalHeader.level : node.depth;
 
       // Update section counters
       updateSectionCounters(sectionCounters, level);
 
       // Generate section number
-      const sectionNumber = generateSectionNumber(level, sectionCounters, levelFormats);
+      const sectionNumber =
+        isLegalHeader(node) && level > MAX_HEADING_LEVEL
+          ? node.data.legalHeader.prefix
+          : generateSectionNumber(level, sectionCounters, levelFormats);
       const cleanHeaderText = headerContent.replace(/^\*\*|\*\*$/g, '').trim();
       const sectionText = `${sectionNumber} ${cleanHeaderText}`;
 
@@ -376,7 +387,7 @@ function cleanHeaderDefinitionsInAST(
   crossReferences.forEach(ref => definitionMap.set(ref.key, ref));
 
   // Visit all heading nodes
-  visit(root, 'heading', (node: Heading) => {
+  visit(root, isTitle, (node: TitleNode) => {
     const headingText = toString(node);
 
     // Check if this header defines a cross-reference (ends with |key|)
@@ -463,7 +474,7 @@ function replaceCrossReferencesInAST(
   // Visit all text nodes to replace |key| patterns
   visit(root, 'text', (node: EscapedText, index, parent) => {
     // Skip if this is inside a heading that defines a cross-reference
-    if (parent && parent.type === 'heading') {
+    if (parent && isTitle(parent)) {
       const headingText = toString(parent);
       if (headingText.match(/\|[^|]+\|$/)) {
         return; // Skip replacement in defining headers

@@ -5,15 +5,17 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
 import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  { metadata, noReset, noIndent, debug }: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
   const result = await processLegalMarkdown(markdown, {
     additionalMetadata: metadata,
@@ -31,7 +33,7 @@ describe('Header Variables System', () => {
 ll. Second Header
 lll. Third Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           'level-2': 'Section %n.',
@@ -54,7 +56,7 @@ lll. Third Header`;
 ll. Second Header
 lll. Third Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Part %A:',
           'level-2': 'Chapter %A:',
@@ -75,7 +77,7 @@ lll. Third Header`;
 ll. Second Header
 lll. Third Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Section %a)',
           'level-2': 'Subsection (%a)',
@@ -95,7 +97,7 @@ lll. Third Header`;
       const input = `l. First Header
 ll. Second Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Part %c:',
           'level-2': '(%c)',
@@ -116,7 +118,7 @@ ll. Second Header`;
 ll. Second Header
 lll. Third Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Part %R:',
           'level-2': 'Chapter %R:',
@@ -137,7 +139,7 @@ lll. Third Header`;
 ll. Second Header
 lll. Third Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Section %r:',
           'level-2': '(%r)',
@@ -160,7 +162,7 @@ lll. Third Header`;
 ll. Second Level
 lll. Third Level`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           'level-2': 'Section %l1.%n.',
@@ -182,7 +184,7 @@ ll. Second
 lll. Third
 ll. Fourth`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%n.',
           'level-2': '%l1.%n.',
@@ -212,7 +214,7 @@ lllllll. Level Seven
 llllllll. Level Eight
 lllllllll. Level Nine`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {}, // No definitions - should use undefined templates
         noIndent: true,
       };
@@ -225,10 +227,10 @@ lllllllll. Level Nine`;
       expect(result).toMatch(/^####\s+.*Level Four/m);
       expect(result).toMatch(/^#####\s+.*Level Five/m);
       expect(result).toMatch(/^######\s+.*Level Six/m);
-      // Note: Markdown only supports 6 levels (h1-h6), so levels 7-9 also use h6
-      expect(result).toMatch(/^######\s+.*Level Seven/m);
-      expect(result).toMatch(/^######\s+.*Level Eight/m);
-      expect(result).toMatch(/^######\s+.*Level Nine/m);
+      // Markdown has six levels of headings: the others are paragraphs
+      expect(result).toMatch(/^1\\\. Level Seven$/m);
+      expect(result).toMatch(/^1\\\. Level Eight$/m);
+      expect(result).toMatch(/^1\\\. Level Nine$/m);
     });
   });
 
@@ -237,7 +239,7 @@ lllllllll. Level Nine`;
       const input = `l. First Header
 ll. Second Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Section %o:',
           'level-2': '(%o)',
@@ -260,7 +262,7 @@ ll. Second Sub
 l. Article Two
 ll. Third Sub`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           'level-2': 'Section %n.%s',
@@ -280,7 +282,7 @@ ll. Third Sub`;
     it('should leave %s as-is when used at level-1', async () => {
       const input = `l. Only Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%n.%s Introduction',
         },
@@ -298,7 +300,7 @@ ll. Third Sub`;
 ll. Section
 lll. Subsection`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Chapter %n.',
           'level-2': 'Section %n.',
@@ -319,7 +321,7 @@ lll. Subsection`;
       const input = `l. Article
 ll. Sub`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           'level-2': 'Sub %n.%t',
@@ -339,7 +341,7 @@ ll. L2
 lll. L3
 llll. L4`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%n.',
           'level-2': '%n.',
@@ -362,7 +364,7 @@ lll. L3
 llll. L4
 lllll. L5`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%n.',
           'level-2': '%n.',
@@ -384,7 +386,7 @@ lllll. L5`;
 ll. Chapter One
 lll. Section One`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Part %n.',
           'level-2': '%l1.%n.',
@@ -411,7 +413,7 @@ ll. Delivery Terms
 lll. Shipping
 llll. International Shipping`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %R:',
           'level-2': 'Section %l1.%n',

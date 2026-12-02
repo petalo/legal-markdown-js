@@ -40,7 +40,7 @@ const root: Handle = (node: Root, _parent, state, info) => {
 const raw: Handle = (node: { value: string }) => node.value;
 
 const legalHeading: Handle = (node: Heading, _parent, state, info) => {
-  const marks = '#'.repeat(node.depth) + ' ' + node.data!.legalIndent;
+  const marks = '#'.repeat(node.depth) + ' ' + node.data!.legalHeader!.indent;
   const tracker = state.createTracker(info);
   const exits = [state.enter('headingAtx'), state.enter('phrasing')];
   tracker.move(marks);
@@ -93,14 +93,14 @@ const writer = unified().use(remarkGfm).use(remarkStringify, options).freeze();
 
 /** The nodes that write what the document wrote in the place of a node. */
 function written(node: Node): Node[] {
-  const { data } = node as { data?: { literal?: boolean; legalIndent?: string } };
   if (node.type === 'text') return writtenText(node as EscapedText);
-  if (node.type === 'link' && (data as LiteralLink['data'])?.literal) {
+  if (node.type === 'link' && (node as LiteralLink).data?.literal) {
     return [{ type: 'raw', value: toString(node) } as Node];
   }
   if (!('children' in node)) return [node];
   const children = (node as Parent).children.flatMap(written) as RootContent[];
-  const type = node.type === 'heading' && data?.legalIndent ? 'legalHeading' : node.type;
+  const isIndented = node.type === 'heading' && (node as Heading).data?.legalHeader?.indent;
+  const type = isIndented ? 'legalHeading' : node.type;
   return [{ ...node, type, children } as Node];
 }
 

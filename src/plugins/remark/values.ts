@@ -37,6 +37,7 @@ import { splitBlanks } from '../../utils/split-blanks.js';
 import {
   appendText,
   escapesOf,
+  isTitle,
   sliceText,
   trackedSpan,
   type EscapedText,
@@ -62,7 +63,7 @@ interface Place {
 }
 
 /** Nodes whose content is a single line of the Markdown. */
-const SINGLE_LINE = new Set(['heading', 'tableCell', 'link', 'linkReference']);
+const SINGLE_LINE = new Set(['tableCell', 'link', 'linkReference']);
 const FORMATTING = new Set(['emphasis', 'strong', 'delete']);
 
 /** Everything that is not inline, or that is HTML. */
@@ -219,7 +220,11 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
 
     if (!('children' in node)) return;
     const inside: Place = {
-      singleLine: place.singleLine || SINGLE_LINE.has(node.type) || FORMATTING.has(node.type),
+      singleLine:
+        place.singleLine ||
+        isTitle(node) ||
+        SINGLE_LINE.has(node.type) ||
+        FORMATTING.has(node.type),
       inLink: place.inLink || node.type === 'link' || node.type === 'linkReference',
     };
     const parent = node as Parent;

@@ -6,15 +6,17 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
 import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  { metadata, noReset, noIndent, debug }: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
   const result = await processLegalMarkdown(markdown, {
     additionalMetadata: metadata,
@@ -31,7 +33,7 @@ describe('Headers Empty String Handling', () => {
 ll. Second Level
 lll. Third Level`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': 'Article %n.',
         'level-2': '', // Empty string - should be treated as valid
@@ -55,7 +57,7 @@ ll. Two
 lll. Three
 llll. Four`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': 'Chapter %n:',
         'level-2': '', // Empty string
@@ -79,7 +81,7 @@ llll. Four`;
 ll. Sub One
 ll. Sub Two`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': 'Part %n:',
         'level-2': '%n. ', // Just the number and dot
@@ -101,7 +103,7 @@ lll. Test Three
 llll. Test Four
 lllll. Test Five`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': '', // Empty string
         'level-2': null, // Explicit null
@@ -135,7 +137,7 @@ lllll. Test Five`;
     const input = `l. Header One
 ll. Header Two`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-one': '', // Empty string with dash format
         level_two: '', // Empty string with underscore format
@@ -155,7 +157,7 @@ ll. Header Two`;
 ll. Section
 lll. Subsection with reference |key|`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': '%n. ',
         'level-2': '',

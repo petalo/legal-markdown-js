@@ -11,6 +11,7 @@ import { PluginOrderValidator } from '../../../../src/plugins/remark/plugin-orde
 describe('Plugin Metadata Registry', () => {
   const activePipelinePlugins = [
     'remarkLegalHeadersParser',
+    'remarkHeaderNumbers',
     'remarkSignatureLines',
     'remarkCrossReferences',
     'remarkHeaders',
@@ -67,6 +68,7 @@ describe('Plugin Metadata Registry', () => {
       const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
       const runtimeOrder = [
         'remarkLegalHeadersParser',
+        'remarkHeaderNumbers',
         'remarkSignatureLines',
         'remarkCrossReferences',
         'remarkHeaders',

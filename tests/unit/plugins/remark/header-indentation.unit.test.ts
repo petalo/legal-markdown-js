@@ -10,15 +10,17 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
 import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  { metadata, noReset, noIndent, debug }: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
   const result = await processLegalMarkdown(markdown, {
     additionalMetadata: metadata,
@@ -36,7 +38,7 @@ ll. Second Level Header
 
 lll. Third Level Header`;
 
-  const testOptions: RemarkHeadersOptions = {
+  const testOptions: HeaderOptions = {
     metadata: {
       'level-one': 'Article %n.',
       'level-two': 'Section %n.',

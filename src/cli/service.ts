@@ -520,12 +520,9 @@ export class CliService {
     );
 
     // PHASE 2: Process content ONCE (runs remark pipeline, caches AST)
-    // For HTML/PDF/DOCX generation, we need noIndent: true to prevent indented headers
-    // from being interpreted as code blocks
     const processedResult = await processLegalMarkdown(context.rawContent, {
       ...context.options,
       additionalMetadata: context.metadata, // Pass YAML metadata for header processing
-      noIndent: true, // Force noIndent for HTML/PDF/DOCX generation
     });
     const { content } = processedResult;
 
