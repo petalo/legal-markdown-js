@@ -212,17 +212,18 @@ Final content.`;
             return;
           }
 
-          // For --to-markdown, content may be sent to stdout directly
-          // so we check for either success message or markdown content
-          const hasSuccessMessage = stdout.includes('Files generated successfully!');
-          const hasMarkdownContent = stdout.includes('Article 1. First Article');
-          expect(hasSuccessMessage || hasMarkdownContent).toBe(true);
+          // --to-markdown alone writes <name>.processed.md
+          const written = fs.readFileSync(
+            path.join(testOutputDir, 'test-headers.processed.md'),
+            'utf8'
+          );
+          expect(stdout).toBe('');
 
           // Verify markdown output preserves indentation for readability
-          // This is tested by checking that deeper levels have indentation in stdout
-          expect(stdout).toContain('Article 1. First Article');
-          expect(stdout).toMatch(/\s+Section 1\. First Section/); // Should have indentation
-          expect(stdout).toMatch(/\s+Subsection 1\. Deep Subsection/); // Should have more indentation
+          // This is tested by checking that deeper levels have indentation in the file
+          expect(written).toContain('Article 1. First Article');
+          expect(written).toMatch(/\s+Section 1\. First Section/); // Should have indentation
+          expect(written).toMatch(/\s+Subsection 1\. Deep Subsection/); // Should have more indentation
 
           resolve(void 0);
         } catch (error) {

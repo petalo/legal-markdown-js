@@ -422,6 +422,26 @@ export class InputReadError extends LegalMarkdownError {
 }
 
 /**
+ * Error thrown when the input is of a format that cannot be processed.
+ *
+ * @example
+ * ```typescript
+ * throw new UnsupportedInputError('/docs/brief.tex');
+ * ```
+ */
+export class UnsupportedInputError extends LegalMarkdownError {
+  /** @param {string} filePath - The file, whose extension is not supported */
+  constructor(filePath: string) {
+    super(
+      `Unsupported input format: "${filePath}". Convert it to Markdown first.`,
+      'UNSUPPORTED_INPUT',
+      { filePath }
+    );
+    this.name = 'UnsupportedInputError';
+  }
+}
+
+/**
  * Error thrown when an output file or its directory cannot be written.
  *
  * @example

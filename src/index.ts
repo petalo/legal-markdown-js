@@ -50,7 +50,58 @@ import {
   type PdfConnectorPreference,
   type PdfOptions,
 } from './extensions/generators/pdf-connectors/index.js';
+import { parseYamlFrontMatter } from './core/parsers/yaml-parser.js';
+import {
+  describeIgnoredCommands,
+  readForceCommands,
+} from './core/parsers/force-commands-parser.js';
+import { resolveOptions } from './core/options/resolve-options.js';
+import { resolveDocumentStylesheet } from './core/options/document-stylesheet.js';
+import { logger } from './utils/logger.js';
+import type { ProcessingOptions } from './types.js';
 import * as fs from 'fs/promises';
+
+/**
+ * Resolves the options of a wrapper that produces one format. The document has a
+ * say in them only with `honorForceCommands`, and never in the format itself.
+ */
+function resolveWrapperOptions<T extends ProcessingOptions>(
+  content: string,
+  format: 'html' | 'pdf' | 'docx',
+  given: T
+): T {
+  const source = given.source ?? { name: 'document', text: content };
+  const force = given.honorForceCommands
+    ? readForceCommands(parseYamlFrontMatter(content).metadata ?? {})
+    : null;
+  const ignored = force && describeIgnoredCommands(force.ignored);
+  if (ignored) logger.warn(ignored);
+
+  const { options } = resolveOptions<T>({
+    given: { ...given, source, [format]: true },
+    commands: force
+      ? {
+          ...force.commands,
+          html: undefined,
+          pdf: undefined,
+          docx: undefined,
+          outputName: undefined,
+        }
+      : undefined,
+  });
+  return {
+    ...options,
+    // Already applied
+    honorForceCommands: false,
+    cssPath: options.documentCss
+      ? resolveDocumentStylesheet(options.documentCss, {
+          dir: options.basePath ?? process.cwd(),
+          roots: options.importRoots,
+          source,
+        })
+      : options.cssPath,
+  };
+}
 
 /**
  * Process Legal Markdown content using the canonical async remark pipeline.
@@ -101,13 +152,14 @@ export const processLegalMarkdown = processLegalMarkdownImpl;
  */
 export async function generateHtml(
   content: string,
-  options: LegalMarkdownOptions & {
+  givenOptions: LegalMarkdownOptions & {
     cssPath?: string;
     highlightCssPath?: string;
     includeHighlighting?: boolean;
     title?: string;
   } = {}
 ): Promise<string> {
+  const options = resolveWrapperOptions(content, 'html', givenOptions);
   try {
     // Always use remark processor for HTML generation to ensure field tracking works
     // Field tracking is essential for HTML structure (headers, mixins, etc.)
@@ -256,8 +308,9 @@ async function generatePdfFromProcessedMarkdown(
 export async function generatePdf(
   content: string,
   outputPath: string,
-  options: PublicPdfGenerationOptions = {}
+  givenOptions: PublicPdfGenerationOptions = {}
 ): Promise<Buffer> {
+  const options = resolveWrapperOptions(content, 'pdf', givenOptions);
   try {
     // Always use remark processor for PDF generation to ensure field tracking works
     // Field tracking is essential for PDF structure (headers, mixins, cross-references)
@@ -363,7 +416,7 @@ export async function generatePdfVersions(
 export async function generateDocx(
   content: string,
   outputPath: string,
-  options: LegalMarkdownOptions & {
+  givenOptions: LegalMarkdownOptions & {
     cssPath?: string;
     highlightCssPath?: string;
     includeHighlighting?: boolean;
@@ -375,6 +428,7 @@ export async function generateDocx(
     footerTemplate?: string;
   } = {}
 ): Promise<Buffer> {
+  const options = resolveWrapperOptions(content, 'docx', givenOptions);
   try {
     const result = await processLegalMarkdown(content, {
       ...options,

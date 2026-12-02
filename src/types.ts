@@ -68,6 +68,12 @@ export interface LegalMarkdownOptions {
   source?: DocumentSource;
 
   /**
+   * Apply the `force_commands` of the document. Off by default: a document does
+   * not configure the program that processes it unless the caller says so
+   */
+  honorForceCommands?: boolean;
+
+  /**
    * Process only YAML front matter
    */
   yamlOnly?: boolean;

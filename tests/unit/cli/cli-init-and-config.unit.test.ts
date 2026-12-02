@@ -116,10 +116,11 @@ describe('legal-md config set value handling', () => {
     await run(['config', 'set', 'paths.input', 'docs']);
     const before = fs.readFileSync(path.join(dir, '.legalmdrc.yaml'), 'utf8');
 
-    // The command does not catch the validation error: it escapes as an exception.
-    await expect(run(['config', 'set', 'logging.level', 'shouting'])).rejects.toThrow(
-      /Invalid legal-md configuration/
-    );
+    const result = await run(['config', 'set', 'logging.level', 'shouting']);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr.trim().split('\n')).toEqual([
+      expect.stringMatching(/^\[error\] USAGE_ERROR: .*logging\.level must be one of/),
+    ]);
     expect(fs.readFileSync(path.join(dir, '.legalmdrc.yaml'), 'utf8')).toBe(before);
   });
 

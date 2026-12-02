@@ -127,7 +127,7 @@ export const logger = {
    * ```
    */
   debug: (message: string, data?: unknown) => {
-    const isDebugEnabled = debugEnabled || getConfig().logging.debug;
+    const isDebugEnabled = debugEnabled || getConfig().logging.debug || isEnabled('debug');
     if (isDebugEnabled) {
       writeToStderr('[DEBUG]', message, data);
     }

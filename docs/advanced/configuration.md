@@ -5,7 +5,7 @@ for configuration discovery. Settings are merged in order of precedence (highest
 wins):
 
 ```text
-CLI flags > project config > global config > defaults
+force_commands > CLI flags > environment > project config > global config > defaults
 ```
 
 ## Quick start
@@ -29,23 +29,29 @@ preferences like locale, log level, or preferred PDF connector.
 
 ### Project (per-directory)
 
-cosmiconfig searches the current directory upward for the first matching file:
+The nearest file wins: the current directory first, then its parents up to the
+home directory. In each directory, the first match of this list (`package.json`
+counts only with a `legalmd` key):
 
-| File                | Format        |
-| ------------------- | ------------- |
-| `.legalmdrc`        | JSON or YAML  |
-| `.legalmdrc.yaml`   | YAML          |
-| `.legalmdrc.json`   | JSON          |
-| `legalmd.config.js` | JS (CommonJS) |
-| `legalmd.config.ts` | TypeScript    |
-| `package.json`      | `legalmd` key |
+| File                | Format        | Parents too |
+| ------------------- | ------------- | ----------- |
+| `package.json`      | `legalmd` key | yes         |
+| `.legalmdrc`        | JSON or YAML  | yes         |
+| `.legalmdrc.yaml`   | YAML          | yes         |
+| `.legalmdrc.json`   | JSON          | yes         |
+| `legalmd.config.js` | JS            | no          |
+| `legalmd.config.ts` | TypeScript    | no          |
+
+`legal-md config set <key> <value>` writes the file in effect. It rejects keys
+that are not listed below and values that are not valid.
 
 ## All configuration options
 
 ### `paths`
 
 Directory paths used during processing. Relative paths are resolved from the
-current working directory.
+current working directory, or from the file when it was found in a parent
+directory. `.` is always the current directory.
 
 ```yaml
 paths:
@@ -56,13 +62,13 @@ paths:
   archive: processed # destination when --archive-source is used
 ```
 
-| Key             | Type            | Default | Description              |
-| --------------- | --------------- | ------- | ------------------------ |
-| `paths.images`  | `string` (path) | `.`     | Directory for images     |
-| `paths.styles`  | `string` (path) | `.`     | Directory for CSS files  |
-| `paths.input`   | `string` (path) | `.`     | Default input directory  |
-| `paths.output`  | `string` (path) | `.`     | Default output directory |
-| `paths.archive` | `string` (path) | `.`     | Archive destination      |
+| Key             | Type            | Default       | Description              |
+| --------------- | --------------- | ------------- | ------------------------ |
+| `paths.images`  | `string` (path) | `.`           | Directory for images     |
+| `paths.styles`  | `string` (path) | `.`           | Directory for CSS files  |
+| `paths.input`   | `string` (path) | `.`           | Default input directory  |
+| `paths.output`  | `string` (path) | `.`           | Default output directory |
+| `paths.archive` | `string` (path) | `./processed` | Archive destination      |
 
 ### `logging`
 
@@ -82,7 +88,7 @@ logging:
 `logging.level` controls the minimum severity shown. Every message goes to
 stderr, so `--stdout` output stays clean. Warnings are shown by default; the
 level is read each time a message is written, so `LOG_LEVEL` and config values
-always apply. Setting `debug` shows all
+always apply. Setting `debug`, or the level `debug`, shows all
 messages including internal pipeline steps.
 
 ### `processing`
@@ -101,7 +107,7 @@ processing:
 
 | Key                                  | Type              | Values                       | Default       | Description                                          |
 | ------------------------------------ | ----------------- | ---------------------------- | ------------- | ---------------------------------------------------- |
-| `processing.highlight`               | `boolean`         | `true` `false`               | `false`       | Include highlighting CSS for HTML/PDF output         |
+| `processing.highlight`               | `boolean`         | `true` `false`               | `false`       | Also write the HIGHLIGHT variant of HTML/PDF/DOCX    |
 | `processing.enableFieldTracking`     | `boolean`         | `true` `false`               | `false`       | Add tracking spans in markdown output                |
 | `processing.astFieldTracking`        | `boolean`         | `true` `false`               | `false`       | AST-first tracking route (Phase 2 tokens -> Phase 3) |
 | `processing.logicBranchHighlighting` | `boolean`         | `true` `false`               | `false`       | Winner-branch annotations for conditionals           |
@@ -154,7 +160,7 @@ pdf:
 | Key                 | Type                  | Values                                          | Default | Description           |
 | ------------------- | --------------------- | ----------------------------------------------- | ------- | --------------------- |
 | `pdf.connector`     | `string` (enum)       | `auto` `puppeteer` `system-chrome` `weasyprint` | `auto`  | PDF rendering backend |
-| `pdf.format`        | `string` (enum)       | `A4` `Letter`                                   | `A4`    | Page size             |
+| `pdf.format`        | `string` (enum)       | `A4` `Letter`                                   | `A4`    | Page size, PDF/DOCX   |
 | `pdf.margin.top`    | `string` (CSS length) | -                                               | `1in`   | Top margin            |
 | `pdf.margin.bottom` | `string` (CSS length) | -                                               | `1in`   | Bottom margin         |
 | `pdf.margin.left`   | `string` (CSS length) | -                                               | `1in`   | Left margin           |

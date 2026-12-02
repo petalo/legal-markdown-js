@@ -19,8 +19,10 @@ export interface CliRun {
 }
 
 export interface CliRunOptions {
-  /** Directory used as cwd and HOME for the run. */
+  /** Directory used as cwd, and as HOME unless `home` says otherwise. */
   dir: string;
+  /** Directory used as HOME for the run. */
+  home?: string;
   /** Text served on process.stdin. */
   stdin?: string;
 }
@@ -39,6 +41,7 @@ export async function runCli(
   options: CliRunOptions,
   entry: 'index' | 'interactive/index' = 'index'
 ): Promise<CliRun> {
+  const home = options.home ?? options.dir;
   let stdout = '';
   let stderr = '';
   const format = (parts: unknown[]) =>
@@ -53,7 +56,7 @@ export async function runCli(
 
   process.exitCode = undefined;
   process.argv = ['node', 'legal-md', ...args];
-  process.env.HOME = options.dir;
+  process.env.HOME = home;
   // Worker threads get a copy of process.env, so os.homedir() would still point
   // at the real home directory. Replace it for the modules loaded below.
   for (const id of ['os', 'node:os']) {
@@ -61,8 +64,8 @@ export async function runCli(
       const original = await importOriginal<typeof import('node:os')>();
       return {
         ...original,
-        default: { ...original, homedir: () => options.dir },
-        homedir: () => options.dir,
+        default: { ...original, homedir: () => home },
+        homedir: () => home,
       };
     });
   }
@@ -75,6 +78,11 @@ export async function runCli(
   });
   vi.spyOn(process.stdout, 'write').mockImplementation(chunk => {
     stdout += String(chunk);
+    return true;
+  });
+  // The logger writes its warnings straight to stderr
+  vi.spyOn(process.stderr, 'write').mockImplementation(chunk => {
+    stderr += String(chunk);
     return true;
   });
   // The real process.exit never returns, so the first code is the exit code. The

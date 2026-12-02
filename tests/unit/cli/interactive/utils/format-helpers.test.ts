@@ -158,7 +158,7 @@ describe('Format Helper Utilities', () => {
 
       expect(result).toContain('Source archiving: Enabled → default archive directory');
       expect(result).toContain(
-        'Smart archiving will determine file handling based on content changes'
+        'The source file will be MOVED there after processing'
       );
     });
 
@@ -189,7 +189,7 @@ describe('Format Helper Utilities', () => {
       expect(result).toContain('Source archiving: Enabled → ./custom-archive');
       // eslint-disable-next-line max-len
       expect(result).toContain(
-        'Smart archiving will determine file handling based on content changes'
+        'The source file will be MOVED there after processing'
       );
     });
   });

@@ -60,8 +60,8 @@ export interface ArchiveOptions {
 export interface InteractiveConfig {
   /** Absolute path to the selected input document */
   inputFile: string;
-  /** Base filename for generated output files */
-  outputFilename: string;
+  /** Base filename for generated output files. Without one, the document or its name decide */
+  outputFilename?: string;
   /** Selected output formats configuration */
   outputFormats: OutputFormat;
   /** Processing options configuration */
@@ -70,6 +70,8 @@ export interface InteractiveConfig {
   archiveOptions: ArchiveOptions;
   /** Optional path to CSS file for styling HTML/PDF/DOCX output */
   cssFile?: string;
+  /** The user accepted what the document asks for in `force_commands` */
+  useDocumentCommands?: boolean;
 }
 
 /**
@@ -85,6 +87,20 @@ export interface FileItem {
   path: string;
   /** Type indicator for menu rendering and behavior */
   type: 'file' | 'directory';
+}
+
+/**
+ * What a confirmed configuration would do, shown before the confirmation
+ */
+export interface PlannedRun {
+  /** Absolute paths of the files that would be written */
+  files: string[];
+  /** Directory the source would be moved to, when archiving */
+  archiveDir?: string;
+  /** What the document asks for and is applied */
+  applied: string[];
+  /** What the document asks for and is not applied */
+  ignored: string[];
 }
 
 /**

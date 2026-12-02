@@ -70,7 +70,7 @@ Final content.`;
 
     // PHASE 1: Build processing context
     const startPhase1 = Date.now();
-    const context = await buildProcessingContext(testContent, {}, testDir);
+    const context = await buildProcessingContext(testContent, { honorForceCommands: true }, testDir);
     const phase1Time = Date.now() - startPhase1;
 
     // Verify Phase 1 results
@@ -200,7 +200,11 @@ force_commands: '--pdf --html'
 # Test`;
 
     // PHASE 1: CLI doesn't specify PDF/HTML, force-commands does
-    const context = await buildProcessingContext(contentWithForceCommands, {}, testDir);
+    const context = await buildProcessingContext(
+      contentWithForceCommands,
+      { honorForceCommands: true },
+      testDir
+    );
 
     // Force-commands should set these options
     expect(context.options.pdf).toBe(true);

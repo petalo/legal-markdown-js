@@ -52,7 +52,8 @@ check does not depend on whether the file exists.
 
 ### Allowing other directories
 
-In the configuration, as a list relative to the current directory:
+In the configuration, as a list relative to the current directory (to the file,
+when it was found in a parent directory):
 
 ```yaml
 paths:
@@ -93,9 +94,11 @@ Every allowed directory is allowed for reading and for metadata files.
 
 ## What a document can ask for
 
-A document can set `force_commands` in its frontmatter: output formats,
-highlighting, title, page format, stylesheet. It is applied without asking.
-Process a document you have not read with that in mind.
+A document can set `force_commands` in its frontmatter: output formats, output
+name, highlighting, title, page format, stylesheet. The output name cannot leave
+the output directory. `legal-md` applies them without asking: process a document
+you have not read with that in mind. `legal-md ui` shows them and asks first. The
+library ignores them unless the caller passes `honorForceCommands`.
 
 A document cannot turn on the metadata export. Only `--export-yaml`,
 `--export-json` or the `exportMetadata` option of the library do. Once it is on,
@@ -104,10 +107,12 @@ and replace files that exist there. It cannot replace itself.
 
 ## Configuration files run code
 
-`legal-md` looks for its configuration in the current directory and loads the
-first one it finds: the `legalmd` key of `package.json`, `.legalmdrc`, `.legalmdrc.yaml`,
+`legal-md` looks for its configuration in the current directory and then in its
+parents, up to the home directory, and loads the first one it finds: the
+`legalmd` key of `package.json`, `.legalmdrc`, `.legalmdrc.yaml`,
 `.legalmdrc.json`, `legalmd.config.js` or `legalmd.config.ts`. The last two are
-programs, and they run with your permissions before the document is read.
+programs, and they run with your permissions before the document is read; they
+are only read from the current directory, never from a parent.
 
 This is how an executable configuration normally works, and it stays that way.
 The consequence: running the command inside a folder you received runs the code

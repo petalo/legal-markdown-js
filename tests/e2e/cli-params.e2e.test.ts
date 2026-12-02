@@ -295,12 +295,13 @@ describe('--yaml', () => {
 // ------------------------------------------------------------------ //
 describe('--headers', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 0`, async () => {
+    it(`[${target.name}] writes the source with its front matter filled in`, async () => {
       const out = path.join(tmpDir, `${target.name}-headers.md`);
       const { exitCode } = await target.run(
         `--headers "${path.join(FIXTURES, 'headers-auto.md')}" "${out}"`
       );
       expect(exitCode).toBe(0);
+      expect(fs.readFileSync(out, 'utf8')).toContain('# Structured Headers');
     });
   }
 });
@@ -423,9 +424,14 @@ describe('--throwOnYamlError', () => {
 // ------------------------------------------------------------------ //
 describe('--to-markdown', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 0`, async () => {
-      const { exitCode } = await target.run(`--to-markdown "${path.join(FIXTURES, 'minimal.md')}"`);
+    it(`[${target.name}] writes <name>.processed.md when no output name is given`, async () => {
+      const { exitCode, stdout } = await target.run(
+        `--to-markdown "${path.join(FIXTURES, 'minimal.md')}"`,
+        { cwd: tmpDir }
+      );
       expect(exitCode).toBe(0);
+      expect(stdout).toBe('');
+      expect(fs.existsSync(path.join(tmpDir, 'minimal.processed.md'))).toBe(true);
     });
   }
 });

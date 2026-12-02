@@ -41,6 +41,7 @@ export type { LegalMarkdownProcessorResult } from '../../extensions/remark/legal
 export {
   generateAllFormats,
   buildFormatGenerationOptions,
+  plannedOutputPaths,
   renderHtmlContent,
 } from './format-generator.js';
 export type { FormatGenerationOptions, FormatGenerationResult } from './format-generator.js';
