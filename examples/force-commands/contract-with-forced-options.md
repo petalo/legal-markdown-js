@@ -1,17 +1,18 @@
 ---
 title: Service Agreement Contract
 client_name: Acme Corporation
+client_code: ACME
 provider_name: Professional Services LLC
 effective_date: 2024-01-01
 contract_value: 50000
 currency: USD
 jurisdiction: California
 
-# Force specific processing options for this document
+# Options this document asks for. In an option value, {{key}} is replaced by
+# the value of that metadata key; helpers are not available there.
 force_commands: >
-  --css corporate-theme.css  --output-name Contract_{{titleCase
-  client_name}}_{{formatDate effective_date "YYYYMMDD"}}.pdf --pdf --highlight
-  --export-yaml --export-json --title "{{title}} - {{client_name}}" --format A4
+  --css corporate-theme.css --pdf --highlight --title "{{title}} -
+  {{client_name}}" --format A4 --output-name Contract_{{client_code}}_output
 ---
 
 # {{title}}
@@ -37,37 +38,15 @@ l. **Jurisdiction** This agreement shall be governed by the laws of
 
 ## Force Commands Demonstration
 
-This document demonstrates the `force_commands` feature which automatically:
+When this document is processed by the CLI without an output path, the
+`force_commands` of its front matter:
 
-- ✅ Applies corporate CSS theme (`corporate-theme.css`)
-- ✅ Generates PDF with highlighting enabled
-- ✅ Creates custom output filename with processed variables
-- ✅ Exports metadata in both YAML and JSON formats
-- ✅ Sets document title with template variables
-- ✅ Forces A4 format for PDF generation
+- apply the corporate CSS theme (`corporate-theme.css`)
+- generate a PDF, and a second PDF with highlighting
+- name the files `Contract_ACME_output` after the metadata
+- set the document title from the metadata
+- force the A4 page size
 
-## Template Processing
-
-The force commands themselves support template processing:
-
-- **Client**: `{{client_name}}` → "{{client_name}}"
-- **Formatted Date**: `{{formatDate effective_date "YYYYMMDD"}}` →
-  "{{formatDate effective_date "YYYYMMDD"}}"
-- **Title Case**: `{{titleCase client_name}}` → "{{titleCase client_name}}"
-
-## Expected Outputs
-
-When processed, this document will automatically:
-
-1. **PDF File**:
-   `Contract_{{titleCase client_name}}_{{formatDate effective_date "YYYYMMDD"}}.pdf`
-2. **YAML Metadata**: Document metadata exported to YAML
-3. **JSON Metadata**: Document metadata exported to JSON
-4. **CSS Styling**: Applied from `corporate-theme.css`
-5. **Field Highlighting**: Variables highlighted for review
-
----
-
-**Note**: The `force_commands` feature allows documents to be self-configuring,
-ensuring consistent processing options and output formats without requiring
-manual CLI flags.
+Only the CLI honours `force_commands`, and a document cannot turn on the export
+of its metadata. An option the document may not set is ignored, with a warning.
+An output path given on the command line wins over `--output-name`.

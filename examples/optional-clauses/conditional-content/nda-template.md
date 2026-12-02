@@ -5,7 +5,7 @@ include_liability: false
 include_force_majeure: true
 jurisdiction: 'California'
 level-one: 'Section %n.'
-level-two: '%n.%s'
+level-two: '%l1.%l2'
 ---
 
 # {{title}}
@@ -70,13 +70,11 @@ This agreement becomes effective upon execution by both parties.
 
 ## Example Usage
 
-To process this document with different configurations:
+To process this document:
 
 ```bash
-# Include all optional clauses
-legal-md optional-clauses.md output-full.md
-
-# Process with custom metadata that excludes liability
-echo "include_liability: false" > custom.yaml
-legal-md --metadata custom.yaml optional-clauses.md output-no-liability.md
+legal-md nda-template.md output-full.md
 ```
+
+Set `include_liability: false` in its front matter and process it again to leave
+out the liability clause.

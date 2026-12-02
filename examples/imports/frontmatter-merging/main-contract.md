@@ -32,8 +32,8 @@ notarization_required: false
 meta-json-output: 'output/contract-metadata.json'
 meta-yaml-output: 'output/contract-metadata.yaml'
 level-one: 'Article %n.'
-level-two: 'Section %n.%s'
-level-three: 'Subsection %n.%s.%t'
+level-two: 'Section %l1.%l2'
+level-three: 'Subsection %l1.%l2.%l3'
 level-four: '(%n)'
 ---
 
@@ -155,9 +155,8 @@ Notary Public {{/if}}
 
 ---
 
-_This {{document_type}} contains {{@word_count}} words and supersedes all
-previous agreements between the parties. Generated on {{@today}} using Legal
-Markdown with frontmatter merging._
+_This {{document_type}} supersedes all previous agreements between the parties.
+Generated on {{@today}} using Legal Markdown with frontmatter merging._
 
 **Key Merged Metadata Summary:**
 
