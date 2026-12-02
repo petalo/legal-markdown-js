@@ -1,125 +1,90 @@
-# macOS PDF Generation Setup Guide
+# macOS PDF Setup
 
-## Problem
+PDF output needs a browser (or WeasyPrint). Installing legal-markdown-js does not
+download one, and making a PDF never does: you choose how to get one. This page
+is the setup for macOS; the options and the behavior of each PDF backend are in
+[PDF Generation](output/pdf-generation.md).
 
-Users on macOS may encounter errors when trying to generate PDFs with legal-markdown-js
-due to Chrome/Chromium not being properly configured for Puppeteer.
+## Which Chrome is used
 
-## Solution
+| Connector       | Looks for                                                                                                               |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| `puppeteer`     | `/Applications/Google Chrome.app` or `Chromium.app` (also under `~/Applications`), then the Chrome in Puppeteer's cache |
+| `system-chrome` | Google Chrome, Chromium, Microsoft Edge, Brave Browser or Arc, in `/Applications`                                       |
 
-### Automatic Setup (Recommended)
+With the default `--pdf-connector auto`, the `puppeteer` connector is tried first,
+then `system-chrome`, then `weasyprint`.
 
-When you install or update legal-markdown-js, the package will automatically:
+## Set up
 
-1. Check for Chrome/Chromium installation
-2. Download Puppeteer's bundled Chromium if needed
-3. Configure the PDF generator to use the correct executable
+Pick one of these, in order of effort.
+
+### 1. You have Chrome, Edge, Brave or Arc
+
+Nothing to install:
 
 ```bash
-npm install legal-markdown-js
-# or
-npm update legal-markdown-js
+legal-md contract.md --pdf --pdf-connector system-chrome
 ```
 
-### Manual Setup (If automatic setup fails)
+To make it the default, put it in `.legalmdrc.yaml`:
 
-If you still encounter issues, try these solutions in order:
-
-#### Option 1: Force Puppeteer to download Chromium
-
-```bash
-npx puppeteer browsers install chrome
+```yaml
+pdf:
+  connector: system-chrome
 ```
 
-#### Option 2: Install Google Chrome
-
-1. Download and install Google Chrome from <https://www.google.com/chrome/>
-2. The package will automatically detect and use it
-
-#### Option 3: For Apple Silicon Macs (M1/M2/M3)
-
-If you're on an Apple Silicon Mac and still having issues:
+### 2. Download Chrome for Puppeteer
 
 ```bash
-# Install Rosetta 2 (if not already installed)
-softwareupdate --install-rosetta
+legal-md install-browser
+```
 
-# Then reinstall Puppeteer
-npm uninstall puppeteer
+This is the only command that downloads a browser. It puts Chrome in the cache
+Puppeteer reads: `PUPPETEER_CACHE_DIR`, by default `~/.cache/puppeteer-global`. It
+needs the `puppeteer` package, which is installed with legal-markdown-js unless
+you installed it with optional dependencies turned off:
+
+```bash
 npm install puppeteer
 ```
 
-#### Option 4: Manual Chromium installation
+### 3. WeasyPrint
 
 ```bash
-# Using the Puppeteer install script directly
-node node_modules/puppeteer/install.mjs
-```
-
-#### Option 5: Force reinstall with environment variable
-
-```bash
-PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=false npm install puppeteer --force
+brew install weasyprint
+legal-md contract.md --pdf --pdf-connector weasyprint
 ```
 
 ## Troubleshooting
 
-### Common Error Messages
+**`No browser was found to generate the PDF`.** The `puppeteer` connector found no
+Chrome. Use option 1 or 2 above.
 
-**"Failed to launch the browser process!"**
+**`Failed to launch Chrome/Chromium for PDF generation`.**
 
-- Solution: Run `npx puppeteer browsers install chrome`
+- If the Chrome you use was built for Intel on an Apple Silicon Mac, install
+  Rosetta 2: `softwareupdate --install-rosetta`.
+- If Chrome says its sandbox cannot start, run with `--no-sandbox`, or set
+  `LEGAL_MD_NO_SANDBOX=1`. This turns off a security layer of the browser: do it
+  only for documents you trust.
+- Check that the browser opens at all.
 
-**"No usable sandbox!"**
-
-- Solution: The package already includes sandbox flags, but ensure you're not running as root
-
-**"Could not find Chrome (ver. xxx)"**
-
-- Solution: Chrome version mismatch. Update Puppeteer: `npm update puppeteer`
-
-### Verify Installation
-
-To check if Chrome/Chromium is properly installed:
+**See what happened.** `--debug` prints the stack trace of an error:
 
 ```bash
-# Check Puppeteer's bundled Chromium
-ls node_modules/puppeteer/.local-chromium/
-
-# Check system Chrome
-ls /Applications/Google\ Chrome.app/Contents/MacOS/Google\ Chrome
+legal-md contract.md --pdf --debug
 ```
 
-### Debug Mode
-
-If you're still having issues, run with debug logging:
-
-```bash
-DEBUG=puppeteer:* npx legal-md your-file.md --pdf output.pdf
-```
-
-## System Chrome vs Bundled Chromium
-
-The package will try to use Chrome in this order:
-
-1. System-installed Google Chrome (if found)
-2. System-installed Chromium (if found)
-3. Puppeteer's bundled Chromium
-
-Using system Chrome often provides better performance and compatibility on macOS.
+**See which settings are in use.** `legal-md config show` lists them, with the
+configuration files it read.
 
 ## Support
 
-If none of these solutions work:
+If none of this works, open an issue at
+<https://github.com/petalo/legal-markdown-js/issues> and include:
 
-1. Check your Node.js version: `node --version` (should be >= 18.0.0)
-2. Clear npm cache: `npm cache clean --force`
-3. Delete node_modules and reinstall: `rm -rf node_modules && npm install`
-4. File an issue at: <https://github.com/petalo/legal-markdown-js/issues>
-
-Include:
-
-- Your macOS version
-- Node.js version
+- Your macOS version and whether it is Apple Silicon or Intel
+- `node --version` (legal-markdown-js needs Node 24 or newer)
 - The exact error message
-- Output of `npx puppeteer browsers list`
+- The command you ran

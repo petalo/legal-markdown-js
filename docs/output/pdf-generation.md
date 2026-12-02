@@ -1,449 +1,292 @@
 # PDF Generation
 
-Generate professional PDF documents with custom styling, logos, and formatting
-options for legal and business documents.
+Generate a PDF from a Legal Markdown file. The PDF is made from the same HTML
+the `--html` output writes (see [HTML Generation](html-generation.md)), printed
+by a browser or by WeasyPrint.
 
 ## Table of Contents
 
-- [Basic PDF Generation](#basic-pdf-generation)
-- [PDF Backend / Connector](#pdf-backend--connector)
-- [PDF Options](#pdf-options)
-- [Auto Headers and Footers](#auto-headers-and-footers)
-- [Logo Detection](#logo-detection)
-- [Template Helpers](#template-helpers)
-- [Advanced Configuration](#advanced-configuration)
-- [Examples](#examples)
-- [Best Practices](#best-practices)
+- [Command Line](#command-line)
+- [Choosing the PDF backend](#choosing-the-pdf-backend)
+- [Setting up a browser](#setting-up-a-browser)
+- [Page size and margins](#page-size-and-margins)
+- [Header, footer and logo](#header-footer-and-logo)
+- [Programmatic Usage](#programmatic-usage)
 - [Troubleshooting](#troubleshooting)
 
-## Basic PDF Generation
-
-### Command Line Usage
-
-Generate PDFs directly from the command line:
+## Command Line
 
 ```bash
-# Basic PDF generation
-legal-md document.md --pdf
-
-# PDF with field highlighting
-legal-md document.md --pdf --highlight
-
-# PDF with custom CSS styling
-legal-md document.md --pdf --css ./styles/contract.css
-
-# PDF with a specific connector
-legal-md document.md --pdf --pdf-connector puppeteer
+legal-md contract.md --pdf
 ```
-
-### Programmatic Usage
-
-The public `generatePdf` function processes Legal Markdown content and produces
-a PDF buffer. It first runs `processLegalMarkdown` internally, then passes the
-result to the PDF generator.
-
-```typescript
-import { generatePdf } from 'legal-markdown-js';
-
-const buffer = await generatePdf(content, 'output.pdf', {
-  title: 'Legal Document',
-  format: 'A4',
-  landscape: false,
-  includeHighlighting: true,
-  cssPath: './styles/legal.css',
-});
-```
-
-## PDF Backend / Connector
-
-Legal Markdown JS supports three PDF backends. The active connector is chosen
-via the `pdf.connector` config key or the `LEGAL_MD_PDF_CONNECTOR` env var:
-
-| Connector        | How to install            | Notes                                     |
-| ---------------- | ------------------------- | ----------------------------------------- |
-| `puppeteer`      | `npm install puppeteer`   | Self-contained; most reproducible         |
-| `system-chrome`  | Install Chrome / Chromium | Zero npm footprint; uses existing browser |
-| `weasyprint`     | `pip install weasyprint`  | Python-based; headless-server friendly    |
-| `auto` (default) | ---                       | Tries in the order above; first wins      |
-
-```yaml
-# .legalmdrc
-pdf:
-  connector: system-chrome # or puppeteer | weasyprint | auto
-```
-
-```bash
-# One-off override
-LEGAL_MD_PDF_CONNECTOR=weasyprint legal-md document.md --pdf
-```
-
-## PDF Options
-
-### Public API Options (`generatePdf`)
-
-These are the options accepted by the top-level `generatePdf()` function
-exported from `legal-markdown-js`:
-
-| Option                | Type    | Default   | Description                                                 |
-| --------------------- | ------- | --------- | ----------------------------------------------------------- |
-| `title`               | string  | from YAML | Document title (falls back to metadata)                     |
-| `format`              | string  | `'A4'`    | Page format: `A4`, `Letter`, or `Legal`                     |
-| `landscape`           | boolean | `false`   | Page orientation                                            |
-| `pdfConnector`        | string  | `'auto'`  | Backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint` |
-| `includeHighlighting` | boolean | `false`   | Include field highlighting styles                           |
-| `cssPath`             | string  | ---       | Path to custom CSS file                                     |
-| `highlightCssPath`    | string  | ---       | Path to highlighting CSS file                               |
-
-All standard `LegalMarkdownOptions` (e.g., `debug`, `enableFieldTracking`) are
-also accepted and forwarded to the processing pipeline.
-
-### Internal `PdfGeneratorOptions`
-
-The internal `PdfGeneratorOptions` interface (used by
-`pdfGenerator.generatePdf`) extends `HtmlGeneratorOptions` and adds these
-PDF-specific properties:
-
-| Option                | Type    | Default   | Description                                     |
-| --------------------- | ------- | --------- | ----------------------------------------------- |
-| `format`              | string  | `'A4'`    | Page format: `A4`, `Letter`, or `Legal`         |
-| `landscape`           | boolean | `false`   | Page orientation                                |
-| `margin`              | object  | see below | Page margins (`top`, `right`, `bottom`, `left`) |
-| `displayHeaderFooter` | boolean | `false`   | Show headers and footers (auto-set to `true`)   |
-| `headerTemplate`      | string  | ---       | Custom HTML template for page headers           |
-| `footerTemplate`      | string  | ---       | Custom HTML template for page footers           |
-| `printBackground`     | boolean | `true`    | Include CSS background colors/images            |
-| `preferCSSPageSize`   | boolean | `false`   | Use CSS page size if specified                  |
-| `cssPath`             | string  | ---       | Path to CSS file (also used for logo detection) |
-| `version`             | string  | ---       | Document version displayed in footer            |
-
-Default margins when auto-generated headers/footers are active:
-
-```typescript
-{ top: '3cm', right: '1cm', bottom: '3cm', left: '1cm' }
-```
-
-Default margins otherwise:
-
-```typescript
-{ top: '1cm', right: '1cm', bottom: '1cm', left: '1cm' }
-```
-
-## Auto Headers and Footers
-
-When no custom `headerTemplate` or `footerTemplate` is provided, the PDF
-generator automatically generates headers and footers using `PdfTemplates`:
-
-- **Header**: Empty div (no logo) or a right-aligned logo image if a logo is
-  detected from the CSS file.
-- **Footer**: Right-aligned page numbers in the format "Pg: 1 / 10". If a
-  `version` option is provided, it also shows the version on the left side.
-
-When auto-generated templates are active, `displayHeaderFooter` is automatically
-set to `true` and top/bottom margins are increased to 3cm (unless custom margins
-are specified).
-
-If custom `headerTemplate` or `footerTemplate` values are provided, the auto
-behavior is skipped and the custom templates are used as-is.
-
-## Logo Detection
-
-### Automatic Logo Detection
-
-The PDF generator automatically detects logos from CSS files when `cssPath` is
-provided. It looks for a `--logo-filename` custom property:
-
-```css
-/* In your CSS file (e.g., styles/contract.css) */
-:root {
-  --logo-filename: logo.company.png;
-}
-```
-
-The logo filename can be a local file (resolved relative to the configured
-images directory) or an external URL (`http://` or `https://`).
-
-### Logo Requirements
-
-- **Format**: PNG only (validated via magic number bytes)
-- **Size**: Maximum 500KB
-- **Location**: Local files are resolved from the configured images directory
-- **Reference**: Use `--logo-filename` CSS custom property
-
-### Logo Integration Process
-
-1. **Detection**: Parses CSS for `--logo-filename` property
-2. **Resolution**: Determines if the value is a URL or local filename
-3. **Validation**: Checks file exists, is PNG format, and within 500KB limit
-4. **Encoding**: Converts to base64 for embedding in PDF header
-5. **Fallback**: Continues without logo if any step fails (graceful degradation)
-
-## Template Helpers
-
-The `PdfTemplates` class provides static methods for generating header and
-footer HTML templates. These are used internally by the PDF generator but can
-also be used directly for custom PDF workflows.
-
-```typescript
-import { PdfTemplates } from 'legal-markdown-js';
-import { PDF_TEMPLATE_CONSTANTS } from 'legal-markdown-js';
-
-// Generate templates programmatically
-const logoBase64 = 'iVBORw0KGgoAAAANS...'; // raw base64, no data URI prefix
-
-const headerTemplate = PdfTemplates.generateHeaderTemplate(logoBase64);
-const footerTemplate = PdfTemplates.generateFooterTemplate('1.0.0');
-const customHeader = PdfTemplates.generateCustomHeaderTemplate(
-  'Confidential',
-  logoBase64
-);
-const customFooter = PdfTemplates.generateCustomFooterTemplate(
-  '(c) 2025 Company Name'
-);
-```
-
-### Available Template Helpers
-
-| Method                           | Description                                | Parameters                |
-| -------------------------------- | ------------------------------------------ | ------------------------- |
-| `generateHeaderTemplate()`       | Header with optional logo (right-aligned)  | `logoBase64?: string`     |
-| `generateFooterTemplate()`       | Footer with page numbers, optional version | `version?: string`        |
-| `generateCustomHeaderTemplate()` | Header with text and optional logo         | `headerText, logoBase64?` |
-| `generateCustomFooterTemplate()` | Footer with custom text and page numbers   | `footerText`              |
-
-## Advanced Configuration
-
-### Generate Multiple Versions
-
-Create both normal and highlighted versions simultaneously:
-
-```typescript
-import { generatePdfVersions } from 'legal-markdown-js';
-
-const { normal, highlighted } = await generatePdfVersions(
-  content,
-  'document.pdf',
-  {
-    title: 'Contract',
-    cssPath: './styles/contract.css',
-    format: 'A4',
-  }
-);
-
-// Creates: document.pdf and document.HIGHLIGHT.pdf
-console.log('Normal PDF size:', normal.length);
-console.log('Highlighted PDF size:', highlighted.length);
-```
-
-### Using the Internal PDF Generator Directly
-
-For more control, use the singleton `pdfGenerator` instance directly:
-
-```typescript
-import { pdfGenerator } from 'legal-markdown-js';
-import { processLegalMarkdown } from 'legal-markdown-js';
-import { asMarkdown } from 'legal-markdown-js';
-
-// Process content first
-const result = await processLegalMarkdown(content, {
-  enableFieldTracking: true,
-});
-
-// Generate PDF with full PdfGeneratorOptions
-const buffer = await pdfGenerator.generatePdf(result.content, './output.pdf', {
-  format: 'A4',
-  landscape: false,
-  cssPath: './styles/contract.css',
-  version: '2.1.0',
-  printBackground: true,
-  margin: {
-    top: '2cm',
-    right: '1cm',
-    bottom: '2cm',
-    left: '1cm',
-  },
-});
-```
-
-### Generate PDF from Pre-generated HTML
-
-The `generatePdfFromHtml` method accepts pre-generated HTML and converts it
-directly to PDF without re-processing the markdown. This is used internally by
-the 3-phase pipeline:
-
-```typescript
-import { htmlGenerator, pdfGenerator } from 'legal-markdown-js';
-
-// Generate HTML once
-const html = await htmlGenerator.generateHtml(result.content, {
-  cssPath: './styles.css',
-  includeHighlighting: true,
-});
-
-// Reuse the same HTML for PDF (no re-processing)
-const buffer = await pdfGenerator.generatePdfFromHtml(html, './output.pdf', {
-  format: 'A4',
-});
-```
-
-## Examples
-
-### Contract Generation
-
-```typescript
-import { generatePdf } from 'legal-markdown-js';
-
-const contractPdf = await generatePdf(contractContent, 'contract.pdf', {
-  title: 'Service Agreement',
-  format: 'Letter',
-  cssPath: './styles/legal-contract.css',
-  includeHighlighting: false,
-});
-```
-
-### Highlighted Review Copy
-
-```typescript
-const reviewPdf = await generatePdf(contractContent, 'contract-review.pdf', {
-  title: 'Service Agreement - Review Copy',
-  format: 'A4',
-  cssPath: './styles/legal-contract.css',
-  includeHighlighting: true,
-});
-```
-
-### Both Versions at Once
-
-```typescript
-import { generatePdfVersions } from 'legal-markdown-js';
-
-const { normal, highlighted } = await generatePdfVersions(
-  contractContent,
-  'contract.pdf',
-  {
-    title: 'Service Agreement',
-    format: 'A4',
-    cssPath: './styles/legal-contract.css',
-  }
-);
-// Creates: contract.pdf and contract.HIGHLIGHT.pdf
-```
-
-## Best Practices
-
-### 1. CSS Optimization
-
-```css
-/* Optimize CSS for PDF generation */
-@media print {
-  body {
-    font-family: 'Times New Roman', serif;
-    font-size: 12pt;
-    line-height: 1.4;
-  }
-
-  /* Avoid page breaks inside important sections */
-  .contract-clause {
-    break-inside: avoid;
-  }
-
-  /* Control page breaks */
-  .new-page {
-    page-break-before: always;
-  }
-}
-```
-
-### 2. Logo Management
-
-Keep logo files under 500KB and in PNG format. The generator validates both the
-file size and PNG magic bytes before embedding.
-
-```css
-/* Reference your logo in CSS */
-:root {
-  --logo-filename: company-logo.png;
-}
-```
-
-### 3. Performance Optimization
-
-```typescript
-// Reuse CSS path for multiple documents
-const cssPath = './styles/shared-legal.css';
-
-const documents = await Promise.all([
-  generatePdf(contract1, 'contract1.pdf', { cssPath }),
-  generatePdf(contract2, 'contract2.pdf', { cssPath }),
-  generatePdf(contract3, 'contract3.pdf', { cssPath }),
-]);
-
-// Or use generatePdfVersions for normal + highlighted
-const { normal, highlighted } = await generatePdfVersions(content, 'doc.pdf', {
-  cssPath,
-});
-```
-
-### 4. Error Handling
-
-```typescript
-try {
-  const buffer = await generatePdf(content, 'output.pdf', options);
-  console.log('PDF generated successfully');
-} catch (error) {
-  // Common errors:
-  // - PdfDependencyError: no PDF backend available
-  // - Chrome launch failure (missing browser)
-  // - Invalid markdown content
-  console.error('PDF generation failed:', error.message);
-}
-```
-
-### 5. File Organization
 
 ```text
-project/
-  styles/
-    legal-contract.css
-    invoice.css
-    shared-legal.css
-  assets/
-    images/
-      company-logo.png
-  output/
-    contracts/
-    invoices/
+[ok] Files generated successfully!
+
+📄 Generated files:
+   contract.pdf
 ```
+
+The file is written in the current directory, named after the input. With
+`--highlight` the review variant is written next to it:
+
+```bash
+legal-md contract.md --pdf --highlight
+```
+
+```text
+   PDF:
+   contract.pdf
+   contract.HIGHLIGHT.pdf
+```
+
+`contract.HIGHLIGHT.pdf` has the colored review markup; see
+[Field Highlighting](field-highlighting.md). Other options:
+
+```bash
+# Your own stylesheet instead of the default
+legal-md contract.md --pdf --css ./styles/contract.css
+
+# Name the file
+legal-md contract.md build/contract-v2.pdf --pdf
+
+# Letter instead of A4
+legal-md contract.md --pdf --format Letter
+```
+
+`--html`, `--pdf` and `--docx` can be combined: the HTML is made once and the
+other formats start from it.
+
+## Choosing the PDF backend
+
+There are three backends. `--pdf-connector` picks one:
+
+| Connector       | What it needs                                                                  |
+| --------------- | ------------------------------------------------------------------------------ |
+| `puppeteer`     | The `puppeteer` package (installed with legal-markdown-js) and a Chrome        |
+| `system-chrome` | Chrome, Chromium, Edge, Brave or Arc installed on the machine                  |
+| `weasyprint`    | The `weasyprint` program (`brew install weasyprint`, `pip install weasyprint`) |
+| `auto`          | The default. The first of the three above that is available, in that order     |
+
+`puppeteer` runs the Chrome it finds on the system and, if there is none, the one
+in Puppeteer's cache (see [Setting up a browser](#setting-up-a-browser)). It never
+downloads a browser by itself.
+
+The choice can come from three places; the command line wins:
+
+```bash
+# Command line
+legal-md contract.md --pdf --pdf-connector system-chrome
+
+# Environment
+LEGAL_MD_PDF_CONNECTOR=system-chrome legal-md contract.md --pdf
+```
+
+```yaml
+# .legalmdrc.yaml
+pdf:
+  connector: system-chrome
+```
+
+A connector you ask for by name that is not available is an error:
+
+```text
+[error] PIPELINE_ERROR: Requested PDF connector "weasyprint" is not available on this system. Install it, or use --pdf-connector auto.
+```
+
+With `auto` and no backend at all, the error lists what to install.
+
+## Setting up a browser
+
+Installing legal-markdown-js does not download a browser, and neither does making
+a PDF. Pick one:
+
+1. **Use the browser you already have.** If Chrome, Chromium, Edge, Brave or Arc is
+   installed:
+
+   ```bash
+   legal-md contract.md --pdf --pdf-connector system-chrome
+   ```
+
+2. **Download one for Puppeteer, once.** This is the only command that downloads a
+   browser, and it runs only when you run it:
+
+   ```bash
+   legal-md install-browser
+   ```
+
+   Chrome goes to the Puppeteer cache (`PUPPETEER_CACHE_DIR`, by default
+   `~/.cache/puppeteer-global`). After that `--pdf` works with the `puppeteer`
+   connector.
+
+3. **Use WeasyPrint** and pass `--pdf-connector weasyprint`.
+
+### Chrome does not start
+
+In a container that runs as root, or on a kernel without unprivileged user
+namespaces, Chrome cannot start its sandbox. Chrome's sandbox is on by default;
+turn it off for the run:
+
+```bash
+legal-md contract.md --pdf --no-sandbox
+# or
+LEGAL_MD_NO_SANDBOX=1 legal-md contract.md --pdf
+```
+
+This turns off a security layer of the browser. Do it only for documents you
+trust. The error of a Chrome that fails to start suggests it.
+
+macOS also has a [PDF setup page](../MACOS_PDF_SETUP.md).
+
+## Page size and margins
+
+`--format` is `A4` (the default) or `Letter`. The configuration has the same
+setting, and the margins:
+
+```yaml
+# .legalmdrc.yaml
+pdf:
+  format: Letter
+  margin:
+    top: 1in
+    bottom: 1in
+    left: 1in
+    right: 1in
+```
+
+The margins above are the defaults. `legal-md config show` lists the values in
+use.
+
+## Header, footer and logo
+
+What a PDF carries depends on how you make it.
+
+### From the command line
+
+| Part   | What you get                                                                             |
+| ------ | ---------------------------------------------------------------------------------------- |
+| Header | None, on every connector                                                                 |
+| Logo   | None. `--logo-filename` in a stylesheet is read for DOCX, not for PDF                    |
+| Footer | Only when the front matter has `version`: `v1.2.0` on the left, `Pg: 1 / 3` on the right |
+
+A document without `version` has no footer. A custom header or footer template
+cannot be given on the command line.
+
+```markdown
+---
+version: 1.2.0
+---
+
+# Title
+```
+
+```bash
+legal-md contract.md --pdf
+```
+
+The pages of `contract.pdf` end with `v1.2.0` and `Pg: 1 / 1`, with the
+`puppeteer` and `system-chrome` connectors. `weasyprint` draws the same footer
+with page rules.
+
+### From the API
+
+`generatePdf` and `generatePdfVersions` do not behave like the command line, and
+the connector matters:
+
+| Connector                        | Header         | Logo from `--logo-filename`  | Footer                       | Margins                         |
+| -------------------------------- | -------------- | ---------------------------- | ---------------------------- | ------------------------------- |
+| `puppeteer`                      | Empty, or logo | Yes, when `cssPath` is given | `Pg: 1 / 3`, with no version | 3 cm top and bottom, 1 cm sides |
+| `system-chrome` and `weasyprint` | None           | No                           | None                         | 1 cm                            |
+
+The `headerTemplate` and `footerTemplate` options of `generatePdf` are accepted by
+the type but have no effect on a PDF today. To print your own header and footer,
+call the generator directly and ask for them:
+
+```typescript
+import { pdfGenerator, processLegalMarkdown } from 'legal-markdown-js';
+
+const result = await processLegalMarkdown(content);
+
+await pdfGenerator.generatePdf(result.ast, 'contract.pdf', {
+  displayHeaderFooter: true,
+  headerTemplate: '<div style="font-size:10px">ACME</div>',
+  footerTemplate: '<div style="font-size:10px">Confidential</div>',
+  margin: { top: '2cm', bottom: '2cm', left: '1cm', right: '1cm' },
+});
+```
+
+With no templates, `pdfGenerator.generatePdf` makes the automatic ones: the logo
+header and the `Pg: n / total` footer, with `v<version>` on the left when you pass
+`version`.
+
+### Logo
+
+The logo is a stylesheet property:
+
+```css
+:root {
+  --logo-filename: logo.png;
+}
+```
+
+For the API with `puppeteer`, the file is looked up in `paths.images` (the
+current directory by default), or it is an `http://` or `https://` URL. It must be
+a PNG of at most 500 KB. A logo that fails these checks is left out and the PDF is
+still written.
+
+## Programmatic Usage
+
+```typescript
+import { generatePdf, generatePdfVersions } from 'legal-markdown-js';
+
+const buffer = await generatePdf(content, 'contract.pdf', {
+  title: 'Service Agreement',
+  format: 'A4',
+  landscape: false,
+  cssPath: './styles/legal.css',
+  pdfConnector: 'auto',
+});
+
+// contract.pdf and contract.HIGHLIGHT.pdf
+const { normal, highlighted } = await generatePdfVersions(content, 'contract.pdf');
+```
+
+| Option                | Type                                                         | Default                 | Description                             |
+| --------------------- | ------------------------------------------------------------ | ----------------------- | --------------------------------------- |
+| `title`               | string                                                       | `title` of front matter | The HTML `<title>`                      |
+| `format`              | `'A4'`, `'Letter'` or `'Legal'`                              | `'A4'`                  | Page size                               |
+| `landscape`           | boolean                                                      | `false`                 | Orientation                             |
+| `pdfConnector`        | `'auto'`, `'puppeteer'`, `'system-chrome'` or `'weasyprint'` | `'auto'`                | Backend                                 |
+| `cssPath`             | string                                                       | the default stylesheet  | Replaces the default stylesheet         |
+| `highlightCssPath`    | string                                                       | the review stylesheet   | Replaces the review stylesheet          |
+| `includeHighlighting` | boolean                                                      | `false`                 | The review variant (`generatePdf` only) |
+
+The function returns the PDF as a `Buffer` and writes it to `outputPath`. All the
+`processLegalMarkdown` options are accepted too. `'Legal'` works with the API; the
+command line accepts `A4` and `Letter`.
 
 ## Troubleshooting
 
-### Common Issues
+**`No PDF backend is available`.** None of the three backends is there. Follow
+[Setting up a browser](#setting-up-a-browser).
 
-**PDF generation fails with PdfDependencyError:**
+**`No browser was found to generate the PDF`.** The `puppeteer` connector has no
+Chrome. Run `legal-md install-browser`, or use `--pdf-connector system-chrome`.
 
-- Ensure at least one backend is available (puppeteer, system Chrome, or
-  weasyprint)
-- Run `npx puppeteer browsers install chrome` to install a bundled Chrome
-- Or install Chrome/Chromium on the system
+**Chrome fails to start in Docker.** Use `--no-sandbox`; see above.
 
-**Logo not appearing:**
+**The PDF is stuck.** `system-chrome` and `weasyprint` are stopped after 60
+seconds and report an error.
 
-- Verify PNG format and file size under 500KB
-- Check `--logo-filename` CSS custom property syntax
-- Ensure the file is accessible from the configured images directory
+**My logo is missing.** The command line does not draw a logo in PDF. In the API,
+check that the file is a PNG under 500 KB and that the connector is `puppeteer`.
 
-**Layout issues:**
-
-- Test CSS with HTML output first (`--html`)
-- Use print media queries for PDF-specific styles
-- Check margin and page size settings
-
-**macOS-specific Chrome issues:**
-
-- Apple Silicon Macs may need Rosetta 2: `softwareupdate --install-rosetta`
-- Check Chrome permissions if launch fails
+**Layout problems.** Check the HTML first with `--html`; the PDF is printed from it.
+Use `@media print` rules in your stylesheet.
 
 ## See Also
 
-- [HTML Generation](html-generation.md) - Generate HTML output
-- [Field Highlighting](field-highlighting.md) - Visual field tracking
-- [CSS Classes](css-classes.md) - Available CSS styling classes
+- [HTML Generation](html-generation.md)
+- [DOCX Generation](docx-generation.md) - header, footer and logo in Word
+- [Field Highlighting](field-highlighting.md)
+- [macOS PDF Setup](../MACOS_PDF_SETUP.md)

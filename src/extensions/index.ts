@@ -3,16 +3,13 @@
  *
  * This module provides additional functionality beyond the original legal-markdown
  * specification. It includes Node.js specific enhancements, utilities, and tools
- * for extended document processing, validation, and format conversion.
+ * for extended document processing, validation, and batch work.
  *
  * Features:
  * - Document validation and structure checking
  * - Enhanced output formatting and styling
  * - Utility functions for document analysis
  * - Batch processing capabilities for multiple files
- * - LaTeX document conversion support
- * - reStructuredText document conversion support
- * - Template loops for array iteration and conditional blocks
  * - Node.js specific enhancements and optimizations
  *
  * @example
@@ -21,10 +18,7 @@
  *   validateDocumentStructure,
  *   formatLegalDocument,
  *   analyzeDocument,
- *   processBatch,
- *   convertLatexToLegalMarkdown,
- *   convertRstToLegalMarkdown,
- *   processTemplateLoops
+ *   processBatch
  * } from './extensions';
  *
  * // Validate document structure

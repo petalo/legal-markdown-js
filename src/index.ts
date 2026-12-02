@@ -2,14 +2,14 @@
  * Main Entry Point for Legal Markdown Processing Library
  *
  * This module provides the primary API for processing Legal Markdown documents
- * with support for YAML front matter, cross-references, optional clauses, mixins,
- * header processing, and multi-format output generation (HTML, PDF, DOCX).
+ * with support for YAML front matter, cross-references, optional clauses, field
+ * substitution, header processing, and multi-format output generation (HTML, PDF, DOCX).
  *
  * Features:
  * - YAML front matter parsing and metadata extraction
  * - Cross-reference processing and resolution
  * - Optional clause conditional rendering
- * - Mixin system for reusable content blocks
+ * - Field substitution with `{{field}}`, helpers and loops
  * - Header numbering and formatting
  * - Field tracking for document highlighting
  * - HTML, PDF, and DOCX generation with styling
