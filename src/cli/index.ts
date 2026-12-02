@@ -421,7 +421,7 @@ program
   .option('--no-clauses', 'Skip optional clause processing')
   .option('--no-references', 'Skip cross-reference processing')
   .option('--no-imports', 'Skip import processing')
-  .option('--no-mixins', 'Skip mixin processing')
+  .option('--no-mixins', 'Do not substitute {{fields}} (they stay as written)')
   .option('--no-reset', 'Disable header numbering reset (continuous numbering)')
   .option('--no-indent', 'Disable header indentation in Markdown output (flat formatting)')
   .option(

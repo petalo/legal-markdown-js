@@ -67,7 +67,7 @@ legal-md --version
 | `--no-clauses`                | Skip optional clause processing                                                |
 | `--no-references`             | Skip cross-reference processing                                                |
 | `--no-imports`                | Skip import processing                                                         |
-| `--no-mixins`                 | Skip mixin processing                                                          |
+| `--no-mixins`                 | Do not substitute `{{fields}}` (they stay as written)                          |
 | `--no-reset`                  | Disable header numbering reset (continuous numbering)                          |
 | `--no-indent`                 | Disable header indentation in Markdown output                                  |
 | `--enable-field-tracking`     | Add field tracking spans to markdown output                                    |
@@ -125,7 +125,7 @@ legal-md --headers input.md output.md       # Fill in the header patterns
 ```bash
 # Skip specific processors
 legal-md --no-headers input.md output.md     # Skip headers
-legal-md --no-mixins input.md output.md      # Skip mixins
+legal-md --no-mixins input.md output.md      # Leave {{fields}} as written
 legal-md --no-clauses input.md output.md     # Skip optional clauses
 legal-md --no-references input.md output.md  # Skip cross-references
 legal-md --no-imports input.md output.md     # Skip imports

@@ -31,6 +31,13 @@ export interface LiteralText {
   mark: string;
   /** Puts the masked characters of a string back */
   restore(text: string): string;
+  /**
+   * Hides every brace of a text that the template must not read, except the tags
+   * of the clauses (`{{#name ...}}` and `{{/name ...}}` for the given helper name).
+   */
+  hideTemplates(text: string, clauseHelper: string): string;
+  /** Puts back the braces that {@link hideTemplates} hid */
+  showTemplates(text: string): string;
   /** Puts them back in every string of a Markdown tree */
   restoreTree(tree: Node): void;
 }
@@ -42,8 +49,9 @@ export interface LiteralText {
  * @param values - What the templates may print, where the private characters must not be
  */
 export function maskLiteralText(text: string, values: unknown = {}): LiteralText {
-  const characters = privateCharacters(text, values, PUNCTUATION.length + 1);
+  const characters = privateCharacters(text, values, PUNCTUATION.length + 3);
   const mark = characters[PUNCTUATION.length];
+  const [openBrace, closeBrace] = characters.slice(PUNCTUATION.length + 1);
   const toMask = new Map([...PUNCTUATION].map((char, index) => [char, characters[index]]));
   const toOriginal = new Map([...toMask].map(([char, masked]) => [masked, char]));
 
@@ -70,10 +78,18 @@ export function maskLiteralText(text: string, values: unknown = {}): LiteralText
   const restore = (value: string): string =>
     value.replace(masked, char => toOriginal.get(char) ?? char);
 
+  const hidden = new RegExp(`[${openBrace}${closeBrace}]`, 'g');
+
   return {
     content,
     mark,
     restore,
+    hideTemplates: (text, clauseHelper) =>
+      text.replace(
+        new RegExp(`(\\{\\{[#/]${clauseHelper}[^}]*\\}\\})|[{}]`, 'g'),
+        (match, tag?: string) => tag ?? (match === '{' ? openBrace : closeBrace)
+      ),
+    showTemplates: text => text.replace(hidden, char => (char === openBrace ? '{' : '}')),
     restoreTree: tree =>
       visit(tree, node => {
         const fields = node as unknown as Record<string, unknown>;

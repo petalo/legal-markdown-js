@@ -16,7 +16,7 @@
  * @example
  * ```typescript
  * const plugin: PluginMetadata = {
- *   name: 'remarkMixins',
+ *   name: 'remarkTemplateFields',
  *   phase: ProcessingPhase.VARIABLE_EXPANSION,
  *   description: 'Expand variable patterns',
  * };
@@ -33,7 +33,7 @@ export enum ProcessingPhase {
   /**
    * Phase 2: Variable Expansion
    * - Expand {{variable}} patterns from metadata
-   * - Process mixins and template fields
+   * - Process template fields
    * - BEFORE conditionals evaluate
    */
   VARIABLE_EXPANSION = 2,
@@ -72,17 +72,17 @@ export enum ProcessingPhase {
  *
  * @example
  * ```typescript
- * export const remarkMixinsMetadata: PluginMetadata = {
- *   name: 'remarkMixins',
+ * export const remarkDatesMetadata: PluginMetadata = {
+ *   name: 'remarkDates',
  *   runBefore: ['remarkTemplateFields'],
- *   description: 'Expand mixin definitions'
+ *   description: 'Resolve date tokens'
  * };
  * ```
  */
 export interface PluginMetadata {
   /**
    * Unique identifier for the plugin
-   * Should match the plugin function name (e.g., 'remarkMixins')
+   * Should match the plugin function name (e.g., 'remarkDates')
    */
   name: string;
 
@@ -142,7 +142,7 @@ export interface PluginMetadata {
    * must be executed before them.
    *
    * @example
-   * // remarkMixins must run before remarkTemplateFields
+   * // remarkDates must run before remarkTemplateFields
    * runBefore: ['remarkTemplateFields']
    */
   runBefore?: string[];
@@ -154,8 +154,8 @@ export interface PluginMetadata {
    * must be executed after them.
    *
    * @example
-   * // remarkTemplateFields must run after remarkMixins
-   * runAfter: ['remarkMixins']
+   * // remarkTemplateFields must run after remarkDates
+   * runAfter: ['remarkDates']
    */
   runAfter?: string[];
 
