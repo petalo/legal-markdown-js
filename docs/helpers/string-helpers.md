@@ -148,22 +148,25 @@ Removes extra whitespace and normalizes text.
 
 Converts a word to plural form based on count.
 
-**Syntax:** `{{pluralize word count customPlural}}`
+**Syntax:** `{{pluralize count word customPlural}}`
 
 **Parameters:**
 
-- `word` - Word to pluralize
 - `count` - Number determining singular/plural
+- `word` - Word to pluralize
 - `customPlural` - Optional custom plural form
+
+The older order `{{pluralize word count}}` is still read when the first argument
+is not a number.
 
 **Examples:**
 
 ```handlebars
-{{pluralize 'item' 1}}
+{{pluralize 1 'item'}}
 → item
-{{pluralize 'item' 5}}
+{{pluralize 5 'item'}}
 → items
-{{pluralize 'person' 10 'people'}}
+{{pluralize 10 'person' 'people'}}
 → people
 ```
 

@@ -376,8 +376,9 @@ describe('Handlebars Engine', () => {
 
     describe('pluralize', () => {
       it('should pluralize words', () => {
-        const result = compileHandlebarsTemplate('{{pluralize word}}', { word: 'cat' });
+        const result = compileHandlebarsTemplate('{{pluralize 2 word}}', { word: 'cat' });
         expect(result).toBe('cats');
+        expect(compileHandlebarsTemplate('{{pluralize 1 word}}', { word: 'cat' })).toBe('cat');
       });
     });
 

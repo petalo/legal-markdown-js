@@ -22,5 +22,5 @@ This schedule records financial terms for recurring legal automation services.
 | Statutory interest     | 8.75%       |
 | Total billable units   | 1,450,000   |
 | Rounded unit cost      | 79.99       |
-| Tax estimate           | $26,250.10  |
+| Tax estimate           | $26,250.11  |
 | Gross estimate         | $151,250.61 |

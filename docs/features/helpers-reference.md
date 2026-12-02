@@ -19,7 +19,7 @@ Helper names and usage are aligned with the golden fixtures in
 | `capitalizeWords` | `{{capitalizeWords text}}`             | `"north atlantic biotech ltd" → "North Atlantic Biotech Ltd"`             |
 | `titleCase`       | `{{titleCase text}}`                   | `"notice of customer data handling" → "Notice Of Customer Data Handling"` |
 | `truncate`        | `{{truncate text 50}}`                 | Truncates to max length                                                   |
-| `pluralize`       | `{{pluralize "item" count}}`           | `count=3 → "items"`                                                       |
+| `pluralize`       | `{{pluralize count "item"}}`           | `count=3 → "items"`                                                       |
 | `initials`        | `{{initials "Jean-Claude Van Damme"}}` | `"JCVD"`                                                                  |
 | `contains`        | `{{contains text "search"}}`           | `true`/`false`                                                            |
 | `replaceAll`      | `{{replaceAll text "-" " "}}`          | `"case-file" → "case file"`                                               |

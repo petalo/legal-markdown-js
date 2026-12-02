@@ -15,7 +15,8 @@ describe('Number Helpers Audit Regressions', () => {
   });
 
   it('parses European formatted strings correctly [C6]', () => {
-    expect(round('1 234,56', 2)).toBe(123456);
+    expect(round('1 234,56', 2)).toBe(1234.56);
+    expect(round('1.234,56', 2)).toBe(1234.56);
   });
 
   it('formatInteger truncates positive decimals [C5]', () => {

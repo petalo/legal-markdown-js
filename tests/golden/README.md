@@ -105,7 +105,6 @@ meet yet. The task in the second column turns it green and removes the marker.
 | Fixture                               | Task | What is wrong today                                                                   |
 | ------------------------------------- | ---- | ------------------------------------------------------------------------------------- |
 | `83-bom-utf8-handling`                | T31  | A leading BOM hides the frontmatter: YAML printed in the body, fields unresolved      |
-| `93-helpers-number`                   | T33  | `numberToWords` prints a doubled space before "and"                                   |
 | `50-frontmatter-import-single`        | T40  | Imported frontmatter never reaches the template pass                                  |
 | `51-frontmatter-import-nested`        | T40  | Same, plus the nested import fuses the document into one line                         |
 | `52-frontmatter-conflict-source-wins` | T40  | Imported frontmatter is not merged by leaf                                            |
@@ -174,10 +173,9 @@ name.
 
 Two more fixtures pin output that is wrong or undecided, outside the 34:
 
-| Fixture                  | Issue                                                                                 | Task      | Now                    |
-| ------------------------ | ------------------------------------------------------------------------------------- | --------- | ---------------------- |
-| `93-helpers-number`      | `numberToWords` doubled space (C37)                                                   | T33       | Twin, expected failure |
-| `103-helpers-power-trim` | Unrounded floats (`1.1576250000000001`); section 2 does not say whether helpers round | Undecided | Snapshot only          |
+| Fixture                  | Issue                                                                                 | Task      | Now           |
+| ------------------------ | ------------------------------------------------------------------------------------- | --------- | ------------- |
+| `103-helpers-power-trim` | Unrounded floats (`1.1576250000000001`); section 2 does not say whether helpers round | Undecided | Snapshot only |
 
 ## Known limits
 
