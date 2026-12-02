@@ -80,7 +80,7 @@ This content should not be processed.
 level-one: "Article %n"
 ---
 
-l. Payment Terms |payment|
+l. |payment| Payment Terms
 
 Payment is due within 30 days.
 
@@ -113,7 +113,7 @@ As specified in |payment|, all payments must be made promptly.
 level-one: "Article %n."
 ---
 
-l. Payment Terms |payment|
+l. |payment| Payment Terms
 
 Payment is due within 30 days.
 
@@ -142,7 +142,7 @@ As specified in |payment|, all payments must be made promptly.
     });
 
     it('should disable cross-references when requested', async () => {
-      const content = `# Payment Terms |payment|
+      const content = `l. |payment| Payment Terms
 
 Reference to |payment| should remain unchanged.`;
 
@@ -243,7 +243,7 @@ level-one: "Section %n"
 client_name: ACME Corp
 ---
 
-l. Payment Terms |payment|
+l. |payment| Payment Terms
 
 Payment for {{client_name}} is due within 30 days.
 

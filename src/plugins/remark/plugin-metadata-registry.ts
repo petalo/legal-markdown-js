@@ -43,7 +43,7 @@ const PLUGIN_METADATA_LIST: PluginMetadata[] = [
     description: 'Process cross-references between document sections',
     runAfter: ['remarkLegalHeadersParser'],
     runBefore: ['remarkHeaders'],
-    requiresCapabilities: ['headers:parsed'],
+    requiresCapabilities: ['headers:numbered'],
     capabilities: ['crossrefs:resolved'],
     required: false,
   },

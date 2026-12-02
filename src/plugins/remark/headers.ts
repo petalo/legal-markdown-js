@@ -23,20 +23,13 @@
  * @module plugins/remark/headers
  */
 
-import type { Paragraph, PhrasingContent, Root } from 'mdast';
+import type { Paragraph, Root } from 'mdast';
 import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
 import type { YamlValue } from '../../types.js';
 import { getAlphaLabel, getRomanNumeral } from '../../utils/number-utilities.js';
-import {
-  appendText,
-  isLegalHeader,
-  sliceText,
-  trimTexts,
-  type EscapedText,
-  type LegalHeaderNode,
-} from './nodes.js';
+import { appendText, isLegalHeader, type EscapedText, type LegalHeaderNode } from './nodes.js';
 
 /** Options of {@link remarkHeaderNumbers}. */
 export interface HeaderNumbersOptions {
@@ -80,21 +73,13 @@ export const remarkHeaderNumbers: Plugin<[HeaderNumbersOptions], Root> = ({
 /** Writes the numbering of the legal headers before their titles. */
 export const remarkHeaders: Plugin<[], Root> = () => tree => {
   visit(tree, isLegalHeader, (node: LegalHeaderNode) => {
-    const title = withoutKey(node.children);
+    const title = [...node.children];
     const { prefix, gap = ' ' } = node.data.legalHeader;
     const text: EscapedText = { type: 'text', value: prefix && prefix + gap };
     if (title[0]?.type === 'text') appendText(text, title.shift() as EscapedText);
     (node as Paragraph).children = text.value ? [text, ...title] : title;
   });
 };
-
-/** A title without the `|key|` at its end, unless it is the whole title. */
-function withoutKey(title: PhrasingContent[]): PhrasingContent[] {
-  const last = title[title.length - 1];
-  const key = last?.type === 'text' ? /\s*\|[\w.-]+\|\s*$/.exec(last.value) : null;
-  if (!key || (title.length === 1 && key.index === 0)) return [...title];
-  return trimTexts([...title.slice(0, -1), sliceText(last as EscapedText, 0, key.index)]);
-}
 
 /** Counts a header, and restarts the levels below it. */
 export function advance(counters: Counters, level: number, noReset: boolean): void {

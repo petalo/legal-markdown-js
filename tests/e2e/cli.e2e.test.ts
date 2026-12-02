@@ -339,7 +339,7 @@ level-1: "Article %n."
 
 l. Main Section
 [Optional content]{condition}
-Reference: |reference_value|`;
+Reference: {{reference_value}}`;
 
       const inputPath = path.join(testDir, 'complex.md');
       const outputPath = path.join(testDir, 'complex-output.md');

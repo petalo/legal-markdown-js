@@ -13,7 +13,7 @@
  */
 
 export { default as remarkCrossReferences } from './cross-references.js';
-export type { CrossReferenceOptions, CrossReferenceDefinition } from './cross-references.js';
+export type { CrossReferenceOptions } from './cross-references.js';
 
 export { default as remarkValues } from './values.js';
 export type { ValuesOptions } from './values.js';

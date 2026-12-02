@@ -33,7 +33,10 @@
  * 2. Translate the optional clauses, [content]{condition} and [{{key}}content],
  *    into blocks of the template (optional-clauses.ts).
  *
- * 3. Run the template once: fields, {{#each}}, {{#if}} and the clauses. Each value
+ * 3. Mark where a reference key may be defined, for the error of a key that is defined
+ *    twice: the lines that the template adds and removes move the others.
+ *
+ * 4. Run the template once: fields, {{#each}}, {{#if}} and the clauses. Each value
  *    is printed as a marker of the value table (value-table.ts). With
  *    `noFields` the template only evaluates the clauses and every other `{{ }}`
  *    stays as written.
@@ -157,6 +160,7 @@ export async function applyStringTransformations(
   }
 
   const values = new ValueTable(literals.valueAlphabet);
+  const template = markDefinitions(translated.content, literals.mark, values);
   const unresolved = new Set<string>();
 
   // With `noFields` only the clauses use the template engine, and nothing else in it
@@ -173,17 +177,17 @@ export async function applyStringTransformations(
   let processedContent: string;
   try {
     if (!options.noFields) {
-      processedContent = runTemplate(translated.content);
+      processedContent = runTemplate(template);
     } else if (translated.clauses.length === 0) {
-      processedContent = translated.content;
+      processedContent = template;
     } else {
       processedContent = literals.showTemplates(
-        runTemplate(literals.hideTemplates(translated.content, CLAUSE_HELPER))
+        runTemplate(literals.hideTemplates(template, CLAUSE_HELPER))
       );
     }
   } catch (error) {
     if (!(error instanceof LocatedTemplateError)) throw error;
-    const message = literals.restore(error.message).replaceAll(literals.mark, '');
+    const message = values.toText(literals.restore(error.message)).replaceAll(literals.mark, '');
     if (error.clause !== undefined) {
       throw conditionError(literals.content, translated.clauses[error.clause], locate, message);
     }
@@ -205,4 +209,24 @@ export async function applyStringTransformations(
     values,
     unresolvedFields: [...unresolved],
   };
+}
+
+/**
+ * Puts a marker, which prints nothing, in each `|key|` after a `l.`: it says the line
+ * of the document. What is inside a template tag stays as it is.
+ */
+function markDefinitions(text: string, mark: string, values: ValueTable): string {
+  const tag = '\\{\\{[^{}]*\\}\\}';
+  const pattern = new RegExp(
+    `${tag}|(?<![\\p{L}\\p{N}])l{1,9}\\.[ \\t](?:${tag}|[ \\t${mark}])*\\|(?=[^|\\n]+\\|)`,
+    'gu'
+  );
+  let line = 1;
+  let position = 0;
+  return text.replace(pattern, (match: string, offset: number) => {
+    if (match.startsWith('{{')) return match;
+    line += text.slice(position, offset).split('\n').length - 1;
+    position = offset;
+    return match + values.add({ type: 'value', text: '', markdown: false, line });
+  });
 }

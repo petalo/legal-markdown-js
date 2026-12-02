@@ -153,10 +153,10 @@ describe('Comprehensive Examples Validation', () => {
           const basePath = path.dirname(filePath);
           const result = await processLegalMarkdown(content, { basePath, importRoots });
 
-          // Find internal reference definitions (headers with |key|)
-          const internalDefs = content.match(/^l{1,3}\.\s+.*?\s+\|(\w+)\|$/gm);
+          // Find internal reference definitions (|key| at the start of a title)
+          const internalDefs = content.match(/^l{1,9}\.\s+\|\w+\|\s/gm);
           const definedKeys = internalDefs
-            ? internalDefs.map(def => def.match(/\|(\w+)\|$/)?.[1]).filter(Boolean)
+            ? internalDefs.map(def => def.match(/\|(\w+)\|/)?.[1]).filter(Boolean)
             : [];
 
           if (definedKeys.length > 0) {
@@ -169,8 +169,8 @@ describe('Comprehensive Examples Validation', () => {
               const contentUsages = usagesInContent.length - 1; // -1 for definition
 
               if (contentUsages > 0) {
-                // Should be resolved to Article/Section numbers in content
-                expect(result.content).toMatch(/Article \d+\.|Section \d+\.|\(\d+\)/);
+                // Resolved to what the header prints
+                expect(result.unresolvedFields).not.toContain(`|${key}|`);
               }
             });
           }
@@ -307,7 +307,7 @@ describe('Comprehensive Examples Validation', () => {
 level-one: "Article %n."
 ---
 
-l. **Test Section** |test|
+l. |test| **Test Section**
 
 Reference to |test| should work.`;
 
@@ -315,8 +315,7 @@ Reference to |test| should work.`;
       expect(result.content).toContain('Reference to Article 1. should work.');
     });
 
-    test('should handle metadata fallback for cross-references', async () => {
-      // Test metadata fallback (backward compatibility)
+    test('should not replace a reference with metadata', async () => {
       const metadataRefContent = `---
 client_name: "ACME Corp"
 ---
@@ -324,7 +323,7 @@ client_name: "ACME Corp"
 Reference to |client_name| should work.`;
 
       const result = await processLegalMarkdown(metadataRefContent);
-      expect(result.content).toContain('Reference to ACME Corp should work.');
+      expect(result.content).toContain('Reference to |client_name| should work.');
     });
 
     test('should handle mixed syntax correctly', async () => {
@@ -334,13 +333,13 @@ client_name: "ACME Corp"
 level-one: "Article %n."
 ---
 
-l. **Test Section** |test|
+l. |test| **Test Section**
 
-Reference to |test| (internal) and {{client_name}} (mixin) and |client_name| (metadata fallback).`;
+Reference to |test| (internal) and {{client_name}} (mixin) and |client_name| (not a reference).`;
 
       const result = await processLegalMarkdown(mixedContent);
       expect(result.content).toContain(
-        'Reference to Article 1. (internal) and ACME Corp (mixin) and ACME Corp (metadata fallback).'
+        'Reference to Article 1. (internal) and ACME Corp (mixin) and |client_name| (not a reference).'
       );
     });
   });

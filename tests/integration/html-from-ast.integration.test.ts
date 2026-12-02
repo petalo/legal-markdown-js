@@ -129,7 +129,7 @@ describe('nothing leaves its node (F26, F64)', () => {
     '{{{v}}}',
     '**{{v}}** [{{v}}]({{v}} "{{v}}") ![{{v}}]({{v}})',
     '| {{v}} |\n| - |\n| {{v}} |',
-    'l. {{v}} |key|\n\n|key| |v|',
+    'l. |key| {{v}}\n\n|key| |v|',
     '{{#if v}}{{v}}\n\n- {{v}}{{/if}}',
     '    {{v}}',
     '<div title="{{v}}" class=\'{{v}}\'>{{v}}</div>',
@@ -193,7 +193,7 @@ describe('one document, with its review markup only for review (F64)', () => {
   const content = document(
     { name: 'Ana', ok: true, items: ['a'], url: 'https://e.com' },
     [
-      'l. Title |key|',
+      'l. |key| Title',
       '{{name}} {{missing}} {{upper name}} |key| |name| |nope| [{{name}}]({{url}})',
       '{{#if ok}}One **two**',
       'Three',
@@ -209,7 +209,7 @@ describe('one document, with its review markup only for review (F64)', () => {
     const { $, html } = await body(content);
     expect(html).not.toMatch(/data-field|data-logic|legal-field|imported-value|missing-value/);
     expect(html).not.toContain('class="highlight');
-    expect($('p').first().text()).toBe('Ana {{missing}} ANA Article 1. Ana |nope| Ana');
+    expect($('p').first().text()).toBe('Ana {{missing}} ANA 1. |name| |nope| Ana');
     expect($('span')).toHaveLength(0);
   });
 
@@ -284,12 +284,12 @@ describe('underscores (F76)', () => {
   });
 
   it('next to a value, a signature line and a reference', async () => {
-    const content = document({ v: '_v_' }, 'l. a\\_b |k|\n\n\\_a\\_ {{v}} \\_b\\_ |k| __________ \\_c');
-    const text = '_a_ _v_ _b_ Article 1. __________ _c';
+    const content = document({ v: '_v_' }, 'l. |k| a\\_b\n\n\\_a\\_ {{v}} \\_b\\_ |k| __________ \\_c');
+    const text = '_a_ _v_ _b_ 1. __________ _c';
     expect((await body(content)).$('p').text()).toBe(text);
     expect((await body(content)).$('h1').text()).toBe('1. a_b');
     expect(await markdown(content)).toContain(
-      '\\_a\\_ \\_v\\_ \\_b\\_ Article 1. <span class="signature-line">__________</span> \\_c'
+      '\\_a\\_ \\_v\\_ \\_b\\_ 1. <span class="signature-line">__________</span> \\_c'
     );
   });
 });

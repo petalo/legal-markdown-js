@@ -10,7 +10,7 @@ work_city: "Berlin"
 governing_law: "Federal Republic of Germany"
 ---
 
-l. Appointment and Role |appointment|
+l. |appointment| Appointment and Role
 {{employer_name}} employs {{employee_name}} as {{position_title}} effective {{start_date}}.
 
 ll. Reporting Structure
@@ -37,7 +37,7 @@ Primary place of work is {{work_city}}, subject to agreed hybrid work policies.
 lllllllll. Site Procedures
 Badge access, secure document handling, and records retention procedures are mandatory.
 
-l. Compensation and Benefits |compensation|
+l. |compensation| Compensation and Benefits
 ll. Base Salary
 The Employee will receive an annual base salary of {{salary_annual}} EUR, paid according to normal payroll practices.
 

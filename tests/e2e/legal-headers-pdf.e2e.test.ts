@@ -1,5 +1,5 @@
 /**
- * F61 and F42: the PDF has the numbering of the HTML, whatever the titles say.
+ * F61, F42, F13 and F49: the PDF has the numbering of the HTML, whatever the titles say, also where it is cited.
  */
 
 import { execFile } from 'child_process';
@@ -19,7 +19,7 @@ topic: Section 2 Summary
 
 l. J. Smith
 
-l. {{topic}}
+l. |topic| {{topic}}
 
 ll. Part
 
@@ -29,7 +29,9 @@ lll. Two
 
 llll. A **bold** title
 
-lllllll. Deep
+lllllll. |deep| Deep
+
+See |topic| and |deep|, wire | cheque | cash.
 `;
 
 it('the PDF numbers the headers as the HTML', async ctx => {
@@ -51,7 +53,9 @@ it('the PDF numbers the headers as the HTML', async ctx => {
       '1. Deep',
     ]);
     const [page] = await extractPdfPages(path.join(dir, 'doc.pdf'));
-    expect(page.replace(/\s+/g, ' ')).toContain(headers.join(' '));
+    expect(page.replace(/\s+/g, ' ')).toContain(
+      `${headers.join(' ')} See 2. and 1., wire | cheque | cash.`
+    );
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

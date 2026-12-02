@@ -59,7 +59,7 @@ describe('Legal Markdown Integration', () => {
     it('should process a complete legal document with all features', async () => {
       // Create a partial import file
       const importContent = `ll. Payment Terms
-The payment shall be made within |payment_days| days.
+The payment shall be made within {{payment_days}} days.
 
 [Late fees apply]{late_fees_apply}.`;
 
@@ -92,7 +92,7 @@ ll. Software
 The "Software" means the computer program licensed under this Agreement.
 
 ll. License
-The license granted to |parties.1.name| by |parties.0.name|.
+The license granted to {{parties.1.name}} by {{parties.0.name}}.
 
 l. License Grant
 ll. Scope
@@ -101,7 +101,7 @@ ll. Scope
 @import payment-terms.md
 
 l. Governing Law
-This Agreement shall be governed by |governing_law| in |jurisdiction|.`;
+This Agreement shall be governed by {{governing_law}} in {{jurisdiction}}.`;
 
       const result = await processLegalMarkdown(content, {
         basePath: testDir,
@@ -164,10 +164,10 @@ level-five: "(%n%c%r)"
 ---
 
 l. |sections.0.name|
-This agreement is between the parties for |company|.
+This agreement is between the parties for {{company}}.
 
 ll. Contract Value
-The total value is |contract_value| |currency|.
+The total value is {{contract_value}} {{currency}}.
 
 l. |sections.1.name|
 ll. Service Level
@@ -228,7 +228,7 @@ This |missing_field| should remain unchanged.`;
       expect(result.content).toContain('Article 1. Valid Header');
       expect(result.content).toContain('  Section 1. Invalid Reference');
       expect(result.content).toContain('    (1) Missing Reference');
-      expect(result.content).toContain('This null should handle null');
+      expect(result.content).toContain('This |invalid_reference| should handle null');
       expect(result.content).toContain('This |missing_field| should remain unchanged.');
     });
 
@@ -259,7 +259,7 @@ Reference: |client|`;
       // Test no headers
       const noHeadersResult = await processLegalMarkdown(content, { noHeaders: true });
       expect(noHeadersResult.content).toContain('l. Header One');
-      expect(noHeadersResult.content).toContain('Reference: Test Client');
+      expect(noHeadersResult.content).toContain('Reference: |client|');
 
       // Test no references
       const noReferencesResult = await processLegalMarkdown(content, { noReferences: true });
@@ -270,7 +270,7 @@ Reference: |client|`;
       const noClausesResult = await processLegalMarkdown(content, { noClauses: true });
       expect(noClausesResult.content).toContain('Article 1. Header One');
       expect(noClausesResult.content).toContain('[Optional content]{condition}');
-      expect(noClausesResult.content).toContain('Reference: Test Client');
+      expect(noClausesResult.content).toContain('Reference: |client|');
     });
   });
 });

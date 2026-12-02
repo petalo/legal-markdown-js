@@ -216,6 +216,8 @@ interface DocumentState {
   literals: LiteralText;
   values: ValueTable;
   tracker: FieldTracker;
+  /** Names the origin of a line of the assembled document */
+  locate: (line: number) => string;
   /** The tree that the Markdown is written from, once the plugins have run */
   tree?: Root;
 }
@@ -251,7 +253,7 @@ function createLegalMarkdownProcessor(
   options: LegalMarkdownProcessorOptions,
   document: DocumentState
 ) {
-  const { literals, values, tracker } = document;
+  const { literals, values, tracker, locate } = document;
   const processor = unified().use(remarkParse).use(legalMarkdownSyntax);
 
   // Track plugin names for order validation
@@ -271,13 +273,13 @@ function createLegalMarkdownProcessor(
   // Add signature lines plugin
   processor.use(remarkSignatureLines);
 
-  // Add cross-references plugin BEFORE headers (needs to extract |key| patterns before headers removes them)
+  // Add cross-references plugin BEFORE headers, which write the numbering before the titles
   if (!options.disableCrossReferences && !options.noReferences) {
     processor.use(remarkCrossReferences, {
       metadata,
       values,
       fieldTracker: tracker,
-      debug: options.debug,
+      locate,
     });
   }
 
@@ -527,6 +529,7 @@ export async function processLegalMarkdown(
       logger.debug('Starting Phase 2: String Transformations');
     }
 
+    const locate = (line: number): string => locateLine(sourceMap, line);
     const stringTransformResult = await applyStringTransformations(contentWithoutYaml, {
       metadata: combinedMetadata,
       debug: updatedOptions.debug,
@@ -537,7 +540,7 @@ export async function processLegalMarkdown(
       noClauses: updatedOptions.noClauses,
       noFields: updatedOptions.noMixins,
       bracketedAsPending: updatedOptions.bracketedAsPending,
-      locate: line => locateLine(sourceMap, line),
+      locate,
     });
 
     const preprocessedContent = stringTransformResult.content;
@@ -552,7 +555,7 @@ export async function processLegalMarkdown(
     }
 
     // Create and configure processor
-    const document: DocumentState = { literals, values, tracker };
+    const document: DocumentState = { literals, values, tracker, locate };
     const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);
 
     // Track which plugins are being used
