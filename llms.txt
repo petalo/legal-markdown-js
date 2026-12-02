@@ -11,29 +11,55 @@ TypeScript/Node.js implementation of LegalMarkdown for processing legal document
 ## Core Capabilities
 
 - Parse YAML frontmatter and expose values to templates.
-- Replace variables and evaluate helper functions inside `{{ ... }}` expressions.
-- Process legal headers such as `l.`, `ll.`, `lll.` with automatic numbering and indentation.
-- Render conditional content with bracket syntax and Handlebars-style blocks.
-- Resolve cross-references between sections.
-- Import partial Markdown files with recursive processing and frontmatter merging.
+- Print values with `{{field}}` and call helpers inside `{{ ... }}`.
+- Number legal headers (`l.`, `ll.`, ... up to nine levels) and cite them with cross-references.
+- Keep or drop text with optional clauses and `{{#if}}` blocks; repeat text with `{{#each}}`.
+- Import other files with `@import`, merging their frontmatter.
 - Generate HTML, PDF, and DOCX outputs, including highlighted review variants.
-- Track substituted fields and logic branches for document review/debugging.
 - Export merged metadata as YAML or JSON.
-- Support batch and interactive CLI workflows.
+- Fail with a distinct exit code for each kind of error (0 to 7).
 
-## Key Concepts
+## Syntax
 
-- Frontmatter: documents typically start with YAML metadata between `---` markers.
-- Variables and helpers: use `{{field}}`, nested paths like `{{client.name}}`, and helper calls such as `{{formatCurrency(amount, currency)}}`.
-- Headers: legal hierarchy uses repeated `l` markers (`l.` to `lllllllll.`) for up to 9 levels.
-- Conditional clauses:
-  - `[content]{condition}`
-  - `{{#if condition}}...{{else}}...{{/if}}`
-  - `{{#variable}}...{{/variable}}`
-- Imports: use `@import path/to/file.md` or quoted paths like `@import "clauses/standard terms.md"`.
-- Cross-references: use pipe-based references such as `|reference|` to link sections after numbering is resolved.
-- Frontmatter merging: imported files can contribute metadata; the source document keeps precedence on conflicts.
-- Field tracking: HTML/PDF/DOCX flows can annotate substituted fields and winning logic branches for review output.
+A complete document that uses only what is described here:
+
+```markdown
+---
+title: Service Agreement
+client:
+  name: Acme Corp
+fee: 5000
+vip: true
+start: 2025-01-15
+level-1: "Article %n"
+parties:
+  - name: Acme Corp
+  - name: Beta Ltd
+---
+
+l. |fees| Fees
+
+The fee is {{formatCurrency fee "USD"}} per year, from {{formatDate start "legal"}} to {{formatDate (addYears start 1) "legal"}}.
+[A premium discount applies.]{vip}
+
+l. Parties
+
+{{#each parties}}
+- {{name}}
+{{/each}}
+
+{{#if fee > 1000}}The fee is payable in advance, as set in |fees|.{{else}}The fee is payable in arrears.{{/if}}
+```
+
+- Frontmatter: YAML between `---` lines at the start. A date such as `2025-01-15` is a calendar date; `@today` as the whole value of a field is the date of the run. Invalid YAML is an error (exit code 5).
+- Values: `{{field}}` and `{{client.name}}` print literal text, never Markdown. `{{{field}}}` prints a value that holds inline Markdown (bold, italics, links). A missing or `null` field stays as `{{field}}` and counts as unresolved; an empty one prints nothing.
+- Helpers: the name first, then the arguments, as in `{{formatCurrency fee "USD"}}`. A helper inside another goes in parentheses: `{{formatDate (addYears start 1) "legal"}}`. A call written like `formatCurrency(fee)` or with operators (`{{price * quantity}}`) is an error (exit code 6). Dates: `formatDate`, `addYears`, `addMonths`, `addDays`. Numbers: `formatCurrency`, `formatDollar`, `formatEuro`, `formatPound`, `formatInteger`, `formatPercent`, `numberToWords`, `round`, `ordinal`. Math: `add`, `subtract`, `multiply`, `divide`, `modulo`, `power`, `abs`, `max`, `min`. Text: `upper`, `lower`, `capitalize`, `titleCase`, `clean`, `truncate`, `pluralize`, `concat`, `join`, `length`, `default` and others. Text that holds a number in a local format (`"1.500"`) needs `inputFormat="en"` or `inputFormat="eu"`.
+- Headers: `l.` to `lllllllll.` at the start of a line, one per line. Levels 1 to 6 are Markdown headings and levels 7 to 9 numbered paragraphs. The format of each level is `level-1` ... `level-9` in the frontmatter (default `%n.`).
+- Cross-references: define a key at the start of a title, `l. |key| Title`; cite it anywhere else with `|key|`, which prints the number of that header. Two definitions of one key are an error.
+- Optional clauses: `[text]{condition}` prints the text when the condition holds. Conditions: fields, comparisons (`==`, `!=`, `>`, `>=`, `<`, `<=`), `&&`, `||`, `!`, parentheses, or a helper in parentheses such as `(and a b)`; the words `and` and `or` are not operators. `[{{field}}text]` is also an optional clause: it does not print the field. Write `\[` for a literal bracket.
+- Blocks: `{{#if condition}}...{{else}}...{{/if}}`, `{{#unless condition}}`, `{{#each list}}` with `{{this}}`, `{{@index}}`, `{{@first}}`, `{{@last}}`, `{{../field}}`, and `{{#with object}}`.
+- Imports: `@import path/to/file.md` alone on its line; a path with spaces goes in double quotes; `file.md#Section` imports one section. Paths are relative to the file that imports, limited to the directory of the document and `--import-root` directories. An import in a block that is not printed is still read. Up to 10 levels, no cycles. The main document wins over the frontmatter of the imports.
+- Escapes: `\{{field}}` prints `{{field}}`; code spans and fences are never processed.
 
 ## CLI / API
 
@@ -45,10 +71,12 @@ TypeScript/Node.js implementation of LegalMarkdown for processing legal document
   - `legal-md input.md --docx`
   - `cat input.md | legal-md --stdin --stdout`
 - Important CLI flags:
-  - Processing: `--no-headers`, `--no-clauses`, `--no-references`, `--no-imports`, `--no-mixins`
+  - Processing: `--no-headers`, `--no-clauses`, `--no-references`, `--no-imports`, `--no-mixins` (leaves `{{fields}}` as written), `--no-reset`, `--no-indent`, `--headers`, `--import-root <dir>`
+  - Checks: `--strict` (exit code 7 when fields are unresolved), `--bracketed-as-pending`
   - Review/debug: `--enable-field-tracking`, `--ast-field-tracking`, `--logic-branch-highlighting`, `--debug`
-  - Output: `--html`, `--pdf`, `--docx`, `--highlight`, `--export-yaml`, `--export-json`
+  - Output: `--html`, `--pdf`, `--docx`, `--highlight`, `--export-yaml`, `--export-json`, `--archive-source`
   - PDF backend: `--pdf-connector auto|puppeteer|system-chrome|weasyprint`
+- Exit codes: 0 success (warnings possible), 1 general error, 2 invalid arguments, 3 input or import not found or outside the allowed directories, 4 output cannot be written, 5 invalid YAML, 6 template error, 7 `--strict` with unresolved fields.
 - Main library exports:
   - `processLegalMarkdown(content, options)`
   - `generateHtml(content, options)`
