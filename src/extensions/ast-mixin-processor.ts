@@ -41,6 +41,7 @@
  * @module
  */
 
+import { CalendarDate } from '../core/dates/calendar-date.js';
 import { LegalMarkdownOptions } from '../types.js';
 import type { YamlValue } from '../types.js';
 import { logger } from '../utils/logger.js';
@@ -558,7 +559,7 @@ function parseArgument(arg: string, metadata: Record<string, YamlValue>): YamlVa
 
   // Handle @today special value
   if (arg === '@today') {
-    return new Date();
+    return CalendarDate.today();
   }
 
   // Handle nested helper function calls

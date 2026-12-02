@@ -32,7 +32,7 @@ describe('Reserved Fields Filter', () => {
       expect(fieldString).toMatch(/meta-yaml-output|meta-json-output/);
       
       // Date and localization
-      expect(fieldString).toMatch(/date-format|dateFormat|timezone/);
+      expect(fieldString).toMatch(/date-format|dateFormat/);
       
       // Import configuration
       expect(fieldString).toMatch(/import-tracing|disable-frontmatter-merge/);

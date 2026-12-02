@@ -1,3 +1,4 @@
+import { documentDateFormat } from '../core/dates/calendar-date.js';
 import { TemplateError } from '../errors/index.js';
 import { fieldTracker } from './tracking/field-tracker.js';
 import { fieldSpan } from './tracking/field-span.js';
@@ -129,7 +130,9 @@ function processWithHandlebars(
 
   const preprocessedContent = injectLoopVariablePaths(
     preprocessSimpleVariableMixins(
-      preprocessConditionalComparisons(normalizeTodayVariable(content))
+      preprocessConditionalComparisons(
+        normalizeTodayVariable(content, documentDateFormat(metadata))
+      )
     )
   );
 
@@ -320,33 +323,14 @@ function splitAtTopLevelOperator(expression: string, operator: string): [string,
   return null;
 }
 
-function normalizeWrappedTodayExpression(expression: string): string | null {
-  const toHandlebarsDateFormat = (rawFormat: string | undefined): string => {
-    if (!rawFormat) return 'YYYY-MM-DD';
-    const normalized = rawFormat.toLowerCase();
-
-    switch (normalized) {
-      case 'iso':
-      case 'yyyy-mm-dd':
-        return 'YYYY-MM-DD';
-      case 'us':
-      case 'mm/dd/yyyy':
-        return 'MM/DD/YYYY';
-      case 'eu':
-      case 'european':
-      case 'dd/mm/yyyy':
-        return 'DD/MM/YYYY';
-      case 'long':
-        return 'MMMM D, YYYY';
-      case 'medium':
-        return 'MMM D, YYYY';
-      case 'short':
-        return 'MMM D, YY';
-      case 'legal':
-        return 'MMMM Do, YYYY';
-      default:
-        return rawFormat;
-    }
+function normalizeWrappedTodayExpression(
+  expression: string,
+  dateFormat: string | undefined
+): string | null {
+  // Without a format of its own, the date prints in the document's format
+  const formatArgument = (format: string | undefined): string => {
+    const chosen = format ?? dateFormat;
+    return chosen ? ` "${chosen.replace(/"/g, '\\"')}"` : '';
   };
 
   const trimmed = expression.trim();
@@ -365,20 +349,18 @@ function normalizeWrappedTodayExpression(expression: string): string | null {
       currentExpr = `(${helperName} ${currentExpr} ${amount})`;
     }
 
-    const format = toHandlebarsDateFormat(formatOverride).replace(/"/g, '\\"');
-    return `formatDate ${currentExpr} "${format}"`;
+    return `formatDate ${currentExpr}${formatArgument(formatOverride)}`;
   }
 
   const simpleMatch = trimmed.match(/^@today(?:\[([^\]]+)\])?$/);
   if (!simpleMatch) return null;
 
-  const format = toHandlebarsDateFormat(simpleMatch[1]).replace(/"/g, '\\"');
-  return `formatDate (today) "${format}"`;
+  return `formatDate (today)${formatArgument(simpleMatch[1])}`;
 }
 
-function normalizeTodayVariable(content: string): string {
+function normalizeTodayVariable(content: string, dateFormat: string | undefined): string {
   return content.replace(/\{\{([^{}]+)\}\}/g, (match, expression) => {
-    const wrappedTodayExpression = normalizeWrappedTodayExpression(expression);
+    const wrappedTodayExpression = normalizeWrappedTodayExpression(expression, dateFormat);
     if (wrappedTodayExpression) {
       return `{{${wrappedTodayExpression}}}`;
     }

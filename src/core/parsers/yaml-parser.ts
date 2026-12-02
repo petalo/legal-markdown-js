@@ -40,59 +40,32 @@ import * as yaml from 'js-yaml';
 import { YamlParsingResult } from '../../types.js';
 import type { YamlValue } from '../../types.js';
 import { YamlParsingError } from '../../errors/index.js';
+import {
+  CalendarDate,
+  ISO_DATE,
+  resolveDateFormat,
+  toCalendarDate,
+} from '../dates/calendar-date.js';
 import { logger } from '../../utils/logger.js';
 
 // ============================================================================
-// CUSTOM YAML SCHEMA FOR ISO DATE PARSING
+// YAML SCHEMA
 // ============================================================================
-// This schema automatically parses ISO date strings (YYYY-MM-DD) as Date objects
-// Fixes Issue #142: Allows date helpers to work with YAML date fields without @today
-//
-// Example:
-// ---
-// startDate: 2025-01-15  # ← Automatically parsed as Date object
-// ---
-// {{addYears startDate 2}}  # ← Now works!
 
 /**
- * Custom YAML type for automatic ISO date parsing
- * Converts ISO date strings to Date objects during YAML parsing
+ * Unquoted YAML dates as calendar dates. The date is kept as written: a time or
+ * a zone after it is dropped. It is an implicit type, so it takes the place of
+ * the timestamp type of js-yaml, which would roll an impossible date over.
  */
-const DateType = new yaml.Type('tag:yaml.org,2002:timestamp', {
+const CalendarDateType = new yaml.Type('tag:yaml.org,2002:timestamp', {
   kind: 'scalar',
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- js-yaml TypeConstructorOptions requires any
-  resolve: (data: any) => {
-    if (typeof data === 'string') {
-      // Match ISO date patterns: YYYY-MM-DD or full ISO datetime
-      const isoDatePattern = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/;
-      return isoDatePattern.test(data);
-    }
-    return false;
-  },
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- js-yaml TypeConstructorOptions requires any
-  construct: (data: any) => {
-    // Parse ISO string to Date object
-    const date = new Date(data);
-    // Validate that the date is valid
-    if (isNaN(date.getTime())) {
-      throw new YamlParsingError(`Invalid date: ${data}`, { data });
-    }
-    return date;
-  },
-  instanceOf: Date,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- js-yaml TypeConstructorOptions requires any
-  represent: (data: any) => {
-    if (data instanceof Date) {
-      return data.toISOString();
-    }
-    return String(data);
-  },
+  resolve: (data: unknown) => typeof data === 'string' && ISO_DATE.test(data),
+  construct: (data: string) => toCalendarDate(data),
+  predicate: (data: unknown) => data instanceof CalendarDate || data instanceof Date,
+  represent: (data: unknown) => toCalendarDate(data).toISO(),
 });
 
-/**
- * Custom YAML schema extending default schema with ISO date parsing
- */
-const LEGAL_MARKDOWN_SCHEMA = yaml.DEFAULT_SCHEMA.extend([DateType]);
+const LEGAL_MARKDOWN_SCHEMA = yaml.DEFAULT_SCHEMA.extend({ implicit: [CalendarDateType] });
 
 const MAX_YAML_SIZE = 1024 * 1024;
 const MAX_YAML_DEPTH = 20;
@@ -205,7 +178,7 @@ function looksLikeMapping(text: string): boolean {
         typeof parsed === 'object' &&
         parsed !== null &&
         !Array.isArray(parsed) &&
-        !(parsed instanceof Date)
+        !(parsed instanceof CalendarDate)
       );
     } catch {
       // Not YAML: judge it by its lines
@@ -288,7 +261,6 @@ function loadFrontMatterYaml(yamlText: string, source?: string): Record<string, 
   };
 
   try {
-    // Custom schema that auto-parses ISO dates
     parsed = yaml.load(masked.text, {
       schema: LEGAL_MARKDOWN_SCHEMA,
       listener: (_event, state) => {
@@ -317,11 +289,23 @@ function loadFrontMatterYaml(yamlText: string, source?: string): Record<string, 
     return {};
   }
 
-  if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed instanceof Date) {
+  if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed instanceof CalendarDate) {
     throw invalid('expected "key: value" fields', 0);
   }
 
-  return resolveTodayValues(parsed, masked.unmask, new Date()) as Record<string, YamlValue>;
+  const todayValue = (token: string, format: string | undefined): CalendarDate => {
+    const today = CalendarDate.today();
+    if (format === undefined) return today;
+    try {
+      resolveDateFormat(format);
+    } catch (error) {
+      const line = yamlText.split(LINE_BREAK).findIndex(text => text.includes(token));
+      throw invalid(error instanceof Error ? error.message : String(error), Math.max(line, 0));
+    }
+    return today.withDisplay({ format, explicit: true });
+  };
+
+  return resolveTodayValues(parsed, masked.unmask, todayValue) as Record<string, YamlValue>;
 }
 
 /** An unquoted `@today` or `@today[format]` that ends its value. */
@@ -371,16 +355,21 @@ function maskTodayTokens(yamlText: string): {
 function resolveTodayValues(
   value: unknown,
   unmask: (value: string) => string,
-  today: Date,
+  todayValue: (token: string, format: string | undefined) => CalendarDate,
   seen: Set<object> = new Set()
 ): unknown {
   if (typeof value === 'string') {
     const text = unmask(value);
     const match = TODAY_VALUE.exec(text);
-    return match ? formatDateForYaml(today, match[1] ?? 'YYYY-MM-DD') : text;
+    return match ? todayValue(text, match[1]) : text;
   }
 
-  if (value === null || typeof value !== 'object' || value instanceof Date || seen.has(value)) {
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    value instanceof CalendarDate ||
+    seen.has(value)
+  ) {
     return value;
   }
   seen.add(value);
@@ -391,7 +380,7 @@ function resolveTodayValues(
   for (const [key, child] of entries) {
     if (renameKeys) delete (value as Record<string, unknown>)[key];
     Object.defineProperty(value, unmask(key), {
-      value: resolveTodayValues(child, unmask, today, seen),
+      value: resolveTodayValues(child, unmask, todayValue, seen),
       configurable: true,
       enumerable: true,
       writable: true,
@@ -479,7 +468,7 @@ function getYamlDepth(value: unknown, memo: Map<object, number> = new Map()): nu
  */
 export function serializeToYaml(metadata: Record<string, YamlValue>): string {
   try {
-    return yaml.dump(metadata);
+    return yaml.dump(metadata, { schema: LEGAL_MARKDOWN_SCHEMA });
   } catch (error) {
     logger.error(
       'Error serializing metadata to YAML:',
@@ -537,86 +526,5 @@ export function extractMetadataOutputConfig(metadata: Record<string, YamlValue>)
   };
 }
 
-// Date arithmetic functionality is now handled by the remark dates plugin
-
-/**
- * Formats a date for YAML compatibility
- *
- * @private
- * @param {Date} date - The date to format
- * @param {string} format - Format specification
- * @returns {string} Formatted date string
- */
-function formatDateForYaml(date: Date, format: string): string {
-  try {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const dayNumber = date.getDate();
-
-    // Month names for legal format
-    const monthNames = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-
-    // Handle different format patterns
-    switch (format.toLowerCase()) {
-      case 'iso':
-      case 'yyyy-mm-dd':
-        return `${year}-${month}-${day}`;
-
-      case 'us':
-      case 'mm/dd/yyyy':
-        return `${month}/${day}/${year}`;
-
-      case 'eu':
-      case 'dd/mm/yyyy':
-        return `${day}/${month}/${year}`;
-
-      case 'legal':
-        return `${monthNames[date.getMonth()]} ${dayNumber}, ${year}`;
-
-      case 'long':
-        return date.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        });
-
-      case 'medium':
-        return date.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric',
-        });
-
-      case 'short':
-        return date.toLocaleDateString('en-US', {
-          year: '2-digit',
-          month: 'short',
-          day: 'numeric',
-        });
-
-      default:
-        // For any other format, default to ISO
-        return `${year}-${month}-${day}`;
-    }
-  } catch (_error) {
-    // Fallback to ISO format if there's an error
-    return date.toISOString().split('T')[0];
-  }
-}
-
 // Exported for testing - not part of public API
-export { getYamlDepth as _getYamlDepth, formatDateForYaml as _formatDateForYaml };
+export { getYamlDepth as _getYamlDepth };

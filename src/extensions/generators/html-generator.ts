@@ -28,6 +28,7 @@
  * @module
  */
 
+import { CalendarDate, toCalendarDate } from '../../core/dates/calendar-date.js';
 import { marked } from 'marked';
 import * as cheerio from 'cheerio';
 import * as fs from 'fs/promises';
@@ -55,8 +56,9 @@ function escapeHtml(value: string): string {
 function headMetaText(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  if (value instanceof CalendarDate) return value.toJSON();
   if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return value.toISOString().slice(0, 10);
+    return toCalendarDate(value).toISO();
   }
   if (Array.isArray(value) && value.every(v => typeof v === 'string')) return value.join(', ');
   return undefined;

@@ -25,7 +25,7 @@
  * ```
  */
 
-import { ValidationError } from '../../errors/index.js';
+import { CalendarDate, toCalendarDate } from '../dates/calendar-date.js';
 
 /**
  * Returns the current date - implements `@today` functionality from Ruby legal-markdown
@@ -35,7 +35,7 @@ import { ValidationError } from '../../errors/index.js';
  * their YAML front matter or use `@today` in template expressions, this function
  * provides the current date.
  *
- * @returns {Date} The current date as a Date object
+ * @returns {CalendarDate} The local date of whoever runs the tool
  *
  * @example
  * ```typescript
@@ -48,8 +48,8 @@ import { ValidationError } from '../../errors/index.js';
  * }
  * ```
  */
-export function today(): Date {
-  return new Date();
+export function today(): CalendarDate {
+  return CalendarDate.today();
 }
 
 /**
@@ -59,7 +59,7 @@ export function today(): Date {
  * the original Ruby legal-markdown gem. This ensures compatibility when
  * migrating documents between Ruby and Node.js versions.
  *
- * @param {Date | string} date - The date to format
+ * @param {CalendarDate | Date | string} date - The date to format
  * @param {string} format - Simple format string (default: 'YYYY-MM-DD')
  * @returns {string} Formatted date string
  *
@@ -81,16 +81,12 @@ export function today(): Date {
  * formatBasicDate(date, 'MM/DD/YYYY');    // "07/16/2025"
  * ```
  */
-export function formatBasicDate(date: Date | string, format: string = 'YYYY-MM-DD'): string {
-  const d = typeof date === 'string' ? new Date(date) : date;
-
-  if (isNaN(d.getTime())) {
-    throw new ValidationError(`Invalid date: ${date}`, 'date');
-  }
-
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
+export function formatBasicDate(
+  date: CalendarDate | Date | string,
+  format: string = 'YYYY-MM-DD'
+): string {
+  const value = toCalendarDate(date);
+  const [year, month, day] = value.toISO().split('-');
 
   // Basic format replacements compatible with Ruby output
   switch (format) {
@@ -101,7 +97,7 @@ export function formatBasicDate(date: Date | string, format: string = 'YYYY-MM-D
     case 'MM/DD/YYYY':
       return `${month}/${day}/${year}`;
     case 'YYYY':
-      return String(year);
+      return year;
     case 'MM':
       return month;
     case 'DD':
@@ -120,7 +116,7 @@ export function formatBasicDate(date: Date | string, format: string = 'YYYY-MM-D
  * the Ruby implementation's behavior.
  *
  * @param {string} token - The token to check (should be '`@today`')
- * @returns {Date | null} Current date if token is '`@today`', null otherwise
+ * @returns {CalendarDate | null} Current date if token is '`@today`', null otherwise
  *
  * @example
  * ```typescript
@@ -129,7 +125,7 @@ export function formatBasicDate(date: Date | string, format: string = 'YYYY-MM-D
  * const result2 = parseToday('other');  // Returns null
  * ```
  */
-export function parseToday(token: string): Date | null {
+export function parseToday(token: string): CalendarDate | null {
   if (token === '@today') {
     return today();
   }

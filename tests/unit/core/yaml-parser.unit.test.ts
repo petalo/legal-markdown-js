@@ -71,7 +71,7 @@ This is the main content of the document.`;
 
       expect(result.metadata.title).toBe('Test');
       expect(result.metadata.description).toBe('This is a test document');
-      expect(result.metadata.date).toEqual(new Date('2024-01-01'));
+      expect(String(result.metadata.date)).toBe('2024-01-01');
       expect(result.content).toBe('# Main Content\n\nThis is the main content of the document.');
     });
 
@@ -107,7 +107,7 @@ Document content`;
 
       expect(result.metadata.title).toBe('Legal Document');
       expect(result.metadata.author).toBe('Jane Smith');
-      expect(result.metadata.date).toEqual(new Date('2024-06-24'));
+      expect(String(result.metadata.date)).toBe('2024-06-24');
     });
 
     it('should handle missing basic fields gracefully', () => {
@@ -242,7 +242,7 @@ Content`;
 
       const result = parseYamlFrontMatter(content);
 
-      expect(result.metadata['effective-date']).toEqual(new Date('2024-06-24'));
+      expect(String(result.metadata['effective-date'])).toBe('2024-06-24');
       expect(result.metadata['created-date']).toBe('June 24, 2024');
     });
   });
@@ -533,7 +533,7 @@ Content`;
         expect(result.content).toBe('Content');
 
         expect(result.metadata.title).toBe('Dynamic Date Contract');
-        expect(result.metadata.effective_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(String(result.metadata.effective_date)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
         expect(result.metadata.expiration_date).toBe('@today+365');
         expect(result.metadata.review_date).toBe('@today+90');
         expect(result.metadata.complex_date).toBe('@today-30+60');
@@ -772,7 +772,7 @@ Content`;
         expect(result.metadata.mixed_array[1]).toBe(42);
         expect(result.metadata.mixed_array[2]).toBe(true);
         expect(result.metadata.mixed_array[3]).toBeNull();
-        expect(result.metadata.mixed_array[4].date).toEqual(new Date('2024-01-01'));
+        expect(String(result.metadata.mixed_array[4].date)).toBe('2024-01-01');
         expect(result.metadata.mixed_array[5].nested.key).toBe('value');
         expect(result.metadata.tags).toEqual(['legal', 'contract', 2024, true]);
       });

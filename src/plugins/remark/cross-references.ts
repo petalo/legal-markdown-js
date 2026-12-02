@@ -30,6 +30,7 @@
  * @module
  */
 
+import { CalendarDate, toCalendarDate } from '../../core/dates/calendar-date.js';
 import { visit } from 'unist-util-visit';
 import { toString } from 'mdast-util-to-string';
 import type { Plugin } from 'unified';
@@ -620,7 +621,11 @@ function getNestedValue(obj: Record<string, YamlValue>, path: string): YamlValue
       } else {
         return undefined; // Non-numeric key on an array
       }
-    } else if (typeof value !== 'object' || value instanceof Date) {
+    } else if (
+      typeof value !== 'object' ||
+      value instanceof Date ||
+      value instanceof CalendarDate
+    ) {
       return undefined;
     } else {
       value = (value as Record<string, YamlValue>)[key];
@@ -647,8 +652,8 @@ function formatMetadataValue(
   }
 
   // Handle Date objects
-  if (value instanceof Date) {
-    return value.toISOString().split('T')[0]; // ISO date format
+  if (value instanceof Date || value instanceof CalendarDate) {
+    return String(toCalendarDate(value));
   }
 
   // Handle currency amounts

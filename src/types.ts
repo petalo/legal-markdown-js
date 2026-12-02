@@ -31,6 +31,7 @@
  * @module
  */
 
+import type { CalendarDate } from './core/dates/calendar-date.js';
 import type { DocumentSource } from './utils/path-confinement.js';
 
 // Re-export branded content format types
@@ -213,6 +214,7 @@ export type YamlValue =
   | number
   | boolean
   | null
+  | CalendarDate
   | Date
   | YamlValue[]
   | { [key: string]: YamlValue };

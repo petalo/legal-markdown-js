@@ -228,7 +228,7 @@ describe('formatMetadataValue', () => {
   });
 
   it('formats Date objects as ISO date', () => {
-    const date = new Date('2025-06-15T12:00:00Z');
+    const date = new Date(2025, 5, 15, 12);
     expect(formatMetadataValue(date as any, 'signed_date', {})).toBe('2025-06-15');
   });
 });

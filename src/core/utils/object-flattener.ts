@@ -38,6 +38,7 @@
  * ```
  */
 
+import { CalendarDate } from '../dates/calendar-date.js';
 import { ProcessingError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 
@@ -125,7 +126,7 @@ function isAtomicValue(value: unknown): boolean {
   if (Array.isArray(value)) return true;
 
   // Special object types that should be treated as atomic (Issue #141)
-  if (value instanceof Date) return true;
+  if (value instanceof Date || value instanceof CalendarDate) return true;
   if (value instanceof RegExp) return true;
   if (value instanceof Error) return true;
 

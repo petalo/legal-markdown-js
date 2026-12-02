@@ -17,7 +17,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { processLegalMarkdown } from '../../src/index';
+import { CalendarDate, processLegalMarkdown } from '../../src/index';
 import type { LegalMarkdownOptions } from '../../src/types';
 
 export type FixtureConfig = {
@@ -52,8 +52,8 @@ export type FixtureResult = {
   metadata: Record<string, unknown>;
 };
 
-/** Fixed clock for every golden fixture: 2026-03-04 12:00 UTC. */
-export const GOLDEN_FIXED_DATE = new Date('2026-03-04T12:00:00.000Z');
+/** Fixed clock for every golden fixture: 2026-03-04 at noon, local time ("today" is the local date). */
+export const GOLDEN_FIXED_DATE = new Date(2026, 2, 4, 12);
 
 /** Keys a fixture may set under `options`. */
 export const LEGAL_PROCESSOR_OPTION_KEYS = new Set([
@@ -94,6 +94,11 @@ const CONFIG_KEYS = new Set(['options', 'metadata', 'expectedError', 'skip', 'ex
 export function normalizeForYaml(input: unknown): unknown {
   if (input instanceof Date) {
     return Number.isNaN(input.getTime()) ? 'Invalid Date' : input.toISOString();
+  }
+
+  // Compares as the YAML date of `expected-metadata.yaml`, not as text
+  if (input instanceof CalendarDate) {
+    return input.display?.explicit ? input.toJSON() : `${input.toISO()}T00:00:00.000Z`;
   }
 
   if (input instanceof Map) {

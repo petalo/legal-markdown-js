@@ -290,7 +290,7 @@ describe('Template Fields Plugin', () => {
         .use(remarkStringify);
 
       const result = await processor.process('Date: {{@today}}');
-      const today = new Date().toISOString().split('T')[0];
+      const today = new Date().toLocaleDateString('sv'); // Local date, in ISO
       expect(result.toString().trim()).toContain(today);
     });
 
@@ -316,7 +316,7 @@ describe('Template Fields Plugin', () => {
         .use(remarkStringify);
 
       const result = await processor.process('Date: {{@today[iso]}}');
-      const today = new Date().toISOString().split('T')[0];
+      const today = new Date().toLocaleDateString('sv'); // Local date, in ISO
       expect(result.toString().trim()).toContain(today);
     });
 
