@@ -51,7 +51,6 @@ export const TESTED_FLAGS = new Set([
   '--disable-frontmatter-merge',
   '--import-root',
   '--import-tracing',
-  '--validate-import-types',
   '--log-import-operations',
   '--archive-source',
   '--llms-txt',

@@ -25,6 +25,8 @@ export interface DocumentSource {
   text: string;
   /** Path on disk, when the document has one: no document-named output may be this file */
   path?: string;
+  /** The files it imports: what is not found in the document is looked up in them */
+  imports?: readonly DocumentSource[];
 }
 
 /** What a document is allowed to reach. */
@@ -101,11 +103,17 @@ export function rootsOf(scope: DocumentScope): string[] {
   return [scope.dir, ...(scope.roots ?? [])];
 }
 
-/** `contract.md:12`, or just the name when the text is not found in the document. */
+/**
+ * `contract.md:12`, in the document or in a file it imports, or just the name of
+ * the document when the text is in none of them.
+ */
 export function locateInSource(source: DocumentSource | undefined, needle: string): string {
   if (!source) return 'document';
-  const line = source.text.split(/\r?\n/).findIndex(text => text.includes(needle)) + 1;
-  return line > 0 ? `${source.name}:${line}` : source.name;
+  for (const { name, text } of [source, ...(source.imports ?? [])]) {
+    const line = text.split(/\r\n?|\n/).findIndex(content => content.includes(needle)) + 1;
+    if (line > 0) return `${name}:${line}`;
+  }
+  return source.name;
 }
 
 /**

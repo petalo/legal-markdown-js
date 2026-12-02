@@ -19,24 +19,11 @@ import { createPluginRegistry } from './plugin-order-validator.js';
  * the correct execution order based on phases and constraints.
  */
 const PLUGIN_METADATA_LIST: PluginMetadata[] = [
-  // ========== PHASE 1: CONTENT LOADING ==========
-  {
-    name: 'remarkImports',
-    phase: ProcessingPhase.CONTENT_LOADING,
-    description: 'Process @import directives and insert content as AST nodes',
-    capabilities: ['content:imported', 'metadata:merged'],
-    runBefore: ['remarkLegalHeadersParser', 'remarkMixins'],
-    required: false,
-    version: '2.0.0', // Version 2.0 uses AST-based insertion
-  },
-
   // ========== PHASE 2: VARIABLE EXPANSION ==========
   {
     name: 'remarkMixins',
     phase: ProcessingPhase.VARIABLE_EXPANSION,
     description: 'Expand mixin definitions ({{variable}} patterns)',
-    requiresPhases: [ProcessingPhase.CONTENT_LOADING],
-    requiresCapabilities: ['metadata:merged'],
     capabilities: ['mixins:expanded'],
     runBefore: ['remarkTemplateFields'],
     required: false,
@@ -55,7 +42,6 @@ const PLUGIN_METADATA_LIST: PluginMetadata[] = [
     name: 'remarkLegalHeadersParser',
     phase: ProcessingPhase.STRUCTURE_PARSING,
     description: 'Parse legal header markers (l., ll., lll.) into structured headers',
-    requiresPhases: [ProcessingPhase.CONTENT_LOADING],
     runBefore: ['remarkHeaders', 'remarkCrossReferences'],
     capabilities: ['headers:parsed'],
     required: true,

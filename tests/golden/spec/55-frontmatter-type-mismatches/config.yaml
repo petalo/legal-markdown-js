@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T40
-  reason: 'Frontmatter from an imported file never reaches the template pass, so its fields stay unresolved (C10, F14).'

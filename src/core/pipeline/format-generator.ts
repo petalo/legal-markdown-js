@@ -527,7 +527,8 @@ async function generateDocxFormats(
     margin: options.pdfMargin,
     basePath: options.basePath,
     importRoots: options.importRoots,
-    source: options.source,
+    // With its imports, where an image may be named
+    source: processedResult.sourceMap?.files[0] ?? options.source,
     headerTemplate: options.docxHeaderTemplate,
     footerTemplate: options.docxFooterTemplate,
     version,

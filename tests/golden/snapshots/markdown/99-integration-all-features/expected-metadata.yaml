@@ -5,3 +5,4 @@ include_annex: true
 level-one: Article %n.
 level-three: (%n)
 level-two: Section %n.
+service_tier: Gold

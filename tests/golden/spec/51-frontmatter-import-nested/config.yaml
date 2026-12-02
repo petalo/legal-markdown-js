@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T40
-  reason: 'Imported frontmatter is not merged (C10, F14); the nested import also fuses the document into one line (C3, F8).'

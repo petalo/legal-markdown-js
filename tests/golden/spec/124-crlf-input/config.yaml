@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T40
-  reason: 'With CRLF line endings legal headers are not converted and carriage returns leak into the output (C68, F17).'

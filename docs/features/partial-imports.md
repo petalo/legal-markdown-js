@@ -225,42 +225,19 @@ legal-md contract-template.md --disable-frontmatter-merge output.md
 # Enable import tracing for debugging
 legal-md contract-template.md --import-tracing output.md
 
-# Validate type compatibility during merging
-legal-md contract-template.md --validate-import-types output.md
-
-# Log detailed merge operations
+# Warn about imported frontmatter that is dropped
 legal-md contract-template.md --log-import-operations output.md
 
 # Combine multiple import options
-legal-md template.md --import-tracing --validate-import-types --log-import-operations output.md
+legal-md template.md --import-tracing --log-import-operations output.md
 ```
 
 ### Advanced Frontmatter Features
 
-**Type Validation**: Enable strict type checking during merge operations:
+**Import Operation Logging**: Warn about reserved fields and type conflicts:
 
 ```bash
-# Validate types during frontmatter merging
-legal-md contract.md --validate-import-types
-```
-
-If enabled, type conflicts are detected and logged:
-
-```yaml
-# Main document
-count: 42
-
-# Import with type conflict
-count: "not a number"    # Type conflict - main value preserved
-
-# Result with type validation
-count: 42                # Preserved with warning logged
-```
-
-**Import Operation Logging**: Track detailed merge operations:
-
-```bash
-# Log detailed frontmatter merge operations
+# Warn about imported frontmatter that is dropped
 legal-md contract.md --log-import-operations
 ```
 
@@ -409,13 +386,13 @@ payment_terms: "Net 15"  # Fast payment required
 @import client-metadata.md
 ```
 
-### 4. Validate Types
+### 4. Log the Merge
 
-Use `--validate-import-types` in CI/CD:
+Use `--log-import-operations` in CI/CD:
 
 ```bash
 # In your build pipeline
-legal-md contract-template.md --validate-import-types --log-import-operations
+legal-md contract-template.md --log-import-operations
 ```
 
 ### 5. Security First

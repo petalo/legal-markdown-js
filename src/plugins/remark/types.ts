@@ -25,9 +25,8 @@
 export enum ProcessingPhase {
   /**
    * Phase 1: Content Loading
-   * - Load all imports and external content
-   * - Merge metadata from imported files
-   * - NO transformations, just aggregation
+   * - Plugins that add external content, before any transformation
+   * - `@import` is not one: the document is assembled before it is parsed
    */
   CONTENT_LOADING = 1,
 
@@ -73,17 +72,17 @@ export enum ProcessingPhase {
  *
  * @example
  * ```typescript
- * export const remarkImportsMetadata: PluginMetadata = {
- *   name: 'remarkImports',
- *   runBefore: ['remarkTemplateFields', 'remarkLegalHeadersParser'],
- *   description: 'Process @import directives and insert AST nodes'
+ * export const remarkMixinsMetadata: PluginMetadata = {
+ *   name: 'remarkMixins',
+ *   runBefore: ['remarkTemplateFields'],
+ *   description: 'Expand mixin definitions'
  * };
  * ```
  */
 export interface PluginMetadata {
   /**
    * Unique identifier for the plugin
-   * Should match the plugin function name (e.g., 'remarkImports')
+   * Should match the plugin function name (e.g., 'remarkMixins')
    */
   name: string;
 
@@ -132,7 +131,7 @@ export interface PluginMetadata {
    * that plugins providing these capabilities are enabled.
    *
    * @example
-   * requiresCapabilities: ['metadata:merged']
+   * requiresCapabilities: ['headers:parsed']
    */
   requiresCapabilities?: string[];
 
@@ -143,7 +142,7 @@ export interface PluginMetadata {
    * must be executed before them.
    *
    * @example
-   * // remarkImports must run before remarkTemplateFields
+   * // remarkMixins must run before remarkTemplateFields
    * runBefore: ['remarkTemplateFields']
    */
   runBefore?: string[];
@@ -155,8 +154,8 @@ export interface PluginMetadata {
    * must be executed after them.
    *
    * @example
-   * // remarkLegalHeadersParser must run after remarkImports
-   * runAfter: ['remarkImports']
+   * // remarkTemplateFields must run after remarkMixins
+   * runAfter: ['remarkMixins']
    */
   runAfter?: string[];
 

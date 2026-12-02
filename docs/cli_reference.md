@@ -74,10 +74,9 @@ legal-md --version
 | `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                                        |
 | `--logic-branch-highlighting` | Winner-branch logic annotations                                                |
 | `--import-root <dir>`         | Directory the document may reach besides its own (repeatable)                  |
-| `--disable-frontmatter-merge` | Disable automatic frontmatter merging from imported files                      |
+| `--disable-frontmatter-merge` | Do not merge the frontmatter of imported files                                 |
 | `--import-tracing`            | Add HTML comments showing imported content boundaries                          |
-| `--validate-import-types`     | Validate type compatibility during frontmatter merging                         |
-| `--log-import-operations`     | Log detailed frontmatter merge operations                                      |
+| `--log-import-operations`     | Warn about imported frontmatter that is dropped                                |
 
 ### Output Control
 
@@ -178,14 +177,11 @@ legal-md contract-template.md --disable-frontmatter-merge output.md
 # Enable import tracing for debugging
 legal-md contract-template.md --import-tracing output.md
 
-# Validate type compatibility during merging
-legal-md contract-template.md --validate-import-types output.md
-
-# Log detailed merge operations
+# Warn about imported frontmatter that is dropped
 legal-md contract-template.md --log-import-operations output.md
 
 # Combine multiple import options
-legal-md template.md --import-tracing --validate-import-types --log-import-operations output.md
+legal-md template.md --import-tracing --log-import-operations output.md
 ```
 
 **Frontmatter Merging Features:**
@@ -702,7 +698,7 @@ legal-md --enable-field-tracking --export-json contract.md processed-contract.md
 legal-md --disable-frontmatter-merge contract-template.md processed-contract.md
 
 # Process with import tracing for debugging
-legal-md --import-tracing --validate-import-types contract-template.md debug-contract.md
+legal-md --import-tracing contract-template.md debug-contract.md
 ```
 
 ### Pipeline Processing

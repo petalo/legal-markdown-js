@@ -182,14 +182,9 @@ export interface LegalMarkdownOptions {
   importTracing?: boolean;
 
   /**
-   * Validate type compatibility during frontmatter merging
-   * When true, logs warnings for type conflicts between current and imported metadata
-   */
-  validateImportTypes?: boolean;
-
-  /**
    * Log detailed information about frontmatter merge operations
-   * When true, outputs detailed merge statistics and field tracking information
+   * When true, reserved fields and type conflicts are reported as warnings, and
+   * what is added or kept as debug messages
    */
   logImportOperations?: boolean;
 

@@ -22,7 +22,6 @@ vi.mock('remark-parse', () => ({ default: vi.fn() }));
 vi.mock('remark-stringify', () => ({ default: vi.fn() }));
 
 vi.mock('../../../../src/plugins/remark/index', () => ({
-  remarkImports: vi.fn(),
   remarkLegalHeadersParser: vi.fn(),
   remarkMixins: vi.fn(),
   remarkDates: vi.fn(),
@@ -46,8 +45,8 @@ vi.mock('../../../../src/extensions/tracking/field-tracker', () => ({
   fieldTracker: { clear: vi.fn(), getFields: vi.fn(), getTotalOccurrences: vi.fn(() => 0) },
 }));
 
-vi.mock('../../../../src/core/parsers/yaml-parser', () => ({
-  parseYamlFrontMatter: vi.fn(),
+vi.mock('../../../../src/core/imports/assemble-document', () => ({
+  assembleDocument: vi.fn(),
 }));
 
 vi.mock('../../../../src/core/exporters/metadata-exporter', () => ({
@@ -75,7 +74,6 @@ import {
 } from '@extensions/remark/legal-markdown-processor';
 
 import {
-  remarkImports,
   remarkLegalHeadersParser,
   remarkMixins,
   remarkDates,
@@ -182,7 +180,6 @@ describe('createLegalMarkdownProcessor', () => {
     expect(mockUse).toHaveBeenCalledWith(remarkParse);
 
     // All plugins present
-    expect(mockUse).toHaveBeenCalledWith(remarkImports, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkLegalHeadersParser, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkMixins, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkDates, expect.any(Object));
@@ -191,14 +188,6 @@ describe('createLegalMarkdownProcessor', () => {
     expect(mockUse).toHaveBeenCalledWith(remarkCrossReferences, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkHeaders, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkStringify, expect.any(Object));
-  });
-
-  it('skips imports plugin when noImports is true', () => {
-    createLegalMarkdownProcessor({}, { noImports: true });
-
-    expect(mockUse).not.toHaveBeenCalledWith(remarkImports, expect.any(Object));
-    // Other plugins still present
-    expect(mockUse).toHaveBeenCalledWith(remarkTemplateFields, expect.any(Object));
   });
 
   it('skips legal-headers-parser and headers plugins when noHeaders is true', () => {
@@ -248,13 +237,9 @@ describe('createLegalMarkdownProcessor', () => {
     );
   });
 
-  it('passes basePath to imports and mixins plugins', () => {
+  it('passes basePath to the mixins plugin', () => {
     createLegalMarkdownProcessor({}, { basePath: '/docs' });
 
-    expect(mockUse).toHaveBeenCalledWith(
-      remarkImports,
-      expect.objectContaining({ basePath: '/docs' })
-    );
     expect(mockUse).toHaveBeenCalledWith(
       remarkMixins,
       expect.objectContaining({ basePath: '/docs' })

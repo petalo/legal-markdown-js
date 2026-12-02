@@ -83,7 +83,6 @@ Content with {{field}}.`;
 
       // This is the standard order used by legal-markdown-processor
       const correctOrder = [
-        'remarkImports',
         'remarkLegalHeadersParser',
         'remarkMixins',
         'remarkDates',
@@ -107,7 +106,6 @@ Content with {{field}}.`;
 
       // Incorrect order: remarkHeaders before remarkLegalHeadersParser
       const incorrectOrder = [
-        'remarkImports',
         'remarkHeaders', // Should be AFTER remarkLegalHeadersParser
         'remarkLegalHeadersParser', // Should be BEFORE remarkHeaders
         'remarkTemplateFields',
@@ -129,33 +127,6 @@ Content with {{field}}.`;
       expect(headerParserError?.message).toContain('must run BEFORE');
     });
 
-    it('should detect when remarkImports runs after other plugins', () => {
-      const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
-
-      // Incorrect order: remarkImports should always be first
-      const incorrectOrder = [
-        'remarkLegalHeadersParser',
-        'remarkImports', // Should be FIRST
-        'remarkHeaders',
-      ];
-
-      const result = validator.validate(incorrectOrder, {
-        throwOnError: false,
-        logWarnings: false,
-      });
-
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-
-      // Should find violation related to remarkImports
-      const importsError = result.errors.find(
-        e =>
-          e.plugin === 'remarkImports' &&
-          (e.relatedPlugin === 'remarkLegalHeadersParser' || e.relatedPlugin === 'remarkHeaders')
-      );
-      expect(importsError).toBeDefined();
-    });
-
     it('should suggest correct order when validation fails', () => {
       const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
 
@@ -166,7 +137,6 @@ Content with {{field}}.`;
         'remarkTemplateFields',
         'remarkMixins',
         'remarkLegalHeadersParser',
-        'remarkImports',
       ];
 
       const result = validator.validate(reverseOrder, {
@@ -178,9 +148,6 @@ Content with {{field}}.`;
 
       // If a suggested order is provided, validate it's correct
       if (result.suggestedOrder) {
-        // Suggested order should have remarkImports first
-        expect(result.suggestedOrder[0]).toBe('remarkImports');
-
         // Suggested order should have remarkLegalHeadersParser before remarkHeaders
         const parserIndex = result.suggestedOrder.indexOf('remarkLegalHeadersParser');
         const headersIndex = result.suggestedOrder.indexOf('remarkHeaders');

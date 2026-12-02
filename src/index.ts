@@ -448,7 +448,7 @@ export async function generateDocx(
       landscape: options.landscape,
       basePath: options.basePath,
       importRoots: options.importRoots,
-      source: options.source ?? { name: 'document', text: content },
+      source: result.sourceMap.files[0],
       headerTemplate: options.headerTemplate,
       footerTemplate: options.footerTemplate,
       version: typeof result.metadata?.version === 'string' ? result.metadata.version : undefined,
@@ -492,7 +492,7 @@ async function generateDocxLegacy(
     landscape: options.landscape,
     basePath: options.basePath,
     importRoots: options.importRoots,
-    source: options.source ?? { name: 'document', text: content },
+    source: processed.sourceMap.files[0],
     headerTemplate: options.headerTemplate,
     footerTemplate: options.footerTemplate,
     version:

@@ -320,7 +320,7 @@ run_suite() {
   OUT="$TMP_DIR/${TARGET}_no_mixins.md"
   run_cli "$TARGET" "--no-mixins \"$FIXTURE_DIR/with-import.md\" \"$OUT\""
   assert_ok "$TARGET: --no-mixins exits 0"
-  # NOTE: @import is handled by remarkImports (--no-imports), not remarkMixins
+  # NOTE: @import is resolved before any template (--no-imports), not remarkMixins
   # --no-mixins is not documented to block @include; verify it completes without error
   # (the output may still import - that's controlled by --no-imports)
 
@@ -483,16 +483,6 @@ run_suite() {
   else
     skip_test "$TARGET: --import-tracing adds HTML comments" "KNOWN BUG: option accepted but not wired to remark pipeline"
   fi
-
-  # ------------------------------------------------------------------ #
-  subsection "28. --validate-import-types"
-  # ------------------------------------------------------------------ #
-
-  run_cli "$TARGET" "--validate-import-types \"$FIXTURE_DIR/with-import.md\""
-  assert_ok "$TARGET: --validate-import-types exits 0"
-  # KNOWN BUG: --validate-import-types is accepted but ignored.
-  # legal-markdown-processor.ts hardcodes validateTypes: true regardless of this flag.
-  skip_test "$TARGET: --validate-import-types is actually honoured" "KNOWN BUG: hardcoded to true in processor"
 
   # ------------------------------------------------------------------ #
   subsection "29. --log-import-operations"

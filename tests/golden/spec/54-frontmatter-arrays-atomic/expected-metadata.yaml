@@ -1,0 +1,11 @@
+_cross_references: []
+_field_mappings: {}
+clauses:
+  - confidentiality
+  - payment
+extra_items:
+  - alpha
+  - beta
+tags:
+  - main
+  - agreement

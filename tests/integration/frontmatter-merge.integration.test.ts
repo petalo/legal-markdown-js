@@ -14,6 +14,7 @@
  */
 
 import { processLegalMarkdown } from '../../src/index';
+import { logger } from '../../src/utils/logger';
 import * as fs from 'fs';
 import * as path from 'path';
 import { vi } from 'vitest';
@@ -80,8 +81,8 @@ project:
   name: "Digital Transformation Initiative"
   duration: "12 months"
   value: 250000
-payment_schedule: "quarterly"  # Override standard terms
-liability_cap: 2000000         # Override standard terms
+payment_schedule: "quarterly"  # Loses to standard terms, imported first
+liability_cap: 2000000         # Loses to standard terms, imported first
 ---
 
 ## Client-Specific Terms
@@ -157,10 +158,10 @@ parties:
     type: "Corporation"
     state: "Delaware"
   client:
-    name: "Default Client"  # Will be overridden by import
+    name: "Default Client"  # Not the same key as client.name
     type: "Corporation"
 signature_required: true
-liability_cap: 500000      # Will be overridden by imports
+liability_cap: 500000      # Wins over the imports
 meta-json-output: "contract-metadata.json"
 level-one: "Article %n."
 level-two: "Section %n.%s"
@@ -216,23 +217,22 @@ Signature: ___________________ Date: ___________
       expect(result.content).toContain('Standard Terms and Conditions');
       expect(result.content).toContain('Client-Specific Terms');
       expect(result.content).toContain('Service Level Agreement');
-      expect(result.content).toContain('{{client.name}}');
-      expect(result.content).toContain('{{project.name}}');
-      expect(result.content).toContain('{{service_levels.availability}}%');
+      expect(result.content).not.toContain('{{');
+      expect(result.content).toContain('**Parties:** TechServices Inc. and Acme Corporation');
+      expect(result.content).toContain('the Digital Transformation Initiative project for Acme');
+      expect(result.content).toContain('System availability guarantee: 99.9%');
 
-      // Verify frontmatter merging with "source always wins" strategy
-      // The mergeSequentially function merges the main document metadata with imports
-      // Main document fields should win conflicts, new fields should be added
+      // The main document wins; the first import wins over the second one
       expect(result.metadata).toMatchObject({
+        parties: { client: { name: 'Default Client' } },
+        client: { name: 'Acme Corporation', industry: 'Manufacturing' },
+        liability_cap: 500000,
+        payment_schedule: 'monthly',
+        governing_law: 'State of California',
         _cross_references: [],
       });
-      expect(result.metadata._field_mappings).toBeInstanceOf(Map);
-
-      // Verify template substitution worked with merged metadata
-      // Note: template substitution will use the merged metadata values
-      expect(result.content).toContain('{{client.name}}');
-      expect(result.content).toContain('{{project.name}}');
-      expect(result.content).toContain('{{payment_schedule}}');
+      expect(result.content).toContain('Liability is capped at $500,000.00.');
+      expect(result.content).toContain('Payment shall be made monthly');
     });
 
     it('should handle nested imports with cascading frontmatter', async () => {
@@ -267,7 +267,7 @@ monitoring:
   uptime_tracking: true
   alerting: "24/7"
 level2_field: "middle level"
-shared_field: "level2_value"  # Should lose to level3
+shared_field: "level2_value"  # Wins over level3
 ---
 
 ## Data Protection and Monitoring
@@ -295,7 +295,7 @@ performance:
   max_response_time: "200ms"
   throughput: "10000 req/sec"
 level1_field: "top level"
-shared_field: "level1_value"  # Should lose to level2
+shared_field: "level1_value"  # Wins over level2
 ---
 
 # Infrastructure and Performance
@@ -345,7 +345,12 @@ All levels integrated successfully.`;
         title: 'Technical Specifications',
         main_field: 'main document',
         shared_field: 'main_value',
+        level1_field: 'top level',
+        level2_field: 'middle level',
+        level3_field: 'deepest level',
+        security: { encryption: 'AES-256' },
       });
+      expect(result.content).toContain('- Encryption: AES-256');
       expect(result.metadata._field_mappings).toBeInstanceOf(Map);
     });
   });
@@ -394,51 +399,44 @@ End of document.`;
       expect(result.metadata).not.toHaveProperty('imported_field');
     });
 
-    it('should validate types when type validation is enabled', async () => {
-      const consoleSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-
-      const importContent = `---
+    it('keeps the main value on a type conflict, and warns with logImportOperations', async () => {
+      const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
+      try {
+        fs.writeFileSync(
+          path.join(testDir, 'type-conflicts.md'),
+          `---
 count: [1, 2, 3]        # Type conflict with main
 config: "not an object" # Type conflict with main
 valid_field: "string"   # No conflict
 ---
 
-Imported content.`;
-
-      fs.writeFileSync(path.join(testDir, 'type-conflicts.md'), importContent);
-
-      const mainContent = `---
+Imported content.`
+        );
+        const mainContent = `---
 count: 42
 config:
   debug: true
   level: "high"
 ---
 
-# Type Validation Test
-
 @import type-conflicts.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        basePath: testDir,
-        noImports: false,
-        validateImportTypes: true,
-        logImportOperations: true,
-      });
+        const result = await processLegalMarkdown(mainContent, { basePath: testDir });
+        expect(result.metadata).toEqual({
+          _cross_references: [],
+          _field_mappings: expect.any(Map),
+          count: 42,
+          config: { debug: true, level: 'high' },
+          valid_field: 'string',
+        });
+        expect(warn).not.toHaveBeenCalled();
 
-      // Main document values should be preserved due to type conflicts
-      expect(result.metadata).toEqual({
-        _cross_references: [],
-        _field_mappings: expect.any(Map),
-        count: 42,
-        config: {
-          debug: true,
-          level: 'high',
-        },
-      });
-
-      expect(consoleSpy).not.toHaveBeenCalled();
-
-      consoleSpy.mockRestore();
+        await processLegalMarkdown(mainContent, { basePath: testDir, logImportOperations: true });
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("Type conflict for 'count'"));
+        expect(warn).toHaveBeenCalledWith(expect.stringContaining("Type conflict for 'config'"));
+      } finally {
+        warn.mockRestore();
+      }
     });
 
     it('should handle import tracing when enabled', async () => {
@@ -476,6 +474,7 @@ End of main content.`;
         _cross_references: [],
         _field_mappings: expect.any(Map),
         main_field: 'main value',
+        traced_field: 'traced value',
       });
     });
   });
@@ -509,67 +508,6 @@ End of document.`;
       await expect(
         processLegalMarkdown(mainContent, { basePath: testDir, noImports: false })
       ).rejects.toThrow(/Invalid YAML Front Matter in ".*malformed\.md" at line 2: /);
-    });
-
-    it('should handle missing import files gracefully', async () => {
-      const mainContent = `---
-main_field: "main value"
----
-
-# Missing Import Test
-
-@import nonexistent-file.md
-
-@import another-missing.md
-
-End of document.`;
-
-      const result = await processLegalMarkdown(mainContent, {
-        basePath: testDir,
-        noImports: false,
-      });
-
-      // Should contain error comments for missing files
-      expect(result.content).toContain('@import nonexistent-file.md');
-      expect(result.content).toContain('@import another-missing.md');
-
-      // Only main document metadata should be present
-      expect(result.metadata).toEqual({
-        _cross_references: [],
-        _field_mappings: expect.any(Map),
-        main_field: 'main value',
-      });
-    });
-
-    it('should respect timeout limits and provide helpful errors', async () => {
-      // This test validates that the timeout safety mechanisms work in integration
-      const complexContent = `---
-field: "value"
----
-
-# Timeout Test
-
-Normal content here.`;
-
-      fs.writeFileSync(path.join(testDir, 'timeout-test.md'), complexContent);
-
-      const mainContent = `---
-main_field: "main"
----
-
-@import timeout-test.md`;
-
-      // Should complete normally with reasonable content
-      const result = await processLegalMarkdown(mainContent, {
-        basePath: testDir,
-        noImports: false,
-      });
-
-      expect(result.metadata).toEqual({
-        _cross_references: [],
-        _field_mappings: expect.any(Map),
-        main_field: 'main',
-      });
     });
   });
 
@@ -623,6 +561,9 @@ This document should be safe.`;
         document_type: 'Service Agreement',
         'level-one': 'Article %n.', // Main document preserved
         'meta-json-output': 'safe-metadata.json', // Main document preserved
+        client: 'Legitimate Client',
+        payment_terms: 'Net 30',
+        contract_value: 50000,
       });
 
       // Verify reserved fields are not present
