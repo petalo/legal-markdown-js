@@ -103,20 +103,14 @@ Final content.`;
           expect(htmlContent).toContain('Point 1. Even Deeper');
 
           // Verify headers are generated as proper HTML elements (indicating field tracking worked)
-          expect(htmlContent).toContain('<h1>Article 1. First Article</h1>');
-          expect(htmlContent).toContain('<h2>Section 1. First Section</h2>');
-          expect(htmlContent).toContain('<h3>Subsection 1. Deep Subsection</h3>');
-          expect(htmlContent).toContain('<h4>Point 1. Even Deeper</h4>');
+          expect(htmlContent).toContain('<h1 class="legal-header-level-1">Article 1. First Article</h1>');
+          expect(htmlContent).toContain('<h2 class="legal-header-level-2">Section 1. First Section</h2>');
+          expect(htmlContent).toContain('<h3 class="legal-header-level-3">Subsection 1. Deep Subsection</h3>');
+          expect(htmlContent).toContain('<h4 class="legal-header-level-4">Point 1. Even Deeper</h4>');
 
           // Verify headers are not wrapped in code blocks (no-indent working)
           expect(htmlContent).not.toContain('<pre><code>');
           expect(htmlContent).not.toContain('<code>');
-
-          // Verify headers are properly structured
-          expect(htmlContent).toMatch(/<h1>Article \d+\./);
-          expect(htmlContent).toMatch(/<h2>Section \d+\./);
-          expect(htmlContent).toMatch(/<h3>Subsection \d+\./);
-          expect(htmlContent).toMatch(/<h4>Point \d+\./);
 
           resolve(void 0);
         } catch (error) {

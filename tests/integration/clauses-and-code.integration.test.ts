@@ -197,8 +197,7 @@ describe('code and escapes', () => {
     const result = await processLegalMarkdown(text, { basePath: dir });
     expect(result.content).toContain('Use `{{x}}`.');
     expect(result.content).toContain('- 1 `{{x}}`\n- 2 `{{x}}`');
-    // The headers plugin flattens the code of a title (T46)
-    expect(result.content).toContain('# 1. The \\[x]{y} key');
+    expect(result.content).toContain('# 1. The `[x]{y}` key');
     expect(result.content).toContain('| `{{x}} \\| [y]{z}` | 1 |');
     expect(result.unresolvedFields).toEqual([]);
     expect(JSON.stringify([result.metadata, result.warnings])).not.toMatch(/[\uE000-\uF8FF]/);

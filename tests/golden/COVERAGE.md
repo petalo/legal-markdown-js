@@ -75,7 +75,7 @@ columns is a spec fixture with a snapshot twin.
 | `109-import-quoted-paths`              | Import paths: unquoted, quoted, with spaces                                    | green                      | -                   |
 | `110-import-subdirectory-chain`        | Imports from subdirectories, chained                                           | green                      | -                   |
 | `120-markdown-constructs`              | Ordinary Markdown round trip (block and inline constructs)                     | green                      | -                   |
-| `121-markdown-escapes-and-email`       | Markdown backslash escapes and email addresses in prose                        | expected failure until T45 | -                   |
+| `121-markdown-escapes-and-email`       | Markdown backslash escapes and email addresses in prose                        | green                      | -                   |
 | `122-field-escape-and-code`            | Template escape \{{ }} and fields in code                                      | green                      | -                   |
 | `123-clause-expressions`               | Clause conditions: dotted paths, comparisons, and/or; the `[{{key}}text]` form | green                      | -                   |
 | `124-crlf-input`                       | CRLF input                                                                     | green                      | -                   |

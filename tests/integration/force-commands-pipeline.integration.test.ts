@@ -185,8 +185,8 @@ Missing: {{field2}}`;
       // ASSERTION: Both HTML calls should receive the SAME markdown (no reprocessing)
       const call1 = generateHtmlSpy.mock.calls[0];
       const call2 = generateHtmlSpy.mock.calls[1];
-      expect(call1[0]).toBe(processedResult.content);
-      expect(call2[0]).toBe(processedResult.content);
+      expect(call1[0]).toBe(processedResult.ast);
+      expect(call2[0]).toBe(processedResult.ast);
 
       // ASSERTION: Second call should have includeHighlighting: true
       expect(call2[1]).toMatchObject({ includeHighlighting: true });
@@ -303,8 +303,8 @@ force_commands: >
       const markdown1 = generateHtmlSpy.mock.calls[0][0];
       const markdown2 = generateHtmlSpy.mock.calls[1][0];
 
-      expect(markdown1).toBe(processedResult.content);
-      expect(markdown2).toBe(processedResult.content);
+      expect(markdown1).toBe(processedResult.ast);
+      expect(markdown2).toBe(processedResult.ast);
       expect(markdown1).toBe(markdown2); // Same reference
 
       generateHtmlSpy.mockRestore();

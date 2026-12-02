@@ -33,23 +33,12 @@
  */
 
 import { Plugin } from 'unified';
-import { Root, Heading } from 'mdast';
+import { Root, Heading, PhrasingContent } from 'mdast';
 import { visit } from 'unist-util-visit';
 import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
 import type { YamlValue } from '../../types.js';
 import { logger } from '../../utils/logger.js';
-import { markdownNode } from './markdown-node.js';
-
-/** Extended heading node with remark-specific data properties */
-interface LegalHeading extends Heading {
-  data?: {
-    isLegalHeader?: boolean;
-    hProperties?: { className?: string | string[] };
-    [key: string]: unknown;
-  };
-  __needsHtmlReplacement?: boolean;
-  __htmlContent?: string;
-}
+import { appendText, sliceText, type EscapedText } from './nodes.js';
 
 /**
  * Options for the remark headers plugin
@@ -130,7 +119,7 @@ export const remarkHeaders: Plugin<[RemarkHeadersOptions], Root> = options => {
     // Count legal headings first
     let headingCount = 0;
     visit(tree, 'heading', (node: Heading) => {
-      if ((node as LegalHeading).data?.isLegalHeader) {
+      if (node.data?.isLegalHeader) {
         headingCount++;
       }
     });
@@ -141,7 +130,7 @@ export const remarkHeaders: Plugin<[RemarkHeadersOptions], Root> = options => {
 
     // Process only headings that come from legal header syntax
     visit(tree, 'heading', (node: Heading, _index, _parent) => {
-      if ((node as LegalHeading).data?.isLegalHeader) {
+      if (node.data?.isLegalHeader) {
         if (debug) {
           logger.debug(
             `Processing legal heading at depth ${node.depth}:`,
@@ -149,20 +138,6 @@ export const remarkHeaders: Plugin<[RemarkHeadersOptions], Root> = options => {
           );
         }
         processHeader(node, config, state, { noReset, noIndent, debug });
-      }
-    });
-
-    // Second pass: Replace heading nodes marked for HTML replacement
-    visit(tree, 'heading', (node: Heading, index, parent) => {
-      if ((node as LegalHeading).__needsHtmlReplacement && parent && typeof index === 'number') {
-        if (debug) {
-          logger.debug('Replacing heading with HTML node to preserve indentation');
-        }
-
-        // Replace the heading node with an HTML node
-        const htmlNode = markdownNode((node as LegalHeading).__htmlContent ?? '');
-
-        parent.children[index] = htmlNode as unknown as import('mdast').Content;
       }
     });
 
@@ -259,59 +234,24 @@ function processHeader(
   // Get the current number for this level
   const number = getHeaderNumber(level, state);
 
-  // Format the header text
-  const headerText = formatHeaderText(node, format, number, state, { noIndent, debug });
-
   // Add CSS class for styling
-  // Initialize data.hProperties if not exists
-  if (!node.data) {
-    node.data = {};
-  }
-
-  // Use type assertion for hProperties (not in base mdast types but supported by remark-html)
-  const nodeData = (node as LegalHeading).data!;
-  if (!nodeData.hProperties) {
-    nodeData.hProperties = {};
-  }
-
-  // Add the legal header level class
   const cssClass = getLevelCssClass(level);
-  const existingClass = nodeData.hProperties.className;
+  node.data ??= {};
+  node.data.hProperties = { ...node.data.hProperties, className: [cssClass] };
 
-  if (existingClass) {
-    // Append to existing classes
-    if (Array.isArray(existingClass)) {
-      if (!existingClass.includes(cssClass)) {
-        existingClass.push(cssClass);
-      }
-    } else if (typeof existingClass === 'string') {
-      const classes = existingClass.split(' ');
-      if (!classes.includes(cssClass)) {
-        nodeData.hProperties.className = [...classes, cssClass];
-      }
-    }
-  } else {
-    // Set new class
-    nodeData.hProperties.className = cssClass;
+  const prefix = numberingPrefix(node, format, number, state, debug);
+  if (prefix !== null) {
+    // The Markdown shows the level with blanks; the HTML, with the class
+    const text = `${prefix} `.trimStart();
+    const blanks = prefix.length + 1 - text.length;
+    addPrefix(node, text);
+    node.data.legalIndent = ' '.repeat(blanks + (noIndent ? 0 : 2 * (level - 1)));
   }
-
-  // Update the node's children with the new formatted text
-  if (headerText !== null) {
-    // Check if we need to replace with HTML node due to indentation
-    const hasIndentation = headerText.startsWith('  ');
-
-    if (hasIndentation) {
-      // We need to return this information to the main processor
-      // to replace the heading node with an HTML node
-      (node as LegalHeading).__needsHtmlReplacement = true;
-      (node as LegalHeading).__htmlContent = `${'#'.repeat(level)} ${headerText}`;
-    }
-
-    updateHeaderNode(node, headerText);
-  }
+  // HTML has six levels of headings
+  if (level > 6) node.data.hName = 'p';
 
   if (debug) {
-    logger.debug(`Processed level ${level} header:`, headerText);
+    logger.debug(`Processed level ${level} header:`, prefix);
     logger.debug('Added CSS class:', cssClass);
   }
 }
@@ -486,18 +426,15 @@ function getLevelValue(level: number, state: HeaderState): number {
 }
 
 /**
- * Format header text with numbering
+ * The numbering that goes before the text of a header, or null when it has none
  */
-function formatHeaderText(
+function numberingPrefix(
   node: Heading,
   format: string,
   number: number,
   state: HeaderState,
-  options: { noIndent: boolean; debug: boolean }
+  debug: boolean
 ): string | null {
-  const { noIndent, debug } = options;
-  const level = node.depth;
-
   // Extract current text content
   const currentText = extractTextContent(node);
 
@@ -516,14 +453,7 @@ function formatHeaderText(
     return null;
   }
 
-  // Apply numbering format with full state
-  const numberedText = applyNumberingFormat(format, number, node.depth, state);
-
-  // Apply indentation if not disabled
-  const indentation = noIndent ? '' : '  '.repeat(Math.max(0, level - 1));
-
-  // Combine with original text
-  return `${indentation}${numberedText} ${currentText}`;
+  return applyNumberingFormat(format, number, node.depth, state);
 }
 
 /**
@@ -737,38 +667,30 @@ function toRomanNumeral(num: number): string {
 }
 
 /**
- * Checks if text contains field tracking spans
- * @param text - The text to check
- * @returns True if text contains field tracking HTML spans
+ * Puts the numbering before the content of a header, and takes out the |key| at its end
  */
-function containsFieldTrackingSpans(text: string): boolean {
-  return (
-    text.includes('<span class="legal-field') ||
-    text.includes('<span class="imported-value') ||
-    text.includes('<span class="missing-value') ||
-    text.includes('<span class="highlight')
-  );
+function addPrefix(node: Heading, prefix: string): void {
+  trimEnds(node.children);
+  const { children } = node;
+  const last = children[children.length - 1];
+  if (last?.type === 'text') {
+    const key = /\s*\|[\w.-]+\|\s*$/.exec(last.value);
+    if (key) children[children.length - 1] = sliceText(last, 0, key.index);
+  }
+
+  const text: EscapedText = { type: 'text', value: prefix };
+  if (children[0]?.type === 'text') appendText(text, children.shift() as EscapedText);
+  children.unshift(text);
 }
 
-function updateHeaderNode(node: Heading, newText: string) {
-  // Check if the new text contains HTML spans (field tracking) or leading spaces (indentation)
-  // If so, create an HTML node instead of a text node to prevent escaping
-  const hasFieldTracking = containsFieldTrackingSpans(newText);
-  const hasLeadingSpaces = newText.startsWith('  ');
-  const hasMarkdownFormatting = newText.includes('*') || newText.includes('_');
-
-  if (hasFieldTracking || hasLeadingSpaces || hasMarkdownFormatting) {
-    // Replace the entire children array with new HTML node
-    node.children = [markdownNode(newText)];
-  } else {
-    // For headers, always use plain text to ensure clean, consistent formatting
-    // This flattens all inline formatting (links, inline code, emphasis, strong)
-    node.children = [
-      {
-        type: 'text',
-        value: newText,
-      },
-    ];
+function trimEnds(children: PhrasingContent[]): void {
+  const first = children[0];
+  if (first?.type === 'text') {
+    children[0] = sliceText(first, first.value.length - first.value.trimStart().length);
+  }
+  const last = children[children.length - 1];
+  if (last?.type === 'text') {
+    children[children.length - 1] = sliceText(last, 0, last.value.trimEnd().length);
   }
 }
 
@@ -778,8 +700,8 @@ export {
   processHeader as _processHeader,
   getHeaderFormat as _getHeaderFormat,
   updateHeaderState as _updateHeaderState,
-  formatHeaderText as _formatHeaderText,
+  numberingPrefix as _numberingPrefix,
   extractTextContent as _extractTextContent,
   applyNumberingFormat as _applyNumberingFormat,
-  updateHeaderNode as _updateHeaderNode,
+  addPrefix as _addPrefix,
 };

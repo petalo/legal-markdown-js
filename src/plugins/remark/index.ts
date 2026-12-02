@@ -27,4 +27,3 @@ export type { RemarkHeadersOptions } from './headers.js';
 export { remarkLegalHeadersParser } from './legal-headers-parser.js';
 
 export { default as remarkSignatureLines } from './signature-lines.js';
-export type { SignatureLinesOptions } from './signature-lines.js';

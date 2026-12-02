@@ -92,9 +92,8 @@ This clause is included conditionally.
       expect(html).toContain('john@example.com');
       expect(html).toContain('ABC Corp');
       expect(html).toContain('Special Clause');
-      // HTML should always contain field tracking classes for structure
-      expect(html).toContain('class="legal-field imported-value"');
-      // But should NOT contain highlight.css tokens
+      expect(html).not.toContain('legal-field');
+      // Nor highlight.css tokens
       expect(html).not.toContain('--highlight-imported-border: #0066cc');
       expect(html).not.toContain('border: 1px solid var(--highlight-imported-border)');
     });

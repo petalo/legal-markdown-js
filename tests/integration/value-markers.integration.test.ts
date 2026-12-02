@@ -9,8 +9,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import yaml from 'js-yaml';
-import { marked } from 'marked';
 import { processLegalMarkdown } from '../../src/index';
+import { renderHtmlBody } from '../../src/core/pipeline/html-body';
 import type { LegalMarkdownProcessorOptions } from '../../src/extensions/remark/legal-markdown-processor';
 import { runCli } from '../unit/cli/helpers/run-cli-in-process.js';
 
@@ -37,9 +37,10 @@ async function render(
   return result.content.trim();
 }
 
-/** The HTML of what a document prints. */
+/** The HTML of a document, with its review markup. */
 async function html(data: Data, body: string, options?: LegalMarkdownProcessorOptions) {
-  return (marked.parse(await render(data, body, options)) as string).trim();
+  const { ast } = await processLegalMarkdown(document(data, body), { basePath: dir, ...options });
+  return renderHtmlBody(ast, { highlight: true }).trim();
 }
 
 /** What a page shows of some HTML. */
@@ -334,8 +335,8 @@ describe('a field in any kind of node (F77)', () => {
   it('the branch that prints is highlighted without breaking its structure', async () => {
     const body = '{{#if name}}\nl. Title\n\n```\ncode\n```\n\n| a |\n| - |\n| b |\n{{/if}}';
     const output = await html(data, body, tracking);
-    expect(output).toContain('<h1>1. <span');
-    expect(output).toContain('<pre><code>code</code></pre>');
+    expect(output).toContain('<h1 class="legal-header-level-1">1. <span');
+    expect(output).toContain('<pre><code>code\n</code></pre>');
     expect(output).toContain('<table>');
   });
 });

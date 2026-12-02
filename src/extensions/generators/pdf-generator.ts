@@ -37,6 +37,8 @@ import * as https from 'https';
 import * as http from 'http';
 import { logger } from '../../utils/logger.js';
 import { getCurrentDir } from '../../utils/esm-utils.js';
+import type { Root } from 'mdast';
+import { addSuffixToFilename } from '../../utils/file-naming.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 
 // ESM/CJS compatible directory resolution
@@ -672,36 +674,7 @@ Original error: ${original}
   /**
    * Generates a PDF document from Legal Markdown content
    *
-   * This method orchestrates the complete PDF generation process:
-   * 1. Converts markdown to HTML using the HTML generator
-   * 2. Creates a temporary HTML file for Puppeteer
-   * 3. Launches a headless Chrome browser
-   * 4. Loads the HTML and generates PDF with specified options
-   * 5. Cleans up temporary files and browser resources
-   *
-   * @param {string} markdownContent - The processed Legal Markdown content
-   * @param {string} outputPath - Path where the PDF will be saved
-   * @param {PdfGeneratorOptions} [options={}] - Configuration options for PDF generation
-   * @returns {Promise<Buffer>} A promise that resolves to the PDF buffer
-   * @throws {Error} When PDF generation fails due to browser, file system, or processing errors
-   * @example
-   * ```typescript
-   * const pdf = await generator.generatePdf(
-   *   markdownContent,
-   *   './contract.pdf',
-   *   {
-   *     format: 'A4',
-   *     landscape: false,
-   *     includeHighlighting: true,
-   *     margin: { top: '2cm', bottom: '2cm' }
-   *   }
-   * );
-   * ```
-   */
-  /**
-   * Generates a PDF document from Legal Markdown content
-   *
-   * @param {MarkdownString} markdownContent - The processed Legal Markdown content (MUST be Markdown, NOT HTML)
+   * @param {Root | MarkdownString} content - The tree of a processed document, or plain Markdown
    * @param {string} outputPath - Path where the PDF file will be saved
    * @param {PdfGeneratorOptions} [options={}] - Configuration options for PDF generation
    * @returns {Promise<Buffer>} A promise that resolves to the PDF buffer
@@ -709,25 +682,12 @@ Original error: ${original}
    *
    * @example
    * ```typescript
-   * import { asMarkdown } from '../../types/content-formats.js';
-   *
-   * // ✅ CORRECT - Pass Markdown
-   * await pdfGenerator.generatePdf(
-   *   asMarkdown('# Contract\n\nContent...'),
-   *   './output/contract.pdf',
-   *   { format: 'A4' }
-   * );
-   *
-   * // ❌ INCORRECT - Don't pass HTML
-   * await pdfGenerator.generatePdf(
-   *   '<h1>Contract</h1>', // Wrong! This will produce incorrect output
-   *   './output/contract.pdf',
-   *   {}
-   * );
+   * const { ast } = await processLegalMarkdown(content);
+   * await pdfGenerator.generatePdf(ast, './output/contract.pdf', { format: 'A4' });
    * ```
    */
   async generatePdf(
-    markdownContent: MarkdownString,
+    content: Root | MarkdownString,
     outputPath: string,
     options: PdfGeneratorOptions = {}
   ): Promise<Buffer> {
@@ -742,7 +702,7 @@ Original error: ${original}
       });
 
       // Generate HTML content first
-      const htmlContent = await htmlGenerator.generateHtml(markdownContent, options);
+      const htmlContent = await htmlGenerator.generateHtml(content, options);
 
       // Private per-run directory: the document is not left in the working
       // directory, nor readable by other users, nor shared with another render
@@ -1122,7 +1082,7 @@ Original error: ${original}
    * This is useful for document review processes where both clean and
    * annotated versions are needed for different purposes.
    *
-   * @param {string} markdownContent - The processed Legal Markdown content
+   * @param {Root | MarkdownString} content - The tree of a processed document, or plain Markdown
    * @param {string} outputPath - Base path for PDF files (will be modified for each version)
    * @param {PdfGeneratorOptions} [options={}] - Configuration options for PDF generation
    * @returns {Promise<Object>} A promise that resolves to both PDF buffers
@@ -1140,7 +1100,7 @@ Original error: ${original}
    * ```
    */
   async generatePdfVersions(
-    markdownContent: MarkdownString,
+    content: Root | MarkdownString,
     outputPath: string,
     options: PdfGeneratorOptions = {}
   ): Promise<{
@@ -1148,18 +1108,14 @@ Original error: ${original}
     highlighted: Buffer;
   }> {
     // Generate normal PDF
-    const normalPath = outputPath.replace('.pdf', '.normal.pdf');
+    const normalPath = addSuffixToFilename(outputPath, 'normal');
     const normalOptions = { ...options, includeHighlighting: false };
-    const normalPdf = await this.generatePdf(markdownContent, normalPath, normalOptions);
+    const normalPdf = await this.generatePdf(content, normalPath, normalOptions);
 
     // Generate highlighted PDF
-    const highlightedPath = outputPath.replace('.pdf', '.highlighted.pdf');
+    const highlightedPath = addSuffixToFilename(outputPath, 'highlighted');
     const highlightedOptions = { ...options, includeHighlighting: true };
-    const highlightedPdf = await this.generatePdf(
-      markdownContent,
-      highlightedPath,
-      highlightedOptions
-    );
+    const highlightedPdf = await this.generatePdf(content, highlightedPath, highlightedOptions);
 
     return {
       normal: normalPdf,

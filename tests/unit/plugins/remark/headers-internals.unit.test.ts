@@ -4,8 +4,8 @@ import {
   _updateHeaderState,
   _extractTextContent,
   _applyNumberingFormat,
-  _updateHeaderNode,
-  _formatHeaderText,
+  _addPrefix,
+  _numberingPrefix,
   _processHeader,
 } from '../../../../src/plugins/remark/headers';
 import type { Heading, Text } from 'mdast';
@@ -230,32 +230,24 @@ describe('headers.ts internals', () => {
     });
   });
 
-  describe('updateHeaderNode', () => {
-    it('sets plain text as child for simple text', () => {
-      const h = makeHeading(1, 'Old');
-      _updateHeaderNode(h, 'New Text');
-      expect(h.children.length).toBe(1);
-      expect(h.children[0].type).toBe('text');
-      expect((h.children[0] as Text).value).toBe('New Text');
+  describe('addPrefix', () => {
+    it('joins the numbering to the text, with its escapes', () => {
+      const h = makeHeading(1, ' a_b ');
+      (h.children[0] as Text).data = { escapes: [2] } as Text['data'];
+      _addPrefix(h, '1. ');
+      expect(h.children).toEqual([{ type: 'text', value: '1. a_b', data: { escapes: [4] } }]);
     });
 
-    it('sets HTML child when text has field tracking spans', () => {
-      const h = makeHeading(1, 'Old');
-      _updateHeaderNode(h, '<span class="legal-field">tracked</span>');
-      expect(h.children.length).toBe(1);
-      expect(h.children[0].type).toBe('html');
-    });
-
-    it('sets HTML child when text has leading spaces (indentation)', () => {
-      const h = makeHeading(1, 'Old');
-      _updateHeaderNode(h, '  Indented Text');
-      expect(h.children[0].type).toBe('html');
-    });
-
-    it('sets HTML child when text has markdown formatting', () => {
-      const h = makeHeading(1, 'Old');
-      _updateHeaderNode(h, '1. **Bold** Title');
-      expect(h.children[0].type).toBe('html');
+    it('keeps the nodes of the title and takes out the key', () => {
+      const h = makeHeading(1, '');
+      const strong = { type: 'strong' as const, children: [{ type: 'text' as const, value: 'B' }] };
+      h.children = [strong, { type: 'text', value: ' title |key|' }];
+      _addPrefix(h, '1. ');
+      expect(h.children).toEqual([
+        { type: 'text', value: '1. ' },
+        strong,
+        { type: 'text', value: ' title' },
+      ]);
     });
   });
 
@@ -287,27 +279,26 @@ describe('headers.ts internals', () => {
     });
   });
 
-  describe('formatHeaderText', () => {
+  describe('numberingPrefix', () => {
     it('returns null for empty text content', () => {
       const h: Heading = { type: 'heading', depth: 1, children: [] };
       const state = makeState({ levelOne: 1 });
-      const result = _formatHeaderText(h, '%n.', 1, state, { noIndent: true, debug: false });
+      const result = _numberingPrefix(h, '%n.', 1, state, false);
       expect(result).toBeNull();
     });
 
     it('returns null when header already has numbering', () => {
       const h = makeHeading(1, 'Article 1. Introduction');
       const state = makeState({ levelOne: 1 });
-      const result = _formatHeaderText(h, 'Article %n.', 1, state, { noIndent: true, debug: false });
+      const result = _numberingPrefix(h, 'Article %n.', 1, state, false);
       expect(result).toBeNull();
     });
 
-    it('formats header text with numbering', () => {
+    it('formats the numbering', () => {
       const h = makeHeading(1, 'Introduction');
       const state = makeState({ levelOne: 2 });
-      const result = _formatHeaderText(h, 'Section %n.', 2, state, { noIndent: true, debug: false });
-      expect(result).toContain('Section 2.');
-      expect(result).toContain('Introduction');
+      const result = _numberingPrefix(h, 'Section %n.', 2, state, false);
+      expect(result).toBe('Section 2.');
     });
   });
 });

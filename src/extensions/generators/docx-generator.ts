@@ -28,6 +28,7 @@ import {
   type DocumentScope,
   type DocumentSource,
 } from '../../utils/path-confinement.js';
+import type { Root } from 'mdast';
 import type { MarkdownString } from '../../types/content-formats.js';
 
 const PAGE_SIZES: Record<'A4' | 'Letter' | 'Legal', { width: number; height: number }> = {
@@ -318,11 +319,11 @@ async function resolveCssBundle(
 
 export class DocxGenerator {
   async generateDocx(
-    markdownContent: MarkdownString,
+    content: Root | MarkdownString,
     outputPath: string,
     options: DocxGeneratorOptions = {}
   ): Promise<Buffer> {
-    const htmlContent = await htmlGenerator.generateHtml(markdownContent, options);
+    const htmlContent = await htmlGenerator.generateHtml(content, options);
     return this.generateDocxFromHtml(htmlContent, outputPath, options);
   }
 

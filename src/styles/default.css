@@ -223,17 +223,6 @@ hr {
   page-break-before: always;
 }
 
-/* Empty fields and missing values */
-.missing-value {
-  background-color: #fef2f2;
-  color: var(--color-error);
-  padding: var(--spacing-xsmall) var(--spacing-small);
-  border-radius: 4px;
-  border: var(--border-width) dashed var(--color-error);
-  font-style: italic;
-}
-
-
 /* Tables
    ========================================================================== */
 .table-responsive {

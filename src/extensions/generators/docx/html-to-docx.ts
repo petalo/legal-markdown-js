@@ -45,6 +45,7 @@ interface RunFormatting {
   italics?: boolean;
   strike?: boolean;
   underline?: boolean;
+  superScript?: boolean;
   style?: string;
   color?: string;
   preserveWhitespace?: boolean;
@@ -294,6 +295,7 @@ function createTextRun(text: string, formatting: RunFormatting): TextRun {
     italics: formatting.italics,
     strike: formatting.strike,
     underline: formatting.underline ? {} : undefined,
+    superScript: formatting.superScript,
     style: formatting.style,
     color: formatting.color,
   });
@@ -539,6 +541,10 @@ async function nodesToRuns(
 
     if (tagName === 'u') {
       nextFormatting.underline = true;
+    }
+
+    if (tagName === 'sup') {
+      nextFormatting.superScript = true;
     }
 
     if (tagName === 'code') {
@@ -945,6 +951,9 @@ export async function nodesToBlocks(
     }
 
     if (tagName === 'pre') {
+      // The line break that ends the last line of the code
+      const last = $(node).find('code').contents().get(-1);
+      if (last?.type === 'text') last.data = last.data.replace(/\n$/, '');
       const fallbackStyle = classList.includes('algorithm')
         ? options.styles.styleIds.algorithmBlock
         : options.styles.styleIds.codeBlock;

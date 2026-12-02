@@ -10,31 +10,23 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: RemarkHeadersOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('Header Indentation Behavior', () => {

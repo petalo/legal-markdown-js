@@ -6,11 +6,8 @@
  * and edge cases.
  */
 
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
 import { logger } from '../../../../src/utils/logger';
 
 /**
@@ -19,20 +16,15 @@ import { logger } from '../../../../src/utils/logger';
 import { vi } from 'vitest';
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: RemarkHeadersOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('remarkHeaders Plugin', () => {
@@ -346,7 +338,7 @@ describe('remarkHeaders Plugin', () => {
       const result = await processMarkdownWithHeaders(input, options);
 
       expect(result).toContain('# Article 1. Title with link');
-      expect(result).toContain('## Section 1. Code in header');
+      expect(result).toContain('## Section 1. `Code` in header');
     });
 
     it('should handle very deep header levels', async () => {

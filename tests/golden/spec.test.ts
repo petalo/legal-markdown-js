@@ -24,6 +24,8 @@ import {
   readExpectedMetadata,
   runFixture,
   runFixtureExpectingError,
+  runFixtureHtml,
+  normalizeHtml,
   unknownOptionKeys,
   normalizeForYaml,
 } from './harness';
@@ -88,6 +90,28 @@ describe('golden spec harness', () => {
     expect({ missing, absent }).toEqual({ missing: [], absent: [] });
   });
 
+  it('every fixture that generates a document says its HTML', () => {
+    const missing = fixtures.filter(
+      f => !f.config.expectedError && !fs.existsSync(f.expectedHtmlPath)
+    );
+    expect(missing.map(f => f.id)).toEqual([]);
+  });
+
+  it('compares HTML without the blanks that a page ignores, and nothing else', () => {
+    const html = normalizeHtml('<ul class="a" id="b">\n  <li> One\n  <b>x</b> </li>\n</ul>');
+    expect(html).toBe(normalizeHtml('<ul id="b" class="a"><li>One <b>x</b></li></ul>'));
+    for (const other of [
+      '<ul class="a" id="b"><li>One<b>x</b></li></ul>',
+      '<ul class="c" id="b"><li>One <b>x</b></li></ul>',
+      '<ol class="a" id="b"><li>One <b>x</b></li></ol>',
+      '<ul class="a" id="b"><li>One <b>x</b></li><li></li></ul>',
+    ]) {
+      expect(normalizeHtml(other)).not.toBe(html);
+    }
+    expect(normalizeHtml('<pre> a\n  b</pre>')).not.toBe(normalizeHtml('<pre>a b</pre>'));
+    expect(normalizeHtml('<p>&lt;b&gt;</p>')).not.toBe(normalizeHtml('<p><b></b></p>'));
+  });
+
   it('compares metadata dates by value', () => {
     expect(normalizeForYaml({ d: new Date('2026-02-15') })).not.toEqual(
       normalizeForYaml({ d: new Date('1999-12-31') })
@@ -120,6 +144,13 @@ describe.each(fixtures)('spec: $id', fixture => {
     const expectedMetadata = await readExpectedMetadata(fixture);
     if (expectedMetadata !== undefined) {
       expect(normalizeForYaml(result.metadata)).toEqual(expectedMetadata);
+    }
+
+    const expectedHtml = fs.readFileSync(fixture.expectedHtmlPath, 'utf8');
+    expect(await runFixtureHtml(fixture, false)).toBe(normalizeHtml(expectedHtml));
+    if (fs.existsSync(fixture.expectedHighlightPath)) {
+      const expectedHighlight = fs.readFileSync(fixture.expectedHighlightPath, 'utf8');
+      expect(await runFixtureHtml(fixture, true)).toBe(normalizeHtml(expectedHighlight));
     }
   });
 });

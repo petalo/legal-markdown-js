@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T45
-  reason: 'The serializer strips underscore escapes (C71, F76) and turns an email address in prose into a link (F103).'

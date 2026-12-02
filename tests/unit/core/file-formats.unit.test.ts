@@ -140,7 +140,7 @@ ll. Subsection with symbols: @#$%^&*()`;
 
       expect(result.content).toContain('àáâãäåæçèéêë');
       expect(result.content).toContain('Article 1. Section with special chars: ñóôõöø');
-      expect(result.content).toContain('Section 1. Subsection with symbols: @#$%^&*()');
+      expect(result.content).toContain('Section 1. Subsection with symbols: @#$%^&\\*()');
     });
 
     it('should handle ASCII with line breaks and spacing', async () => {

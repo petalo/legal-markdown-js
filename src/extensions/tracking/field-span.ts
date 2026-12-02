@@ -22,18 +22,18 @@ export function escapeHtml(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
+/** The properties of a tracking span as an element of a HTML tree. */
+export function fieldSpanProperties({ field, kind, attributes = {} }: ValueSpan) {
+  return { className: ['legal-field', KIND_CLASSES[kind]], 'data-field': field, ...attributes };
+}
+
 /** Opening tag of a tracking span. */
-export function fieldSpanStart({ field, kind, attributes = {} }: ValueSpan): string {
+export function fieldSpanStart(span: ValueSpan): string {
+  const { className, ...attributes } = fieldSpanProperties(span);
   const others = Object.entries(attributes)
     .map(([name, value]) => ` ${name}="${escapeAttribute(value)}"`)
     .join('');
-  return `<span class="legal-field ${KIND_CLASSES[kind]}" data-field="${escapeAttribute(field)}"${others}>`;
+  return `<span class="${className.join(' ')}"${others}>`;
 }
 
 export const FIELD_SPAN_END = '</span>';
-
-/** A whole tracking span, with its content escaped for HTML. */
-export function fieldSpan(field: string, content: string, kind: ValueSpan['kind']): string {
-  const escaped = content.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-  return fieldSpanStart({ field, kind }) + escaped + FIELD_SPAN_END;
-}

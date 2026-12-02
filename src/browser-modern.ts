@@ -33,7 +33,8 @@ import {
 } from './extensions/remark/legal-markdown-processor.js';
 
 // Import shared HTML formatting utilities (browser-compatible)
-import { markdownToHtmlBody, formatHtml, wrapHtmlDocument } from './utils/html-format.js';
+import { formatHtml, wrapHtmlDocument } from './utils/html-format.js';
+import { renderHtmlBody } from './core/pipeline/html-body.js';
 
 import { generateDocxBuffer } from './extensions/generators/docx-browser.js';
 export type { DocxBrowserOptions } from './extensions/generators/docx-browser.js';
@@ -86,7 +87,7 @@ const LegalMarkdown = {
   process: processLegalMarkdownAsync,
 
   // HTML formatting utilities (shared with Node pipeline)
-  markdownToHtmlBody,
+  renderHtmlBody,
   formatHtml,
   wrapHtmlDocument,
   generateDocxBuffer,
