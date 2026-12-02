@@ -135,7 +135,7 @@ l. Introduction`;
       expect(result).toMatch(/# Structured Headers\s*\n/);
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
-      expect(result).toContain('level-3: "1"'); // Number becomes quoted string
+      expect(result).toContain('\nlevel-3: 1.\n'); // kept as written
       expect(result).toMatch(/# Properties\s*\n/);
       expect(result).toContain('no-indent: ""');
       expect(result).toContain('no-reset: ""');
@@ -165,7 +165,7 @@ l. Content`;
 
       const result = (await service.processStdin(input)).content;
 
-      expect(result).toContain('# Structured Headers');
+      expect(result).not.toContain('# Structured Headers'); // every level is defined
       expect(result).toContain('level-1: "Article (1)"');
       expect(result).toContain('level-9: "(I)"');
       expect(result).toContain('# Properties');
@@ -230,7 +230,7 @@ Content continues here.`;
   });
 
   describe('Error handling', () => {
-    it('should handle malformed YAML gracefully', async () => {
+    it('rejects malformed YAML instead of replacing it with defaults', async () => {
       const service = new CliService({
         autoPopulateHeaders: true,
         debug: false,
@@ -244,10 +244,7 @@ invalid: yaml: content
 
 l. Content`;
 
-      // Should not throw and should attempt to enhance
-      const result = (await service.processStdin(input)).content;
-      expect(typeof result).toBe('string');
-      expect(result.length).toBeGreaterThan(0);
+      await expect(service.processStdin(input)).rejects.toThrow(/Invalid YAML Front Matter/);
     });
 
     it('should handle empty input', async () => {
