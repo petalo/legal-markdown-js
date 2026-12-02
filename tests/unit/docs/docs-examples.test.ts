@@ -12,6 +12,8 @@
  * 2. `legal-md batch` (a subcommand that does not exist) is not documented.
  * 3. Every Legal Markdown template example (fenced `markdown`/`md` block with
  *    frontmatter or template syntax) is processed with `processLegalMarkdown`.
+ *    An example followed by a `text` block with its output is skipped here: the
+ *    docs-outputs test runs it and compares the output, errors included.
  */
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -140,8 +142,10 @@ describe('docs: CLI invocations and template examples', () => {
     const failures: string[] = [];
     let total = 0;
     try {
-      for (const block of blocks) {
+      for (const [index, block] of blocks.entries()) {
         if (!TEMPLATE_LANGS.has(block.lang) || !isTemplateExample(block.body)) continue;
+        const next = blocks[index + 1];
+        if (next?.file === block.file && next.lang === 'text') continue;
         // A force_commands example would write files; none of them may run here.
         if (/force_commands/.test(block.body)) continue;
         total++;
