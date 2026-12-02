@@ -72,7 +72,7 @@ This content should not be processed.
       const result = await processLegalMarkdown('');
 
       expect(result.content).toBe('');
-      // Metadata may contain internal fields like _cross_references and _field_mappings
+      // Metadata may contain internal fields like _cross_references
       expect(result.metadata._cross_references).toEqual([]);
       expect(result.stats.crossReferencesFound).toBe(0);
       expect(result.stats.fieldsTracked).toBe(0);
@@ -200,26 +200,6 @@ Delivery to {{client_name}} on {{delivery_date}}.
       expect(result.fieldReport).toBeUndefined();
       expect(result.stats.fieldsTracked).toBe(0);
       expect(result.stats.pluginsUsed).not.toContain('remarkFieldTracking');
-    });
-
-    it('should use custom field patterns', async () => {
-      const content = `---
-client_name: ACME Corp
----
-
-Contract for <<client_name>> with standard {{field}}.
-`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['<<(.+?)>>'], // Only match << >> patterns
-      });
-
-      // The processor currently always includes the default {{}} pattern alongside custom patterns
-      // So both client_name (from <<>>) and field (from {{}}) are tracked
-      expect(result.fieldReport!.uniqueFields).toBe(2);
-      expect(result.fieldReport!.fields.has('client_name')).toBe(true);
-      expect(result.fieldReport!.fields.has('field')).toBe(true);
     });
 
     it('should serialize inline tracking spans in both paragraphs and list items', async () => {

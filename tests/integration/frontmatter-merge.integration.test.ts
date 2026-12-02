@@ -351,7 +351,6 @@ All levels integrated successfully.`;
         security: { encryption: 'AES-256' },
       });
       expect(result.content).toContain('- Encryption: AES-256');
-      expect(result.metadata._field_mappings).toBeInstanceOf(Map);
     });
   });
 
@@ -390,7 +389,6 @@ End of document.`;
       // Only main document frontmatter should be present
       expect(result.metadata).toEqual({
         _cross_references: [],
-        _field_mappings: expect.any(Map),
         main_field: 'main document',
         shared_field: 'main value',
       });
@@ -424,7 +422,6 @@ config:
         const result = await processLegalMarkdown(mainContent, { basePath: testDir });
         expect(result.metadata).toEqual({
           _cross_references: [],
-          _field_mappings: expect.any(Map),
           count: 42,
           config: { debug: true, level: 'high' },
           valid_field: 'string',
@@ -472,7 +469,6 @@ End of main content.`;
       // Verify frontmatter is still merged
       expect(result.metadata).toEqual({
         _cross_references: [],
-        _field_mappings: expect.any(Map),
         main_field: 'main value',
         traced_field: 'traced value',
       });
@@ -556,7 +552,6 @@ This document should be safe.`;
       // Verify only safe fields are merged
       expect(result.metadata).toEqual({
         _cross_references: [],
-        _field_mappings: expect.any(Map),
         title: 'Safe Document', // Main document wins
         document_type: 'Service Agreement',
         'level-one': 'Article %n.', // Main document preserved

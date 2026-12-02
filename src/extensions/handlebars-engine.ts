@@ -399,6 +399,18 @@ handlebarsInstance.registerHelper('unless', function (this: any, condition: any,
   );
 });
 
+/**
+ * Block of an optional clause: `if` without its highlight, because the text of a
+ * clause can be a whole section, headers included.
+ */
+export const CLAUSE_HELPER = '__lmClause';
+handlebarsInstance.registerHelper(
+  CLAUSE_HELPER,
+  function (this: any, condition: any, options: any) {
+    return (builtinIfHelper as any).call(this, unwrapSafeString(condition), options);
+  }
+);
+
 handlebarsInstance.registerHelper('eq', function (a: any, b: any) {
   return comparable(a) === comparable(stripHandlebarsOptions(b));
 });

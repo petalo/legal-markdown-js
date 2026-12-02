@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T41
-  reason: 'A clause nested in a clause leaves the outer brackets and condition as literal text (C84, F94).'

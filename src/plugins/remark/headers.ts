@@ -594,6 +594,13 @@ function hasExistingNumbering(text: string, _format: string): boolean {
   return numberingPatterns.some(pattern => pattern.test(text));
 }
 
+/** Widest zero padding of a number; the format comes from the document. */
+const MAX_PADDING = 20;
+
+function paddingWidth(digits: string): number {
+  return Math.min(Number(digits), MAX_PADDING);
+}
+
 /**
  * Apply numbering format with actual number
  */
@@ -609,7 +616,7 @@ function applyNumberingFormat(
   // Handle %0Xn format (leading zero numbers for current level)
   const leadingZeroPattern = /%0(\d+)n/g;
   result = result.replace(leadingZeroPattern, (_match, digits) => {
-    return number.toString().padStart(parseInt(digits), '0');
+    return number.toString().padStart(paddingWidth(digits), '0');
   });
 
   // Handle leading zero formats for direct level references (%0Xl1, %0Xl2, etc.)
@@ -617,7 +624,7 @@ function applyNumberingFormat(
     const leadingZeroLevelPattern = new RegExp(`%0(\\d+)l${i}`, 'g');
     result = result.replace(leadingZeroLevelPattern, (_match, digits) => {
       const levelValue = getLevelValue(i, state);
-      return levelValue.toString().padStart(parseInt(digits), '0');
+      return levelValue.toString().padStart(paddingWidth(digits), '0');
     });
   }
 

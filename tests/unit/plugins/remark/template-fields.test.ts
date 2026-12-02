@@ -18,7 +18,7 @@
  * - Loop/conditional block detection
  * - Empty/missing field handling
  * - Field pattern customization
- * - AST node processing (text, html, code, inlineCode)
+ * - AST node processing (text, html)
  * - HTML span wrapping for field tracking
  * - Error handling and edge cases
  */
@@ -842,67 +842,6 @@ Other
   });
 
   // ==========================================================================
-  // CUSTOM FIELD PATTERNS
-  // ==========================================================================
-
-  describe('Custom Field Patterns', () => {
-    it.skip('should process custom field pattern <<field>>', async () => {
-      // Skip: Custom field patterns with < > characters don't work due to remark-parse
-      // treating them as HTML. The pattern <<name>> gets parsed as:
-      // - Text node: "Hello <"
-      // - HTML node: "<name>"
-      // - Text node: ">!"
-      // This fragments the pattern across multiple AST nodes, making it impossible
-      // to match with a single regex.
-      //
-      // Workaround: Use patterns that don't conflict with markdown syntax, like:
-      // - [[field]] - works (but conflicts with wiki-style links in some parsers)
-      // - %%field%% - works
-      // - @@field@@ - works (but @ has special meaning in legal-markdown for @today)
-      //
-      // The recommended approach is to stick with {{field}} syntax.
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
-          metadata: { name: 'Alice' },
-          fieldPatterns: ['<<(.+?)>>'],
-        })
-        .use(remarkStringify);
-
-      const result = await processor.process('Hello <<name>>!');
-      expect(result.toString().trim()).toBe('Hello Alice!');
-    });
-
-    it.skip('should process multiple custom patterns', async () => {
-      // Skip: See above - custom patterns with < > don't work with remark-parse
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
-          metadata: { name1: 'Alice', name2: 'Bob' },
-          fieldPatterns: ['<<(.+?)>>', '\\[\\[(.+?)\\]\\]'],
-        })
-        .use(remarkStringify);
-
-      const result = await processor.process('<<name1>> and [[name2]]');
-      expect(result.toString().trim()).toBe('Alice and Bob');
-    });
-
-    it.skip('should handle standard pattern alongside custom patterns', async () => {
-      // Skip: See above - custom patterns with < > don't work with remark-parse
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
-          metadata: { name1: 'Alice', name2: 'Bob', name3: 'Charlie' },
-          fieldPatterns: ['\\{\\{(.+?)\\}\\}', '<<(.+?)>>'],
-        })
-        .use(remarkStringify);
-
-      const result = await processor.process('{{name1}}, <<name2>>, and {{name3}}');
-      expect(result.toString().trim()).toBe('Alice, Bob, and Charlie');
-    });
-  });
-
-  // ==========================================================================
   // AST NODE PROCESSING
   // ==========================================================================
 
@@ -1356,19 +1295,6 @@ Other
 
       const result = await processor.process('{{unicode}}');
       expect(result.toString()).toContain('Hello 世界 🌍');
-    });
-
-    it('should not process fields inside code blocks', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
-          metadata: { name: 'Test' },
-        })
-        .use(remarkStringify);
-
-      const result = await processor.process('```\n{{name}}\n```');
-      // Fields in code blocks should be replaced (this is intentional behavior)
-      expect(result.toString()).toContain('Test');
     });
 
     it('should handle malformed field patterns gracefully', async () => {

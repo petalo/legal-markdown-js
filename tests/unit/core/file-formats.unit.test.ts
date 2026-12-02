@@ -221,7 +221,6 @@ l. Text file header`;
 
       expect(result.content).toBe('');
       expect(result.metadata).toHaveProperty("_cross_references");
-      expect(result.metadata).toHaveProperty("_field_mappings");
     });
 
     it('should handle files with only whitespace', async () => {
@@ -229,7 +228,6 @@ l. Text file header`;
 
       expect(result.content.trim()).toBe('');
       expect(result.metadata).toHaveProperty("_cross_references");
-      expect(result.metadata).toHaveProperty("_field_mappings");
     });
 
     it('should handle files without YAML front matter', async () => {
@@ -243,7 +241,6 @@ ll. Subsection`;
       expect(result.content).toContain('# Regular Document');
       expect(result.content).toContain('Article 1. Header without YAML');
       expect(result.metadata).toHaveProperty("_cross_references");
-      expect(result.metadata).toHaveProperty("_field_mappings");
     });
   });
 });

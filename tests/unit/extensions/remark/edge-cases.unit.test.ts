@@ -268,33 +268,6 @@ Mixed: {{client_name}} and \\{\\{not_a_field\\}\\}`;
       expect(fieldTracker.getTotalOccurrences()).toBeGreaterThanOrEqual(3);
     });
 
-    it('should handle custom field patterns without conflicts', async () => {
-      const content = `---
-client_name: "ACME Corp"
-project_id: "PROJ-123"
----
-
-Standard: {{client_name}}
-Custom brackets: <<project_id>>
-Mixed patterns: {{client_name}} and <<project_id>>
-Standard again: {{project_id}}`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['<<(.+?)>>'],
-      });
-
-      expect(result.content).toContain('Standard:');
-      expect(result.content).toContain('ACME Corp');
-      expect(result.content).toContain('PROJ-123');
-
-      // Should track all occurrences (may have slight variance due to preprocessing)
-      expect(fieldTracker.getTotalOccurrences()).toBeGreaterThanOrEqual(2);
-
-      const fields = fieldTracker.getFields();
-      expect(fields.has('client_name')).toBe(true);
-      expect(fields.has('project_id')).toBe(true);
-    });
   });
 
   describe('Performance Edge Cases', () => {

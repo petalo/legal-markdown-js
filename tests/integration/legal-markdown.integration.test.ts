@@ -171,7 +171,7 @@ The total value is |contract_value| |currency|.
 
 l. |sections.1.name|
 ll. Service Level
-[Premium support is included]{conditions.premium AND conditions.support_included}.
+[Premium support is included]{conditions.premium && conditions.support_included}.
 
 lll. Response Times
 Normal response time applies.
@@ -198,7 +198,7 @@ Ultimate escalation to executive team.`;
       expect(result.content).toContain('1000000 USD');
 
       // Verify complex conditions
-      expect(result.content).not.toContain('Premium support is included');
+      expect(result.content).toContain('Premium support is included');
       expect(result.content).not.toContain('Enterprise escalation procedures');
     });
 

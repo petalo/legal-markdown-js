@@ -46,10 +46,10 @@ ll. Today with Formats
 
 | Syntax | Output |
 | --- | --- |
-| `\{{@today}}` | {{@today}} |
-| `\{{@today[long]}}` | {{@today[long]}} |
-| `\{{@today[legal]}}` | {{@today[legal]}} |
-| `\{{@today+1y[long]}}` | {{@today+1y[long]}} |
+| `{{@today}}` | {{@today}} |
+| `{{@today[long]}}` | {{@today[long]}} |
+| `{{@today[legal]}}` | {{@today[legal]}} |
+| `{{@today+1y[long]}}` | {{@today+1y[long]}} |
 
 l. Ordinal Numbers
 
@@ -79,9 +79,9 @@ These ignore locale completely:
 
 | Syntax | Output |
 | --- | --- |
-| `\{{formatEuro amount}}` | {{formatEuro amount}} |
-| `\{{formatDollar amount}}` | {{formatDollar amount}} |
-| `\{{formatPound amount}}` | {{formatPound amount}} |
+| `{{formatEuro amount}}` | {{formatEuro amount}} |
+| `{{formatDollar amount}}` | {{formatDollar amount}} |
+| `{{formatPound amount}}` | {{formatPound amount}} |
 
 l. Locale-Aware vs Fixed Helpers
 

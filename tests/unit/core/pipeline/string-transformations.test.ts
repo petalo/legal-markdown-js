@@ -275,18 +275,6 @@ Conditional content
       expect(result.metadata.key2).toBe('value2');
     });
 
-    it('should add field mappings to metadata', async () => {
-      const content = 'Test content';
-      const metadata = {};
-
-      const result = await applyStringTransformations(content, {
-        metadata,
-      });
-
-      expect(result.metadata._field_mappings).toBeDefined();
-      expect(result.metadata._field_mappings instanceof Map).toBe(true);
-    });
-
     it('should not mutate input metadata', async () => {
       const content = 'Test content';
       const metadata = { key: 'value' };

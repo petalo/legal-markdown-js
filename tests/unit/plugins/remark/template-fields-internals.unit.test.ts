@@ -113,14 +113,14 @@ describe('template-fields.ts internals', () => {
 
   describe('extractTemplateFields', () => {
     it('extracts simple {{field}} patterns', () => {
-      const fields = _extractTemplateFields('Hello {{name}}!', []);
+      const fields = _extractTemplateFields('Hello {{name}}!');
       expect(fields.length).toBe(1);
       expect(fields[0].fieldName).toBe('name');
       expect(fields[0].pattern).toBe('{{name}}');
     });
 
     it('extracts multiple fields', () => {
-      const fields = _extractTemplateFields('{{first}} and {{last}}', []);
+      const fields = _extractTemplateFields('{{first}} and {{last}}');
       expect(fields.length).toBe(2);
       // Fields are sorted in reverse order (for replacement)
       expect(fields[0].fieldName).toBe('last');
@@ -129,7 +129,7 @@ describe('template-fields.ts internals', () => {
 
     it('skips loop/conditional patterns (#, /, else)', () => {
       const text = '{{#if active}}{{name}}{{/if}}{{else}}';
-      const fields = _extractTemplateFields(text, []);
+      const fields = _extractTemplateFields(text);
       // Only {{name}} should be extracted - but it's inside a conditional block
       // The isInsideLoopOrConditional check should filter it out too
       // Let's verify: #if, /if, else are all skipped
@@ -140,51 +140,45 @@ describe('template-fields.ts internals', () => {
     });
 
     it('unescapes backslash-underscores in field names', () => {
-      const fields = _extractTemplateFields('{{legal\\_name}}', []);
+      const fields = _extractTemplateFields('{{legal\\_name}}');
       expect(fields.length).toBe(1);
       expect(fields[0].fieldName).toBe('legal_name');
     });
 
     it('does not extract bare @today outside template braces', () => {
-      const fields = _extractTemplateFields('Date: @today', []);
+      const fields = _extractTemplateFields('Date: @today');
       expect(fields.length).toBe(0);
     });
 
     it('does not extract bare @today with format specifier outside template braces', () => {
-      const fields = _extractTemplateFields('Date: @today[long]', []);
+      const fields = _extractTemplateFields('Date: @today[long]');
       expect(fields.length).toBe(0);
     });
 
     it('does not extract @today that is inside a {{}} block', () => {
-      const fields = _extractTemplateFields('{{formatDate @today "YYYY"}}', []);
+      const fields = _extractTemplateFields('{{formatDate @today "YYYY"}}');
       // Should extract the outer {{}} field, but @today inside should NOT be separate
       const todayFields = fields.filter(f => f.fieldName === '@today');
       expect(todayFields.length).toBe(0);
     });
 
     it('returns empty array for text without fields', () => {
-      expect(_extractTemplateFields('plain text', [])).toEqual([]);
-    });
-
-    it('uses custom regex patterns when provided', () => {
-      const fields = _extractTemplateFields('Hello <%=name%>!', ['<%=\\s*([^%]+)\\s*%>']);
-      expect(fields.length).toBe(1);
-      expect(fields[0].fieldName).toBe('name');
+      expect(_extractTemplateFields('plain text')).toEqual([]);
     });
 
     it('handles dot notation in field names', () => {
-      const fields = _extractTemplateFields('{{client.name}}', []);
+      const fields = _extractTemplateFields('{{client.name}}');
       expect(fields.length).toBe(1);
       expect(fields[0].fieldName).toBe('client.name');
     });
 
     it('skips fields that are inside #each blocks', () => {
-      const fields = _extractTemplateFields('{{#each items}}{{name}}{{/each}}', []);
+      const fields = _extractTemplateFields('{{#each items}}{{name}}{{/each}}');
       expect(fields).toEqual([]);
     });
 
     it('skips fields that are inside #unless blocks', () => {
-      const fields = _extractTemplateFields('{{#unless active}}{{name}}{{/unless}}', []);
+      const fields = _extractTemplateFields('{{#unless active}}{{name}}{{/unless}}');
       expect(fields).toEqual([]);
     });
   });

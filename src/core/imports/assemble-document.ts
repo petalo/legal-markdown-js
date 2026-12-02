@@ -36,10 +36,6 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import type { Root } from 'mdast';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 import { ImportProcessingError, TemplateError } from '../../errors/index.js';
 import type { YamlValue } from '../../types.js';
@@ -50,6 +46,7 @@ import {
   type DocumentSource,
 } from '../../utils/path-confinement.js';
 import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
+import { scanMarkdown } from '../utils/markdown-scan.js';
 
 /** Longest chain of nested imports; the main document is not counted. */
 export const MAX_IMPORT_DEPTH = 10;
@@ -355,8 +352,6 @@ function readBody(text: string, name?: string) {
   };
 }
 
-const MARKDOWN = unified().use(remarkParse).use(remarkGfm);
-
 /** Parts of a raw HTML node whose content is not Markdown. */
 const LITERAL_HTML =
   /<!--[^]*?(?:-->|$)|<(pre|script|style|textarea)(?=[\s>])[^]*?(?:<\/\1\s*>|$)/gi;
@@ -373,7 +368,7 @@ function literalLines(lines: string[]): Set<number> {
     for (let line = first; line <= last; line++) literal.add(line);
   };
 
-  visit(MARKDOWN.parse(text) as Root, node => {
+  visit(scanMarkdown(text).tree, node => {
     const start = node.position?.start.offset;
     const end = node.position?.end.offset;
     if (start === undefined || end === undefined) return;
