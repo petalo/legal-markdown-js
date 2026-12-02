@@ -27,7 +27,6 @@ navigate through all available documentation.
 ### 🛠️ Helper Functions
 
 - [Helpers Overview](helpers/README.md) - All available helpers
-- [Helpers Reference](features/helpers-reference.md) - Registered helper list
 - [Date Helpers](helpers/date-helpers.md) - Date formatting and manipulation
 - [Number Helpers](helpers/number-helpers.md) - Number and currency formatting
 - [String Helpers](helpers/string-helpers.md) - String manipulation

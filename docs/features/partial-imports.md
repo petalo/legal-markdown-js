@@ -1,514 +1,167 @@
-# Partial Imports and Frontmatter Merging
+# Partial Imports
 
-Include content from other files and automatically merge YAML frontmatter for
-modular document composition.
+`@import path` puts the text of another file in its place, so a contract can be built from shared
+clauses. The frontmatter of the imported file is merged into the document's.
 
-## Table of Contents
+Every example on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`); the
+files that the examples import are the ones shown with their name.
 
-- [Basic Imports](#basic-imports)
-- [Frontmatter Merging](#frontmatter-merging)
-- [Merge Strategies](#merge-strategies)
-- [Security Features](#security-features)
-- [Configuration Options](#configuration-options)
-- [Use Cases](#use-cases)
-- [Best Practices](#best-practices)
+## Syntax
 
-## Basic Imports
+`@import` is a directive only on a line of its own, with nothing but the path:
 
-Include content from other files using the `@import` directive:
+```text
+@import clauses/payment.md
+@import "clauses/standard terms.md"
+@import clauses/payment.md#Fees
+```
 
-### Simple Import
+- The path is relative to the file that has the `@import` line, so a clause can import another
+  one next to it.
+- A path with spaces goes in double quotes.
+- `#Section` imports only that section: the text under the header named `Section` (without the
+  header itself) up to the next header of the same or a higher level. A section name has no spaces.
+- Inside a sentence, `@import` is plain text. In code spans and fences it is left as written.
+- There is no `@include`.
+
+<!-- file: clauses/payment.md -->
 
 ```markdown
-@import boilerplate/header.md
+---
+payment_days: 30
+currency: EUR
+---
 
-l. Terms and Conditions
+Payment is due within {{payment_days}} days.
+```
 
-@import clauses/confidentiality.md
+<!-- file: clauses/confidentiality.md -->
+
+```markdown
+# Scope
+
+All information is confidential.
+
+# Term
+
+The duty lasts five years.
+```
+
+```markdown
+---
+payment_days: 15
+---
+
+l. Payment
 
 @import clauses/payment.md
 
-@import boilerplate/footer.md
+l. Confidentiality
+
+@import clauses/confidentiality.md#Term
 ```
-
-### Quoted Paths
-
-Use double quotes when the file path contains spaces:
-
-```markdown
-@import "clauses/non compete agreement.md"
-
-@import "legal docs/standard terms.md"
-```
-
-Both quoted and unquoted paths are supported:
-
-```markdown
-@import clauses/confidentiality.md # unquoted (no spaces) @import "clauses/non
-compete agreement.md" # quoted (has spaces)
-```
-
-Quoted paths are recommended on systems where folder names commonly contain
-spaces (e.g., macOS, Google Drive synced folders).
-
-### File Structure Example
 
 ```text
-project/
-├── main-contract.md
-├── boilerplate/
-│   ├── header.md
-│   └── footer.md
-└── clauses/
-    ├── confidentiality.md
-    ├── payment.md
-    └── termination.md
+# 1. Payment
+
+Payment is due within 15 days.
+
+# 2. Confidentiality
+
+The duty lasts five years.
 ```
 
-### Import Processing
+The imported text is part of the document: its fields are filled with the data of the document,
+and its headers are numbered in sequence with the headers around them.
 
-When Legal Markdown processes imports:
+## Frontmatter of the imported files
 
-1. **File Resolution**: Locates imported files relative to the main document
-2. **Content Inclusion**: Inserts the imported content at the import location
-3. **Frontmatter Merging**: Automatically merges YAML metadata (see below)
-4. **Recursive Processing**: Imported files can contain their own imports
+The frontmatter of each imported file is merged into the document's, field by field:
 
-## Frontmatter Merging
+- The main document wins over any import.
+- Between imports, the first one in order of appearance wins, and an import's own imports count
+  at the place of their `@import` line (depth first).
+- The configuration keys of the document (the header formats `level-1`..., `force_commands`,
+  `date-format`, `locale`...) are never taken from an import.
 
-Legal Markdown JS automatically merges YAML frontmatter from imported files into
-the main document's metadata using a **"source always wins"** strategy.
+In the first example `payment_days` is the 15 of the document, not the 30 of `clauses/payment.md`.
+In this one the document does not define it, so the 30 of the import is used, with the `currency`.
 
-### Basic Frontmatter Merging
-
-**Main Document** (`contract.md`):
-
-```yaml
+```markdown
 ---
-title: "Professional Services Agreement"
-client:
-  name: "Default Client"  # Will be overridden by import
-liability_cap: 500000     # Main document wins over imports
-payment_terms: "Net 45"  # Main document preference
+title: Master Agreement
 ---
 
-# {{title}}
+@import clauses/payment.md
 
-@import components/client-info.md
-@import components/standard-terms.md
+Currency: {{currency}}. Days: {{payment_days}}.
 ```
-
-**Component** (`components/client-info.md`):
-
-```yaml
----
-client:
-  name: "Acme Corporation"     # Overrides main document
-  industry: "Manufacturing"   # New field, added to metadata
-  contact: "legal@acme.com"   # New nested field
-liability_cap: 2000000        # Loses to main document
-payment_terms: "Net 15"      # Loses to main document
----
-
-**Client:** {{client.name}} ({{client.industry}})
-**Contact:** {{client.contact}}
-```
-
-**Result**: The main document's values for `liability_cap` and `payment_terms`
-are preserved, while `client.name`, `client.industry`, and `client.contact` are
-merged from the imported file.
-
-### Granular Property-Level Merging
-
-Frontmatter merging works at the property level for nested objects:
-
-```yaml
-# Main document
-config:
-  debug: true
-  server: "production"
-  database:
-    host: "main-db"
-
-# Import
-config:
-  debug: false           # Conflict - main wins
-  timeout: 30           # New field - added
-  database:
-    host: "import-db"   # Conflict - main wins
-    port: 5432          # New field - added
-
-# Merged result
-config:
-  debug: true           # From main (wins conflict)
-  server: "production"  # From main (preserved)
-  timeout: 30           # From import (added)
-  database:
-    host: "main-db"     # From main (wins conflict)
-    port: 5432          # From import (added)
-```
-
-## Merge Strategies
-
-### Source Always Wins Strategy
-
-Legal Markdown uses a **"source always wins"** strategy where:
-
-1. **Main document** values always take precedence
-2. **First import** wins over subsequent imports for the same field
-3. **New fields** from imports are added to the metadata
-
-### Sequential Import Processing
-
-When multiple imports have conflicting metadata, the first import wins over
-subsequent imports (but main document always wins over all imports):
-
-```yaml
-# main.md
-shared_field: "main_value"
-
-# First import
-shared_field: "first_value"  # Loses to main
-unique_field: "from_first"
-
-# Second import
-shared_field: "second_value" # Loses to main
-unique_field: "from_second"  # Loses to first import
-
-# Final result
-shared_field: "main_value"   # Main document wins
-unique_field: "from_first"   # First import wins
-```
-
-## Security Features
-
-### Reserved Fields Security
-
-For security, certain fields are automatically filtered and cannot be overridden
-by imports:
-
-```yaml
-# Malicious import attempt (automatically filtered)
-level-one: 'HACKED %n' # Header configuration (filtered)
-force_commands: 'rm -rf /' # Command injection (filtered)
-meta-yaml-output: '/etc/passwd' # Path traversal (filtered)
-pipeline-config: { ... } # System configuration (filtered)
-
-# Only safe fields are merged
-legitimate_field: 'safe value' # Allowed through
-```
-
-Reserved fields include:
-
-- `level-one`, `level-two`, etc. (header configuration)
-- `force_commands`, `commands` (command injection prevention)
-- `meta-yaml-output`, `meta-json-output` (path traversal prevention)
-- `pipeline-config` (system configuration protection)
-- `_cross_references` (protected metadata fields)
-
-### Timeout Protection
-
-The frontmatter merging system includes timeout protection to prevent infinite
-loops from circular references.
-
-## Configuration Options
-
-### CLI Options
-
-```bash
-# Default behavior: frontmatter merging enabled
-legal-md contract-template.md output.md
-
-# Disable frontmatter merging
-legal-md contract-template.md --disable-frontmatter-merge output.md
-
-# Enable import tracing for debugging
-legal-md contract-template.md --import-tracing output.md
-
-# Warn about imported frontmatter that is dropped
-legal-md contract-template.md --log-import-operations output.md
-
-# Combine multiple import options
-legal-md template.md --import-tracing --log-import-operations output.md
-```
-
-### Advanced Frontmatter Features
-
-**Import Operation Logging**: Warn about reserved fields and type conflicts:
-
-```bash
-# Warn about imported frontmatter that is dropped
-legal-md contract.md --log-import-operations
-```
-
-## Use Cases
-
-### Legal Document Assembly
-
-- **Standard Terms**: Common clauses with default values
-- **Client Terms**: Client-specific overrides and additions
-- **Project Terms**: Project-specific parameters
-- **Regulatory Terms**: Jurisdiction-specific requirements
-
-### Template Composition
-
-- **Base Templates**: Core document structure with defaults
-- **Component Library**: Reusable sections with metadata
-- **Customization Layers**: Client/project specific modifications
-- **Compliance Overlays**: Industry-specific requirements
-
-### Example: Enterprise Contract Assembly
-
-```yaml
-# Main enterprise contract
----
-title: "Enterprise Master Agreement"
-liability_cap: 10000000  # Enterprise-level protection
-payment_terms: "Net 15"  # Fast payment for enterprise
----
-
-@import components/client-specific-terms.md  # Override defaults
-@import components/standard-legal-terms.md   # Base legal framework
-@import components/enterprise-sla.md         # Performance requirements
-```
-
-Each imported component contributes its metadata while the main document's
-preferences take precedence for any conflicts.
-
-### Document Modularization
-
-**Main Contract** (`enterprise-agreement.md`):
-
-```yaml
----
-title: "Enterprise Service Agreement"
-client_type: "enterprise"
-liability_limit: 5000000
----
-
-@import sections/definitions.md
-@import sections/service-terms.md
-@import sections/payment-terms.md
-@import sections/termination.md
-```
-
-**Service Terms** (`sections/service-terms.md`):
-
-```yaml
----
-service_level: 'premium'
-support_hours: '24x7'
-response_time: '1 hour'
-liability_limit: 1000000 # Lower than main - main wins
----
-l. **Service Terms**
-
-Client will receive {{service_level}} service with {{support_hours}} support and
-{{response_time}} response time.
-```
-
-**Final Result**: Main document's higher liability limit (5M) is preserved,
-while service-specific metadata is added.
-
-### Template Library System
 
 ```text
-templates/
-├── contracts/
-│   ├── base-contract.md
-│   ├── enterprise-contract.md
-│   └── standard-contract.md
-├── clauses/
-│   ├── confidentiality.md
-│   ├── payment-terms.md
-│   ├── termination.md
-│   └── warranty.md
-└── metadata/
-    ├── client-defaults.md
-    ├── enterprise-defaults.md
-    └── compliance-eu.md
+Payment is due within 30 days.
+
+Currency: EUR. Days: 30.
 ```
 
-**Usage:**
+`--disable-frontmatter-merge` turns the merge off: the imported text still prints, but its fields
+are not defined. `--log-import-operations` warns about imported frontmatter that is dropped.
+
+## Imports and conditions
+
+An `@import` is resolved before any condition runs, wherever it is. So:
+
+- A file imported in a block that is not printed is still read: it must exist, its frontmatter
+  must be valid, and its frontmatter is merged.
+- The text of the file is dropped with the block.
 
 ```markdown
 ---
-title: 'Custom Enterprise Agreement'
+include: false
 ---
 
-@import metadata/enterprise-defaults.md @import metadata/client-defaults.md
-@import contracts/base-contract.md @import clauses/confidentiality.md @import
-clauses/warranty.md @import metadata/compliance-eu.md
+{{#if include}}
+@import clauses/missing.md
+{{/if}}
 ```
 
-## Best Practices
-
-### 1. Structure Hierarchy
-
-Put most general settings in main document:
-
-```yaml
-# Main document - general settings
----
-title: "Service Agreement"
-version: "2.0"
-effective_date: "@today"
-currency: "USD"
----
-
-# Imports provide specific details
-@import client-specific.md    # Client overrides
-@import service-details.md    # Service-specific terms
+```text
+Error: @import clauses/missing.md: file not found
 ```
 
-### 2. Use Descriptive Names
+## Limits and errors
 
-Name import files by their purpose:
+An import that cannot be done stops the run. A missing file, a path outside the allowed
+directories, a cycle, a nested depth over 10 and a section that does not exist exit with code 3
+and name the file and the line. `@import path` followed by more text exits with code 6.
+
+- **Depth:** an import may import another, up to 10 levels from the document. An 11th level is an
+  error.
+- **Cycles:** a file that imports itself, directly or through others, is an error that names the
+  chain (`a.md -> b.md -> a.md`).
+- **Allowed directories:** the directory of the document and everything below it. To read a file
+  from somewhere else, give its directory with `--import-root <dir>` (repeatable) or list it in
+  `paths.imports` of the configuration. An absolute path has to be inside one of them. The error
+  names the key to add.
 
 ```markdown
-@import metadata/client-acme-corp.md @import clauses/enterprise-warranty.md
-@import terms/california-compliance.md
+@import ../secret.md
 ```
 
-### 3. Document Precedence
-
-Comment which fields should win conflicts:
-
-```yaml
----
-# Main document values (highest priority)
-liability_cap: 10000000  # Enterprise minimum - do not override
-payment_terms: "Net 15"  # Fast payment required
-
-# Import will add client details but won't override above
----
-
-@import client-metadata.md
+```text
+Error: @import ../secret.md is outside the directory of the document
 ```
 
-### 4. Log the Merge
+## Options
 
-Use `--log-import-operations` in CI/CD:
+| Option                        | Effect                                                                                  |
+| ----------------------------- | --------------------------------------------------------------------------------------- |
+| `--no-imports`                | `@import` lines stay as written                                                         |
+| `--import-root <dir>`         | Allows imports from `dir`, besides the directory of the document                        |
+| `--disable-frontmatter-merge` | Does not merge the frontmatter of the imported files                                    |
+| `--import-tracing`            | Writes `<!-- start import: file -->` and `<!-- end import: file -->` around each import |
+| `--log-import-operations`     | Warns about imported frontmatter that is dropped                                        |
 
-```bash
-# In your build pipeline
-legal-md contract-template.md --log-import-operations
-```
+## See also
 
-### 5. Security First
-
-Never import untrusted content without validation:
-
-```yaml
-# ✅ Good - trusted internal components
-@import internal/standard-terms.md
-@import internal/client-metadata.md
-
-# ❌ Dangerous - external or user-provided content
-# @import user-uploads/custom-terms.md
-# @import external/untrusted-content.md
-```
-
-### 6. Test Thoroughly
-
-Verify merged metadata matches expectations:
-
-```bash
-# Export metadata to verify merge results
-legal-md contract.md --export-yaml --output-path ./debug/
-```
-
-### 7. Import Organization
-
-Organize imports logically:
-
-```markdown
----
-title: 'Main Contract'
----
-
-# Metadata imports first
-
-@import metadata/client-defaults.md @import metadata/project-settings.md
-
-# Content imports
-
-@import content/definitions.md @import content/main-terms.md
-
-# Compliance last (highest specificity)
-
-@import compliance/gdpr-terms.md
-```
-
-## Common Patterns
-
-### Multi-Tenant Template System
-
-```yaml
-# tenant-specific.md
----
-tenant:
-  name: 'Acme Corp'
-  tier: 'enterprise'
-  region: 'US'
-branding:
-  logo: 'acme-logo.png'
-  colors: '#ff0000'
----
-```
-
-```yaml
-# service-level.md
----
-sla:
-  uptime: '99.9%'
-  support: '24x7'
-  response: '1 hour'
-tenant:
-  tier: 'standard' # Will be overridden by tenant-specific
----
-```
-
-```markdown
-# main-contract.md
-
----
-
-title: "Service Agreement" effective_date: "@today"
-
----
-
-@import metadata/tenant-specific.md # Specific tenant config @import
-metadata/service-level.md # Service defaults @import content/standard-terms.md #
-Standard legal terms
-```
-
-### Compliance Framework
-
-```markdown
-# base-contract.md
-
----
-
-compliance: gdpr: false hipaa: false sox: false
-
----
-
-@import base-terms.md
-
-# GDPR-specific additions
-
-{{#if compliance.gdpr}} @import compliance/gdpr-clauses.md {{/if}}
-
-# HIPAA-specific additions
-
-{{#if compliance.hipaa}} @import compliance/hipaa-clauses.md {{/if}}
-```
-
-## See Also
-
-- [YAML Frontmatter](yaml-frontmatter.md) - Understanding metadata structure
-- [Optional Clauses](optional-clauses.md) - Using imported metadata in
-  conditions
-- [Variables & Mixins](mixins-variables.md) - Using merged variables in content
-- [CLI Reference](../cli_reference.md) - Import-related command options
+- [YAML frontmatter](yaml-frontmatter.md)
+- [Conditionals](conditionals.md)
