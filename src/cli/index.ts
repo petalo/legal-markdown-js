@@ -460,6 +460,12 @@ program
   .option('--logic-branch-highlighting', 'Annotate winner branches for conditional blocks')
   .optionsGroup('Imports and frontmatter:')
   .option(
+    '--import-root <dir>',
+    'Directory the document may reach besides its own: imports, DOCX images, stylesheet, metadata files (repeatable, adds to paths.imports)',
+    (dir: string, dirs: string[]) => [...dirs, path.resolve(dir)],
+    []
+  )
+  .option(
     '--disable-frontmatter-merge',
     'Disable automatic frontmatter merging from imported files (enabled by default)'
   )
@@ -520,6 +526,7 @@ program
           exportFormat: options.exportYaml ? 'yaml' : 'json',
           exportPath: options.outputPath,
           basePath: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
+          importRoots: [...RESOLVED_PATHS.IMPORT_ROOTS, ...options.importRoot],
           verbose: options.debug,
           pdf: options.pdf,
           pdfConnector: parsePdfConnectorPreference(options.pdfConnector),
@@ -549,7 +556,10 @@ program
           );
         }
 
-        const cliService = new CliService(cliOptions);
+        const cliService = new CliService({
+          ...cliOptions,
+          documentDir: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
+        });
         // When using stdin, first argument is the output file
         const outputFile = input;
         const isFormattedOutputRequested = Boolean(options.html || options.pdf || options.docx);
@@ -631,6 +641,7 @@ program
         exportFormat: options.exportYaml ? 'yaml' : 'json',
         exportPath: options.outputPath,
         basePath: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
+        importRoots: [...RESOLVED_PATHS.IMPORT_ROOTS, ...options.importRoot],
         verbose: options.debug,
         pdf: options.pdf,
         pdfConnector: parsePdfConnectorPreference(options.pdfConnector),
@@ -684,8 +695,9 @@ program.addHelpText(
   0  success (there may be warnings)
   1  general error
   2  invalid arguments or options
-  3  input not found or unreadable (document or --css)
-  4  output or metadata export cannot be written, or would overwrite the input
+  3  input not found, unreadable or outside the allowed directories (document, import, image, stylesheet)
+  4  output or metadata export cannot be written, is outside the allowed directories, or would
+     overwrite the input
   5  invalid YAML in the frontmatter
   6  template error
   7  --strict and fields left unresolved (the document is generated)

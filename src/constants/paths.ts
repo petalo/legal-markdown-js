@@ -17,6 +17,9 @@ export const PATHS = {
   get DEFAULT_OUTPUT_DIR() {
     return getConfig().paths.output;
   },
+  get IMPORT_ROOTS() {
+    return getConfig().paths.imports;
+  },
   get ARCHIVE_DIR() {
     return getConfig().paths.archive;
   },
@@ -41,6 +44,9 @@ export const RESOLVED_PATHS = {
   },
   get DEFAULT_OUTPUT_DIR() {
     return path.resolve(process.cwd(), PATHS.DEFAULT_OUTPUT_DIR);
+  },
+  get IMPORT_ROOTS() {
+    return PATHS.IMPORT_ROOTS.map(root => path.resolve(process.cwd(), root));
   },
   get ARCHIVE_DIR() {
     return path.resolve(process.cwd(), PATHS.ARCHIVE_DIR);

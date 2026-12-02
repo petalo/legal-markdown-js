@@ -237,7 +237,7 @@ This is a document without frontmatter.`;
     });
 
     it('should ignore protected/unsafe commands', () => {
-      const commandString = '--pdf --stdin --stdout --css ../../../etc/passwd';
+      const commandString = '--pdf --stdin --stdout --output-path ../../../etc/passwd';
       const parsed = parseForceCommands(commandString, {});
 
       // Should ignore stdin, stdout, and paths with ..
@@ -375,32 +375,8 @@ invalid: yaml: content:
   });
 
   describe('Export Format Commands', () => {
-    it('should handle export-yaml command', () => {
-      const forceCommands = {
-        exportYaml: true,
-      };
-
-      const result = applyForceCommands({}, forceCommands);
-
-      expect(result).toMatchObject({
-        exportYaml: true,
-        exportMetadata: true,
-        exportFormat: 'yaml',
-      });
-    });
-
-    it('should handle export-json command', () => {
-      const forceCommands = {
-        exportJson: true,
-      };
-
-      const result = applyForceCommands({}, forceCommands);
-
-      expect(result).toMatchObject({
-        exportJson: true,
-        exportMetadata: true,
-        exportFormat: 'json',
-      });
+    it.each([{ exportYaml: true }, { exportJson: true }])('%o turns nothing on', commands => {
+      expect(applyForceCommands({}, commands)).toEqual({});
     });
   });
 });

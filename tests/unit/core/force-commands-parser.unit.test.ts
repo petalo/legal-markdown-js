@@ -108,7 +108,6 @@ describe('Force Commands Parser', () => {
       const result = parseForceCommands(commands, {}, {});
 
       expect(result).toEqual({
-        exportYaml: true,
         format: 'A4',
         landscape: true,
         debug: true,
@@ -146,8 +145,8 @@ describe('Force Commands Parser', () => {
       const commands = '--css ../../etc/passwd --output-path /etc/secret';
       const result = parseForceCommands(commands, {}, {});
 
-      // Should filter out dangerous paths
-      expect(result).toEqual({});
+      // The stylesheet is confined where it is read
+      expect(result).toEqual({ css: '../../etc/passwd' });
     });
 
     it('should return null for invalid command string', () => {
@@ -184,7 +183,7 @@ describe('Force Commands Parser', () => {
       });
     });
 
-    it('should handle export options correctly', () => {
+    it('should not turn on metadata export', () => {
       const existingOptions = {};
       const forceCommands: ParsedCommands = {
         exportYaml: true,
@@ -193,12 +192,7 @@ describe('Force Commands Parser', () => {
 
       const result = applyForceCommands(existingOptions, forceCommands);
 
-      expect(result).toEqual({
-        exportYaml: true,
-        exportMetadata: true,
-        exportFormat: 'yaml',
-        exportJson: false,
-      });
+      expect(result).toEqual({});
     });
 
     it('should handle highlighting options', () => {
@@ -287,7 +281,7 @@ Contract content here...`;
       expect(forceCommands!.css).toBe('corporate.css');
       expect(forceCommands!.pdf).toBe(true);
       expect(forceCommands!.highlight).toBe(true);
-      expect(forceCommands!.exportYaml).toBe(true);
+      expect(forceCommands!.exportYaml).toBeUndefined();
       expect(forceCommands!.output).toContain('Service'); // More flexible assertion
       expect(forceCommands!.output).toContain('Acme');
       expect(forceCommands!.output).toContain('{{formatDate(');
@@ -299,8 +293,7 @@ Contract content here...`;
       expect(finalOptions.cssPath).toBe('corporate.css');
       expect(finalOptions.pdf).toBe(true);
       expect(finalOptions.includeHighlighting).toBe(true);
-      expect(finalOptions.exportMetadata).toBe(true);
-      expect(finalOptions.exportFormat).toBe('yaml');
+      expect(finalOptions.exportMetadata).toBeUndefined();
     });
 
     it('should handle multiline command strings', () => {
@@ -321,7 +314,6 @@ Contract content here...`;
         css: 'theme.css',
         pdf: true,
         highlight: true,
-        exportJson: true,
         title: 'Test Document',
       });
     });

@@ -16,6 +16,8 @@ export interface LegalMdConfig {
     input: string;
     output: string;
     archive: string;
+    /** Directories, besides its own, that a document may reach */
+    imports: string[];
   };
   logging: {
     level: 'error' | 'warn' | 'info' | 'debug';
@@ -58,6 +60,7 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
     input: '.',
     output: '.',
     archive: '.',
+    imports: [],
   },
   logging: {
     level: 'warn',
@@ -105,6 +108,15 @@ function asBoolean(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+function asDirectoryList(value: unknown, fieldName: string, errors: string[]): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.some(v => typeof v !== 'string' || !v.trim())) {
+    errors.push(`${fieldName} must be a list of directories`);
+    return [];
+  }
+  return value.map((directory: string) => directory.trim());
+}
+
 function asEnum<T extends string>(
   value: unknown,
   allowed: Set<T>,
@@ -132,6 +144,7 @@ export function validateConfig(config: unknown): LegalMdConfig {
       input: asNonEmptyString(candidate.paths?.input, DEFAULT_CONFIG.paths.input),
       output: asNonEmptyString(candidate.paths?.output, DEFAULT_CONFIG.paths.output),
       archive: asNonEmptyString(candidate.paths?.archive, DEFAULT_CONFIG.paths.archive),
+      imports: asDirectoryList(candidate.paths?.imports, 'paths.imports', errors),
     },
     logging: {
       level: asEnum(

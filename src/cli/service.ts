@@ -41,6 +41,7 @@ import {
 } from '../errors/index.js';
 import { logger } from '../utils/logger.js';
 import { assertOutputsAreNotInput } from '../utils/output-guard.js';
+import { resolveDocumentStylesheet } from './document-stylesheet.js';
 import {
   extractForceCommands,
   parseForceCommands,
@@ -73,6 +74,8 @@ import { getConfig } from '../config/index.js';
 export interface CliOptions extends LegalMarkdownOptions {
   /** Input file path */
   input?: string;
+  /** Directory of a document that has none of its own (stdin). Default: that of the input */
+  documentDir?: string;
   /** Output file path */
   output?: string;
   /** Enable verbose logging */
@@ -194,12 +197,17 @@ export class CliService {
     const content = readFileSync(resolvedInputPath);
 
     // Use the directory of the input file as the basePath for imports
-    const inputDir = path.dirname(resolvedInputPath);
+    const inputDir = this.options.documentDir ?? path.dirname(resolvedInputPath);
 
     // Process force commands and update options FIRST
     const effectiveOptions = this.processForceCommands(content, {
       ...this.options,
       basePath: inputDir,
+      source: {
+        name: this.options.documentDir ? 'stdin' : inputPath,
+        text: content,
+        path: resolvedInputPath,
+      },
       enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
     });
 
@@ -222,6 +230,8 @@ export class CliService {
       this.log('Using remark-based processor', 'info');
       const result = await processLegalMarkdown(content, {
         basePath: effectiveOptions.basePath,
+        importRoots: effectiveOptions.importRoots,
+        source: effectiveOptions.source,
         enableFieldTracking: effectiveOptions.enableFieldTracking,
         debug: effectiveOptions.debug,
         yamlOnly: effectiveOptions.yamlOnly,
@@ -281,6 +291,7 @@ export class CliService {
     // Process force commands and update options
     const effectiveOptions = this.processForceCommands(content, {
       ...this.options,
+      source: { name: 'stdin', text: content },
       enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
     });
 
@@ -292,6 +303,8 @@ export class CliService {
 
     const result = await processLegalMarkdown(content, {
       basePath: effectiveOptions.basePath,
+      importRoots: effectiveOptions.importRoots,
+      source: effectiveOptions.source,
       enableFieldTracking: effectiveOptions.enableFieldTracking,
       debug: effectiveOptions.debug,
       yamlOnly: effectiveOptions.yamlOnly,
@@ -379,16 +392,19 @@ export class CliService {
 
     // Get the directory of the input file for imports
     const resolvedInputPath = resolveFilePath(this.options.basePath, inputPath);
-    const inputDir = path.dirname(resolvedInputPath);
+    const inputDir = this.options.documentDir ?? path.dirname(resolvedInputPath);
 
-    // Resolve CSS path if provided
-    let cssPath: string | undefined =
-      ((options as Record<string, unknown>).cssPath as string) || options.css;
-    if (typeof cssPath === 'string' && cssPath && !path.isAbsolute(cssPath)) {
-      // If CSS path is relative, resolve it against STYLES_DIR
-      cssPath = path.resolve(RESOLVED_PATHS.STYLES_DIR, cssPath);
-    } else if (typeof cssPath !== 'string') {
-      cssPath = undefined;
+    // The user's --css is used as given; the one of force_commands comes from the document
+    const documentCss = (options as Record<string, unknown>).cssPath;
+    let cssPath: string | undefined;
+    if (typeof documentCss === 'string' && documentCss) {
+      cssPath = resolveDocumentStylesheet(documentCss, {
+        dir: inputDir,
+        roots: options.importRoots,
+        source: options.source,
+      });
+    } else if (options.css) {
+      cssPath = path.resolve(RESOLVED_PATHS.STYLES_DIR, options.css);
     }
 
     // PHASE 1: Build processing context (parses YAML, resolves force-commands)

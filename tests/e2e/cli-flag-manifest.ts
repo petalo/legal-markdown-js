@@ -49,6 +49,7 @@ export const TESTED_FLAGS = new Set([
   '--ast-field-tracking',
   '--logic-branch-highlighting',
   '--disable-frontmatter-merge',
+  '--import-root',
   '--import-tracing',
   '--validate-import-types',
   '--log-import-operations',

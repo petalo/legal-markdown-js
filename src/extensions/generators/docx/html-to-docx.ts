@@ -1,4 +1,3 @@
-import * as path from 'path';
 import * as fs from 'fs/promises';
 import * as cheerio from 'cheerio';
 import { ImageRun, type ParagraphChild } from 'docx';
@@ -19,6 +18,7 @@ import {
 } from 'docx';
 import type { AnyNode, Element as DomElement } from 'domhandler';
 import type { DocxStylesPreset } from './css-style-adapter.js';
+import { resolveDocumentInput, type DocumentSource } from '../../../utils/path-confinement.js';
 import { fetchRemoteAsset, isRemoteAsset } from './remote-assets.js';
 
 type OrderedListStyle = DocxStylesPreset['lists']['ordered'];
@@ -58,6 +58,10 @@ export interface HtmlToDocxConversionOptions {
   styles: DocxStylesPreset;
   includeHighlighting: boolean;
   basePath?: string;
+  /** Directories outside `basePath` that local images may also come from */
+  importRoots?: readonly string[];
+  /** The document, to name file and line when an image is rejected */
+  source?: DocumentSource;
 }
 
 function isElement(node: AnyNode): node is DomElement {
@@ -338,7 +342,10 @@ function placeholderAwareRuns(
   return runs.length ? runs : [createTextRun(text, formatting)];
 }
 
-async function loadImageData(source: string, basePath?: string): Promise<Buffer | undefined> {
+async function loadImageData(
+  source: string,
+  options: HtmlToDocxConversionOptions
+): Promise<Buffer | undefined> {
   if (!source) {
     return undefined;
   }
@@ -357,9 +364,11 @@ async function loadImageData(source: string, basePath?: string): Promise<Buffer 
     return fetchRemoteAsset(source);
   }
 
-  const resolved = path.isAbsolute(source)
-    ? source
-    : path.resolve(basePath ?? process.cwd(), source);
+  const resolved = resolveDocumentInput(source, 'image', {
+    dir: options.basePath ?? process.cwd(),
+    roots: options.importRoots,
+    source: options.source,
+  });
 
   try {
     return await fs.readFile(resolved);
@@ -413,14 +422,17 @@ function getHighlightStyleId(
   return undefined;
 }
 
-async function runFromImage(node: DomElement, basePath?: string): Promise<ImageRun | undefined> {
+async function runFromImage(
+  node: DomElement,
+  options: HtmlToDocxConversionOptions
+): Promise<ImageRun | undefined> {
   const attributes = node.attribs ?? {};
   const src = attributes.src;
   if (!src) {
     return undefined;
   }
 
-  const data = await loadImageData(src, basePath);
+  const data = await loadImageData(src, options);
   if (!data) {
     return undefined;
   }
@@ -480,7 +492,7 @@ async function nodesToRuns(
     }
 
     if (tagName === 'img') {
-      const image = await runFromImage(node, options.basePath);
+      const image = await runFromImage(node, options);
       if (image) {
         runs.push(image);
       }
@@ -976,7 +988,7 @@ export async function nodesToBlocks(
     }
 
     if (tagName === 'img') {
-      const image = await runFromImage(node, options.basePath);
+      const image = await runFromImage(node, options);
       if (image) {
         blocks.push(
           new Paragraph({

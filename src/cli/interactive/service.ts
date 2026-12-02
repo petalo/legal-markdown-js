@@ -15,6 +15,7 @@ import { describeUnresolvedFields, LegalMarkdownError } from '../../errors/index
 import { logger } from '../../utils/logger.js';
 import { readFileSync } from '../../utils/index.js';
 import { isSameFile } from '../../utils/output-guard.js';
+import { resolveDocumentStylesheet } from '../document-stylesheet.js';
 import {
   buildProcessingContext,
   processLegalMarkdown,
@@ -125,7 +126,11 @@ export class InteractiveService {
       const inputDir = path.dirname(inputFile);
 
       // Map interactive config to processing options
-      const processingOptions = this.mapToCliOptions(this.getConfig());
+      const processingOptions = {
+        ...this.mapToCliOptions(this.getConfig()),
+        importRoots: RESOLVED_PATHS.IMPORT_ROOTS,
+        source: { name: inputFile, text: content, path: inputFile },
+      };
 
       // PHASE 1: Build processing context (parses YAML, resolves force-commands)
       const context = await buildProcessingContext(content, processingOptions, inputDir);
@@ -137,7 +142,13 @@ export class InteractiveService {
       });
 
       // PHASE 3: Generate all formats from cached result (NO re-processing!)
-      const cssPath = context.options.cssPath ?? processingOptions.css;
+      const cssPath = context.options.cssPath
+        ? resolveDocumentStylesheet(context.options.cssPath, {
+            dir: inputDir,
+            roots: context.options.importRoots,
+            source: context.options.source,
+          })
+        : processingOptions.css;
 
       const formatGenerationOptions = buildFormatGenerationOptions(context.options, {
         outputDir,

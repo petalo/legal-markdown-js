@@ -22,6 +22,12 @@ import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js
 import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
 import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
 import { fetchRemoteAsset, isRemoteAsset } from './docx/remote-assets.js';
+import {
+  resolveDocumentInput,
+  rootsOf,
+  type DocumentScope,
+  type DocumentSource,
+} from '../../utils/path-confinement.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 
 const PAGE_SIZES: Record<'A4' | 'Letter' | 'Legal', { width: number; height: number }> = {
@@ -43,7 +49,12 @@ export interface DocxGeneratorOptions extends HtmlGeneratorOptions {
   margin?: MarginOptions;
   cssPath?: string;
   version?: string;
+  /** Directory of the document, where relative images are looked up. Default: that of the output */
   basePath?: string;
+  /** Directories outside `basePath` that local images may also come from */
+  importRoots?: readonly string[];
+  /** The document, to name file and line when an image is rejected */
+  source?: DocumentSource;
   headerTemplate?: string;
   footerTemplate?: string;
 }
@@ -114,9 +125,18 @@ function detectLogoFromCss(cssContent: string): string | null {
   return value || null;
 }
 
-async function loadLogoData(logoRef: string): Promise<Buffer | null> {
+async function loadLogoData(logoRef: string, scope: DocumentScope): Promise<Buffer | null> {
+  // The stylesheet can come from the document: its logo is confined like any other image
+  const logoPath = isRemoteAsset(logoRef)
+    ? undefined
+    : resolveDocumentInput(logoRef, 'logo', {
+        dir: RESOLVED_PATHS.IMAGES_DIR,
+        roots: rootsOf(scope),
+        source: scope.source,
+      });
+
   try {
-    if (isRemoteAsset(logoRef)) {
+    if (!logoPath) {
       const buffer = await fetchRemoteAsset(logoRef);
       if (!buffer || !isPng(buffer) || buffer.length > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
         return null;
@@ -125,7 +145,6 @@ async function loadLogoData(logoRef: string): Promise<Buffer | null> {
       return buffer;
     }
 
-    const logoPath = path.join(RESOLVED_PATHS.IMAGES_DIR, logoRef);
     const file = await fs.readFile(logoPath);
     if (!isPng(file) || file.length > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
       return null;
@@ -171,12 +190,14 @@ function buildMargins(options: DocxGeneratorOptions): IPageMarginAttributes {
 function buildConversionOptions(
   stylePreset: DocxStylesPreset,
   includeHighlighting: boolean,
-  basePath: string
+  scope: DocumentScope
 ) {
   return {
     styles: stylePreset,
     includeHighlighting,
-    basePath,
+    basePath: scope.dir,
+    importRoots: scope.roots,
+    source: scope.source,
   };
 }
 
@@ -186,13 +207,13 @@ async function createHeader(
     headerTemplate?: string;
     stylePreset: DocxStylesPreset;
     includeHighlighting: boolean;
-    basePath: string;
+    scope: DocumentScope;
   }
 ): Promise<Header> {
   if (options.headerTemplate?.trim()) {
     const blocks = await convertHtmlToDocxBlocks(
       options.headerTemplate,
-      buildConversionOptions(options.stylePreset, options.includeHighlighting, options.basePath)
+      buildConversionOptions(options.stylePreset, options.includeHighlighting, options.scope)
     );
 
     return new Header({
@@ -230,12 +251,12 @@ async function createFooter(options: {
   version?: string;
   stylePreset: DocxStylesPreset;
   includeHighlighting: boolean;
-  basePath: string;
+  scope: DocumentScope;
 }): Promise<Footer> {
   if (options.footerTemplate?.trim()) {
     const blocks = await convertHtmlToDocxBlocks(
       options.footerTemplate,
-      buildConversionOptions(options.stylePreset, options.includeHighlighting, options.basePath)
+      buildConversionOptions(options.stylePreset, options.includeHighlighting, options.scope)
     );
     return new Footer({
       children: blocks.length ? blocks : [new Paragraph({ children: [new TextRun('')] })],
@@ -313,22 +334,30 @@ export class DocxGenerator {
     const cssBundle = await resolveCssBundle(options);
     const stylePreset = adaptCssToDocxStyles(cssBundle.combined);
     const includeHighlighting = options.includeHighlighting ?? false;
-    const basePath = options.basePath ?? path.dirname(outputPath);
+    const scope: DocumentScope = {
+      dir: options.basePath ?? path.dirname(outputPath),
+      roots: options.importRoots,
+      source: options.source,
+    };
 
     const logoRef = detectLogoFromCss(cssBundle.baseCss);
-    const logoData = logoRef ? await loadLogoData(logoRef) : null;
+    const logoData = logoRef
+      ? await loadLogoData(logoRef, {
+          ...scope,
+          source: { name: options.cssPath ?? 'stylesheet', text: cssBundle.baseCss },
+        })
+      : null;
 
-    const blocks = await convertHtmlToDocxBlocks(htmlContent, {
-      styles: stylePreset,
-      includeHighlighting,
-      basePath,
-    });
+    const blocks = await convertHtmlToDocxBlocks(
+      htmlContent,
+      buildConversionOptions(stylePreset, includeHighlighting, scope)
+    );
 
     const header = await createHeader(logoData, {
       headerTemplate: options.headerTemplate,
       stylePreset,
       includeHighlighting,
-      basePath,
+      scope,
     });
 
     const footer = await createFooter({
@@ -336,7 +365,7 @@ export class DocxGenerator {
       version: options.version,
       stylePreset,
       includeHighlighting,
-      basePath,
+      scope,
     });
 
     const document = new Document({

@@ -31,6 +31,8 @@
  * @module
  */
 
+import type { DocumentSource } from './utils/path-confinement.js';
+
 // Re-export branded content format types
 export type { MarkdownString, HtmlString, PlainTextString } from './types/content-formats.js';
 export type { ProcessingContext, ProcessingOptions } from './types/pipeline.js';
@@ -54,6 +56,16 @@ export interface LegalMarkdownOptions {
    * Base path for resolving imports
    */
   basePath?: string;
+
+  /**
+   * Directories outside `basePath` that the document may also reach
+   */
+  importRoots?: readonly string[];
+
+  /**
+   * The document, to name file and line when a path is rejected
+   */
+  source?: DocumentSource;
 
   /**
    * Process only YAML front matter

@@ -10,28 +10,8 @@
  */
 
 import * as fs from 'fs';
-import * as path from 'path';
 import { OutputCollisionError } from '../errors/index.js';
-
-/**
- * Canonical form of a path that may not exist yet: the real path of its
- * deepest existing ancestor with the remaining names appended.
- */
-function canonicalPath(target: string): string {
-  const resolved = path.resolve(target);
-  const pending: string[] = [];
-  let current = resolved;
-  for (;;) {
-    try {
-      return path.join(fs.realpathSync(current), ...pending.reverse());
-    } catch {
-      const parent = path.dirname(current);
-      if (parent === current) return resolved;
-      pending.push(path.basename(current));
-      current = parent;
-    }
-  }
-}
+import { canonicalPath } from './path-confinement.js';
 
 /** True when both paths are the same file on disk, or would be once created. */
 export function isSameFile(a: string, b: string): boolean {

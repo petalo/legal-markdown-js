@@ -106,20 +106,20 @@ describe('force-commands-parser internals', () => {
     });
 
     it('should reject paths with ..', () => {
-      const result = _validateAndFilterCommands({ css: '../../../etc/passwd' });
-      expect(result.css).toBeUndefined();
+      const result = _validateAndFilterCommands({ outputPath: '../../../etc/passwd' });
+      expect(result.outputPath).toBeUndefined();
       expect(logger.warn).toHaveBeenCalledWith('Potentially unsafe path in force_commands', {
-        command: 'css',
+        command: 'outputPath',
         value: '../../../etc/passwd',
       });
     });
 
     it('should reject absolute paths', () => {
-      const result = _validateAndFilterCommands({ css: '/etc/style.css' });
-      expect(result.css).toBeUndefined();
+      const result = _validateAndFilterCommands({ outputPath: '/etc/style' });
+      expect(result.outputPath).toBeUndefined();
       expect(logger.warn).toHaveBeenCalledWith('Potentially unsafe path in force_commands', {
-        command: 'css',
-        value: '/etc/style.css',
+        command: 'outputPath',
+        value: '/etc/style',
       });
     });
   });
