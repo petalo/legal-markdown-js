@@ -12,13 +12,8 @@ import {
   processLegalMarkdown,
   createReusableLegalMarkdownProcessor,
 } from '@extensions/remark/legal-markdown-processor';
-import { fieldTracker } from '@extensions/tracking/field-tracker';
 
 describe('Legal Markdown Processor with Remark', () => {
-  beforeEach(() => {
-    // Clear field tracker before each test
-    fieldTracker.clear();
-  });
 
   describe('Basic Processing', () => {
     it('should process simple Legal Markdown content', async () => {
@@ -182,7 +177,7 @@ Delivery to {{client_name}} on {{delivery_date}}.
       expect(result.fieldReport!.totalFields).toBe(4); // client_name appears twice, plus contract_amount and delivery_date
       expect(result.fieldReport!.uniqueFields).toBe(3); // 3 unique fields: client_name, contract_amount, delivery_date
       expect(result.stats.fieldsTracked).toBe(4); // Total field occurrences including duplicates
-      expect(result.stats.pluginsUsed).toContain('remarkTemplateFields');
+      expect(result.stats.pluginsUsed).toContain('remarkValues');
 
       // Check metadata statistics - skip for now while debugging
       // expect(result.metadata['_field_tracking_stats']).toBeDefined();
@@ -281,7 +276,7 @@ As per |payment|, {{client_name}} must pay promptly.
 
       // Both plugins should have run
       expect(result.stats.pluginsUsed).toContain('remarkCrossReferences');
-      expect(result.stats.pluginsUsed).toContain('remarkTemplateFields');
+      expect(result.stats.pluginsUsed).toContain('remarkValues');
 
       // Cross-references should be processed
       expect(result.stats.crossReferencesFound).toBe(1);

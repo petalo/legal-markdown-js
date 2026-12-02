@@ -7,12 +7,6 @@ import {
   _formatMetadataValue as formatMetadataValue,
 } from '@plugins/remark/cross-references';
 
-vi.mock('@extensions/tracking/field-tracker', () => ({
-  fieldTracker: {
-    trackField: vi.fn(),
-  },
-}));
-
 vi.mock('@extensions/tracking/field-span', () => ({
   fieldSpan: vi.fn(
     (name: string, content: string, kind: string) =>

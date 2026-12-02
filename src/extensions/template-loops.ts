@@ -1,180 +1,789 @@
-import { documentDateFormat } from '../core/dates/calendar-date.js';
-import { TemplateError } from '../errors/index.js';
-import { fieldTracker } from './tracking/field-tracker.js';
-import { fieldSpan } from './tracking/field-span.js';
-import {
-  setFieldTrackingEnabled,
-  isFieldTrackingEnabled,
-  setAstFieldTrackingEnabled,
-  isAstFieldTrackingEnabled,
-  setLogicBranchHighlightingEnabled,
-} from './tracking/field-tracking-state.js';
-import { lmFieldToken } from './tracking/tracking-token.js';
-import {
-  CLAUSE_HELPER,
-  compileHandlebarsTemplate,
-  handlebarsInstance,
-} from './handlebars-engine.js';
-import { unescapeBracketLiteral } from './ast-mixin-processor.js';
-import type { YamlValue } from '../types.js';
+/**
+ * The template pass: one run of Handlebars over the assembled document.
+ *
+ * The template is parsed, checked and rewritten as a tree before it runs:
+ *
+ * - every expression that prints becomes a call of the renderer, which keeps the
+ *   value in the {@link ValueTable} of the document and prints a marker. The
+ *   result of the pass has no values in it;
+ * - what cannot be evaluated (a condition that is not one expression, a helper
+ *   that does not exist) is an error, also in a branch that does not run;
+ * - an error carries the line of the template it comes from.
+ *
+ * Everything that belongs to one document travels in the arguments: two documents
+ * can be rendered at once.
+ *
+ * @module extensions/template-loops
+ */
 
-const MAX_LOOP_ITERATIONS = 10_000;
-const MAX_NESTING_DEPTH = 10;
+import type Handlebars from 'handlebars';
+import { CalendarDate, documentDateFormat, toCalendarDate } from '../core/dates/calendar-date.js';
+import type { ValueSpan, ValueTable } from '../core/pipeline/value-table.js';
+import { LegalMarkdownError, TemplateError } from '../errors/index.js';
+import type { YamlValue } from '../types.js';
+import { splitBlanks } from '../utils/split-blanks.js';
+import { BLOCK_HELPERS, CLAUSE_HELPER, handlebarsInstance } from './handlebars-engine.js';
+import type { FieldTracker } from './tracking/field-tracker.js';
+
+/** Iterations that all the loops of a document may add up to. */
+export const MAX_LOOP_ITERATIONS = 100_000;
+
 const BLOCKED_KEYS = new Set(['__proto__', 'prototype', 'constructor']);
 
-function normalizeLeakedEmphasisSegment(segment: string): string {
-  return segment.replace(/^\*/g, '_').replace(/\*$/g, '_');
-}
-
-function normalizeVariablePath(path: string): string {
-  return path.split('.').map(normalizeLeakedEmphasisSegment).join('.');
-}
-
-function escapeHtmlAttribute(value: string): string {
-  return value
-    .replace(/&/g, '&amp;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
-}
+/** The helper that prints, and the block that tracks its content. */
+const PRINT_HELPER = '__lmPrint';
+const TRACK_HELPER = 'trackField';
 
 export { CLAUSE_HELPER };
 
-export interface LoopContext {
-  variable: string;
-  item: unknown;
-  index: number;
-  total: number;
-  parent?: LoopContext;
+/** What a render needs besides the template. */
+export interface RenderContext {
+  /** The data of the template */
+  metadata: Record<string, YamlValue>;
+  /** Keeps the values that are printed */
+  values: ValueTable;
+  /** Records the fields that are printed */
+  tracker?: FieldTracker;
+  /** Receives the name of each field without a value */
+  onUnresolved?: (name: string) => void;
+  /** Show where a loop has an empty item */
+  enableFieldTracking?: boolean;
+  /** Surround what `{{#if}}` and `{{#unless}}` print with a tracking span */
+  highlightBranches?: boolean;
 }
 
-export function detectSyntaxType(content: string): 'legacy' | 'handlebars' | 'mixed' {
-  const hasLegacy = hasLegacySyntax(content);
-  const hasHandlebars =
-    /\{\{#(each|if|unless|with)\b/.test(content) ||
-    /\{\{\/(each|if|unless|with)\}\}/.test(content) ||
-    /\{\{(?!#|\/|@)\w+\s+[^}]+\}\}/.test(content);
-
-  if (hasLegacy && hasHandlebars) return 'mixed';
-  if (hasLegacy) return 'legacy';
-  return 'handlebars';
+/** An error of a template, with the place it comes from. */
+export class LocatedTemplateError extends TemplateError {
+  constructor(
+    message: string,
+    /** 1-based line of the template */
+    readonly line: number,
+    /** For the condition of an optional clause, its position among the clauses */
+    readonly clause?: number,
+    options?: ErrorOptions
+  ) {
+    super(message, { line }, options);
+  }
 }
 
-function hasLegacySyntax(content: string): boolean {
-  const hasFunctionStyleHelpers = /\{\{\s*\w+\(/.test(content);
-  const hasMathExpressions =
-    /\{\{\s*[\w.]+\s+[+\-*/]\s+[\w.]+\s*\}\}/.test(content) ||
-    /\{\{\s*[\w.]+\s+[+\-*/]\s+\d+(?:\.\d+)?\s*\}\}/.test(content) ||
-    /\{\{\s*\d+(?:\.\d+)?\s+[+\-*/]\s+[\w.]+\s*\}\}/.test(content);
-  const hasStringConcatenation =
-    /\{\{\s*["'][^"']*["']\s*[+\-*/]\s*[\w.]+\s*\}\}/.test(content) ||
-    /\{\{\s*[\w.]+\s*[+\-*/]\s*["'][^"']*["']\s*\}\}/.test(content);
-
-  return hasFunctionStyleHelpers || hasMathExpressions || hasStringConcatenation;
+/** A node of the template, with the properties this module uses. */
+interface TemplateNode {
+  type: string;
+  loc: { start: { line: number; column: number } };
+  path: TemplateNode;
+  params: TemplateNode[];
+  hash?: { pairs: { key: string; value: TemplateNode }[] };
+  body: TemplateNode[];
+  program?: TemplateNode;
+  inverse?: TemplateNode;
+  blockParams?: string[];
+  escaped?: boolean;
+  original?: unknown;
+  parts: string[];
+  data?: boolean;
+  depth?: number;
 }
+
+/** An expression that prints. */
+interface Print {
+  kind: 'field' | 'item' | 'path' | 'helper';
+  /** The expression, as written */
+  name: string;
+  markdown: boolean;
+  /** Name of the field in the tracking span; without it there is no span */
+  field?: string;
+  /** Keys of a field, or of each field a helper reads */
+  paths: string[][];
+  /** A field of the current item only (`this.name`) */
+  own?: boolean;
+  /** A helper that only reads loop data, as in `{{add @index 1}}` */
+  isLoopData?: boolean;
+  /** For an item, the expression of its loop */
+  loop?: string;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Helper = (this: any, ...args: any[]) => unknown;
 
 /**
- * After `preprocessSimpleVariableMixins` converts `{{.}}` → `{{__lmDot}}`, this pass
- * scans for `{{#each VAR}}` blocks and injects the loop variable name as an argument,
- * producing `{{__lmDot "VAR"}}`. This lets `__lmDot` emit a qualified placeholder like
- * `[[items[2]]]` instead of the generic `[[.]]` when a missing value is encountered.
+ * Renders a template. The result has a marker in place of each value.
  *
- * Nested `{{#each}}` blocks are handled by maintaining a stack of variable paths.
+ * @throws {LocatedTemplateError} When the template is not valid or a helper fails
  */
-function injectLoopVariablePaths(content: string): string {
-  const stack: string[] = [];
+export function renderTemplate(template: string, context: RenderContext): string {
+  const content = preprocessConditionalComparisons(
+    normalizeTodayVariable(normalizeIndexes(template), documentDateFormat(context.metadata))
+  );
+  const source = new TemplateSource(template, content);
+  rejectLegacySyntax(source);
+  const prepared = new TemplatePreparation(parseTemplate(content, source), source);
+  const run = new TemplateRun(prepared, context);
 
-  return content.replace(/\{\{(?:#each\s+([\w.]+)|\/each|__lmDot)\}\}/g, (match, eachVar) => {
-    if (eachVar !== undefined) {
-      stack.push(eachVar);
-      return match;
-    }
-    if (match === '{{/each}}') {
-      stack.pop();
-      return match;
-    }
-    // match === '{{__lmDot}}'
-    if (stack.length > 0) {
-      const currentVar = stack[stack.length - 1];
-      return `{{__lmDot "${currentVar}"}}`;
-    }
-    return match;
+  return handlebarsInstance.compile(prepared.program, { noEscape: true })(context.metadata, {
+    helpers: run.helpers(),
   });
 }
 
-function processWithHandlebars(
-  content: string,
-  metadata: Record<string, YamlValue>,
-  context?: LoopContext,
-  enableFieldTracking: boolean = true,
-  astFieldTracking: boolean = false,
-  logicBranchHighlighting: boolean = false
-): string {
-  registerVariableFallbackHelper();
+/** The tags of a template as they are written, to name the one that fails. */
+class TemplateSource {
+  private tags?: { line: number; text: string }[];
 
-  if (context) {
-    let depth = 0;
-    let currentContext: LoopContext | undefined = context;
+  constructor(
+    readonly text: string,
+    /** The text that is parsed, with the same tags */
+    private readonly parsed: string
+  ) {}
 
-    while (currentContext) {
-      depth += 1;
+  error(
+    line: number,
+    reason: string,
+    details: { clause?: number; tag?: string; cause?: unknown } = {}
+  ): LocatedTemplateError {
+    const tag = details.tag ? `${shorten(details.tag)}: ` : '';
+    return new LocatedTemplateError(`${tag}${reason}`, line, details.clause, {
+      cause: details.cause,
+    });
+  }
 
-      if (depth > MAX_NESTING_DEPTH) {
-        throw new TemplateError(`Maximum template nesting depth exceeded (${MAX_NESTING_DEPTH}).`);
+  /** The tag a node of the parsed template belongs to. */
+  tagAt(loc: TemplateNode['loc']): string | undefined {
+    const { line, column } = loc.start;
+    const lines = this.parsed.split('\n');
+    const before = lines.slice(0, line - 1).reduce((length, text) => length + text.length + 1, 0);
+    let index = -1;
+    for (const match of this.parsed.matchAll(TAG)) {
+      if (match.index > before + column) break;
+      index++;
+    }
+    return this.list()[index]?.text;
+  }
+
+  lineAt(position: number): number {
+    return this.text.slice(0, position).split('\n').length;
+  }
+
+  list(): { line: number; text: string }[] {
+    if (!this.tags) {
+      this.tags = [];
+      let line = 1;
+      let position = 0;
+      for (const match of this.text.matchAll(TAG)) {
+        line += countLines(this.text.slice(position, match.index));
+        position = match.index;
+        this.tags.push({ line, text: match[0] });
       }
+    }
+    return this.tags;
+  }
+}
 
-      if (depth > MAX_LOOP_ITERATIONS) {
+/** Tags are one to one before and after the preprocessing. */
+const TAG = /\{\{~?!--[^]*?--~?\}\}|\{\{\{[^]*?\}\}\}|\{\{[^]*?\}\}/g;
+const SHOWN_TAG = 60;
+
+function countLines(text: string): number {
+  let lines = 0;
+  for (let at = text.indexOf('\n'); at >= 0; at = text.indexOf('\n', at + 1)) lines++;
+  return lines;
+}
+
+function shorten(tag: string): string {
+  const line = tag.replace(/\s+/g, ' ');
+  return line.length > SHOWN_TAG ? `${line.slice(0, SHOWN_TAG)}...` : line;
+}
+
+/** A replacement of a tag, with as many lines as it had. */
+function keepLines(tag: string, replacement: string): string {
+  const missing = countLines(tag) - countLines(replacement);
+  return missing > 0 ? replacement.replace(/\}\}$/, `${'\n'.repeat(missing)}}}`) : replacement;
+}
+
+function rejectLegacySyntax(source: TemplateSource): void {
+  for (const pattern of LEGACY_SYNTAX) {
+    const match = pattern.exec(source.text);
+    if (!match) continue;
+    const line = source.lineAt(match.index);
+    throw source.error(
+      line,
+      'Legacy template syntax detected. Please migrate to Handlebars syntax.\n' +
+        '  {{helper(arg1, arg2)}} → {{helper arg1 arg2}}\n' +
+        '  {{price * quantity}} → {{multiply price quantity}}\n' +
+        '  {{"$" + price}} → {{concat "$" price}}',
+      { tag: source.list().find(tag => tag.line >= line)?.text }
+    );
+  }
+}
+
+const LEGACY_SYNTAX = [
+  // Functions, mathematics and concatenation of strings
+  /\{\{\s*\w+\(/,
+  /\{\{\s*[\w.]+\s+[+\-*/]\s+[\w.]+\s*\}\}/,
+  /\{\{\s*["'][^"']*["']\s*[+\-*/]\s*[\w.]+\s*\}\}/,
+  /\{\{\s*[\w.]+\s*[+\-*/]\s*["'][^"']*["']\s*\}\}/,
+];
+
+function parseTemplate(content: string, source: TemplateSource): TemplateNode {
+  try {
+    return handlebarsInstance.parseWithoutProcessing(content) as unknown as TemplateNode;
+  } catch (cause) {
+    throw syntaxError(source, cause);
+  }
+}
+
+/** Finds the tag a template does not parse for. */
+function syntaxError(source: TemplateSource, cause: unknown): LocatedTemplateError {
+  const open: { line: number; text: string; name: string }[] = [];
+  for (const tag of source.list()) {
+    const [, kind, name] = /^\{\{~?\s*([#^/]?)>?\s*([^\s}~]*)/.exec(tag.text)!;
+    const isElse = kind === '' && /^else\b/.test(name);
+    if (kind === '/') {
+      const block = open.pop();
+      if (block?.name !== name) {
+        const reason = block
+          ? `it closes ${shorten(block.text)} of line ${block.line}, which is not a "${name}"`
+          : 'there is no open block for it';
+        return source.error(tag.line, reason, { tag: tag.text, cause });
+      }
+      continue;
+    }
+    // `{{^}}` is an else
+    if (kind === '^' && name === '') continue;
+    const complete = kind
+      ? `${tag.text}{{/${name}}}`
+      : isElse
+        ? `{{#if x}}${tag.text}{{/if}}`
+        : tag.text;
+    if (!parses(complete)) {
+      return source.error(tag.line, 'it is not a valid expression', { tag: tag.text, cause });
+    }
+    if (kind) open.push({ line: tag.line, text: tag.text, name });
+  }
+
+  const position = source.text.replace(TAG, tag => ' '.repeat(tag.length)).indexOf('{{');
+  if (position >= 0) {
+    const tag = source.text.slice(position).split('\n')[0];
+    return source.error(source.lineAt(position), 'there is no }} for it', { tag, cause });
+  }
+  const unclosedBlock = open.at(-1);
+  if (unclosedBlock) {
+    return source.error(unclosedBlock.line, `there is no {{/${unclosedBlock.name}}} for it`, {
+      tag: unclosedBlock.text,
+      cause,
+    });
+  }
+  const message = cause instanceof Error ? cause.message : String(cause);
+  const line = Number(/on line (\d+)|- (\d+):\d+$/.exec(message)?.slice(1).find(Boolean) ?? 1);
+  return source.error(line, 'the template is not valid', { cause });
+}
+
+/** `{{list.0.name}}`, as Handlebars writes it: `{{list.[0].name}}`. */
+function normalizeIndexes(template: string): string {
+  return template.replace(/\{\{~?\s*[\p{L}_][\p{L}\p{N}_.-]*\s*~?\}\}/gu, tag =>
+    tag.replace(/\.(\d+)(?=[.\s~}])/g, '.[$1]')
+  );
+}
+
+function parses(template: string): boolean {
+  try {
+    handlebarsInstance.parseWithoutProcessing(
+      preprocessConditionalComparisons(
+        normalizeTodayVariable(normalizeIndexes(template), undefined)
+      )
+    );
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Checks a parsed template and rewrites its printing expressions. */
+class TemplatePreparation {
+  readonly prints: Print[] = [];
+  /** The clause each helper call of a condition belongs to, by its place */
+  readonly clauseOf = new Map<string, number>();
+  private clauses = 0;
+
+  constructor(
+    readonly program: TemplateNode,
+    readonly source: TemplateSource
+  ) {
+    this.prepareProgram(program, [], new Set());
+  }
+
+  private prepareProgram(
+    program: TemplateNode | undefined,
+    loops: string[],
+    blockParams: Set<string>
+  ): void {
+    if (!program) return;
+    const inScope = program.blockParams?.length
+      ? new Set([...blockParams, ...program.blockParams])
+      : blockParams;
+    for (const node of program.body) {
+      switch (node.type) {
+        case 'MustacheStatement':
+          this.prepareMustache(node, loops, inScope);
+          break;
+        case 'BlockStatement':
+          this.prepareBlock(node, loops, inScope);
+          break;
+        case 'ContentStatement':
+        case 'CommentStatement':
+          break;
+        default:
+          throw this.error(
+            node,
+            node.type.startsWith('Partial')
+              ? 'partials are not supported; use @import'
+              : 'this syntax is not supported'
+          );
+      }
+    }
+  }
+
+  private prepareBlock(node: TemplateNode, loops: string[], blockParams: Set<string>): void {
+    const name = String(node.path.original);
+    const clause = name === CLAUSE_HELPER ? this.clauses++ : undefined;
+    const takesOne = BLOCK_HELPERS.has(name) || name === TRACK_HELPER;
+    const operands = node.params.length + (node.hash?.pairs.length ?? 0);
+    const optionPairs = node.hash?.pairs.filter(pair => pair.key === 'includeZero').length ?? 0;
+
+    if (takesOne) {
+      if (node.params.length !== 1 || operands !== 1 + optionPairs) {
+        throw this.error(node, CONDITION_HELPERS.has(name) ? ONE_CONDITION : ONE_OPERAND, clause);
+      }
+    } else if (hasHelper(name)) {
+      throw this.error(node, `"${name}" is not a block; write it as {{${name} ...}}`);
+    } else if (operands > 0) {
+      throw this.error(node, `there is no block "${name}"`);
+    }
+    this.checkOperands(node, node, CONDITION_HELPERS.has(name), clause);
+
+    const loop = name === 'each' ? String(node.params[0].original ?? '') : undefined;
+    this.prepareProgram(node.program, loop === undefined ? loops : [...loops, loop], blockParams);
+    this.prepareProgram(node.inverse, loops, blockParams);
+  }
+
+  /** Checks that every operand can be evaluated. */
+  private checkOperands(
+    node: TemplateNode,
+    tag: TemplateNode,
+    inCondition: boolean,
+    clause?: number
+  ): void {
+    if (clause !== undefined) this.clauseOf.set(placeOf(node.loc), clause);
+    const operands = [...node.params, ...(node.hash?.pairs.map(pair => pair.value) ?? [])];
+    for (const operand of operands) {
+      if (operand.type !== 'SubExpression') continue;
+      const name = String(operand.path.original);
+      if (!isHelperCall(operand)) {
+        const hint = inCondition ? `; ${ONE_CONDITION}` : '';
+        throw this.error(tag, `there is no helper "${name}"${hint}`, clause);
+      }
+      this.checkOperands(operand, tag, inCondition, clause);
+    }
+  }
+
+  private prepareMustache(node: TemplateNode, loops: string[], blockParams: Set<string>): void {
+    const { path } = node;
+    const markdown = node.escaped === false;
+    const isCall = node.params.length > 0 || node.hash !== undefined;
+    const name = literalName(path).replace(/\.\[(\d+)\]/g, '.$1');
+
+    let print: Print;
+    let value: TemplateNode;
+    if (isCall) {
+      if (!isHelperCall(node)) throw this.error(node, `there is no helper "${name}"`);
+      this.checkOperands(node, node, false);
+      const fields = new Map<string, string[]>();
+      for (const operand of node.params) collectFields(operand, blockParams, fields);
+      for (const pair of node.hash?.pairs ?? []) collectFields(pair.value, blockParams, fields);
+      const names = [...fields.keys()];
+      const field = names.length === 1 ? names[0] : name;
+      const isLoopData = names.length === 0 && readsLoopData(node);
+      print = { kind: 'helper', name, markdown, field, paths: [...fields.values()], isLoopData };
+      value = { ...node, type: 'SubExpression' };
+    } else if (path.type !== 'PathExpression') {
+      print = { kind: 'field', name, markdown, field: name, paths: [[name]] };
+      value = thisExpression(node);
+    } else if (path.parts.length === 0 && !path.data && !path.depth) {
+      print = { kind: 'item', name, markdown, field: '.', paths: [], loop: loops.at(-1) };
+      value = path;
+    } else if (path.data || path.depth || name.startsWith('./') || blockParams.has(path.parts[0])) {
+      // `@index` and the like are no field
+      const isField = !path.data || path.parts[0] === 'root';
+      const field = isField ? name.replace(/^(?:\.\.?\/|@root\.)+/, '') : undefined;
+      print = { kind: 'path', name, markdown, field, paths: [], isLoopData: isLoopVariable(path) };
+      value = path;
+    } else {
+      const own = /^this[./]/.test(name);
+      print = { kind: 'field', name, markdown, field: name, paths: [path.parts], own };
+      value = thisExpression(node);
+    }
+
+    node.params = [value, numberLiteral(node, this.prints.push(print) - 1)];
+    node.hash = undefined;
+    node.path = pathExpression(node, PRINT_HELPER, [PRINT_HELPER]);
+  }
+
+  private error(node: TemplateNode, reason: string, clause?: number): LocatedTemplateError {
+    const { line } = node.loc.start;
+    const tag = clause === undefined ? this.source.tagAt(node.loc) : undefined;
+    return this.source.error(line, reason, { clause, tag });
+  }
+}
+
+function literalName({ original, type }: TemplateNode): string {
+  if (original !== undefined) return String(original);
+  return type === 'NullLiteral' ? 'null' : 'undefined';
+}
+
+const CONDITION_HELPERS = new Set(['if', 'unless', CLAUSE_HELPER]);
+const ONE_CONDITION =
+  'a condition is a single expression: join two with && or ||, negate with !, ' +
+  'and write a helper call in parentheses, as in (and a b)';
+const ONE_OPERAND = 'it takes one operand; a helper call goes in parentheses';
+
+function placeOf(loc: TemplateNode['loc'] | undefined): string {
+  return loc ? `${loc.start.line}:${loc.start.column}` : '';
+}
+
+function hasHelper(name: string): boolean {
+  return Object.hasOwn(handlebarsInstance.helpers, name) && !HOOKS.has(name);
+}
+
+/** Handlebars keeps these among its helpers. */
+const HOOKS = new Set(['helperMissing', 'blockHelperMissing']);
+
+function isHelperCall({ path }: TemplateNode): boolean {
+  const name = String(path.original);
+  return (
+    path.type === 'PathExpression' && !path.data && hasHelper(name) && !BLOCK_HELPERS.has(name)
+  );
+}
+
+/** The fields an operand reads. */
+function collectFields(
+  operand: TemplateNode,
+  blockParams: Set<string>,
+  fields: Map<string, string[]>
+): void {
+  if (operand.type === 'SubExpression') {
+    for (const param of operand.params) collectFields(param, blockParams, fields);
+    for (const pair of operand.hash?.pairs ?? []) collectFields(pair.value, blockParams, fields);
+  } else if (
+    operand.type === 'PathExpression' &&
+    !operand.data &&
+    !operand.depth &&
+    operand.parts.length > 0 &&
+    !blockParams.has(operand.parts[0])
+  ) {
+    fields.set(String(operand.original), operand.parts);
+  }
+}
+
+/** Whether an expression reads `@index` or another variable of a loop. */
+function readsLoopData(node: TemplateNode): boolean {
+  return [...node.params, ...(node.hash?.pairs.map(pair => pair.value) ?? [])].some(operand =>
+    operand.type === 'SubExpression' ? readsLoopData(operand) : isLoopVariable(operand)
+  );
+}
+
+function isLoopVariable({ data, parts }: TemplateNode): boolean {
+  return data === true && ['index', 'first', 'last'].includes(parts[0]);
+}
+
+function pathExpression(node: TemplateNode, original: string, parts: string[]): TemplateNode {
+  const { loc } = node;
+  return { type: 'PathExpression', data: false, depth: 0, parts, original, loc } as TemplateNode;
+}
+
+function thisExpression(node: TemplateNode): TemplateNode {
+  return pathExpression(node, 'this', []);
+}
+
+function numberLiteral(node: TemplateNode, value: number): TemplateNode {
+  return {
+    type: 'NumberLiteral',
+    value,
+    original: value,
+    loc: node.loc,
+  } as unknown as TemplateNode;
+}
+
+/** One run of a template: the helpers that know the document. */
+class TemplateRun {
+  private iterations = 0;
+  private branches = 0;
+
+  constructor(
+    private readonly prepared: TemplatePreparation,
+    private readonly context: RenderContext
+  ) {}
+
+  helpers(): Record<string, Handlebars.HelperDelegate> {
+    const { each, blockHelperMissing } = handlebarsInstance.helpers;
+    const all: Record<string, Helper> = {
+      ...handlebarsInstance.helpers,
+      each: this.counting(each),
+      blockHelperMissing: this.counting(blockHelperMissing),
+    };
+    const { values, highlightBranches } = this.context;
+    const print = this.print.bind(this);
+    const { prints } = this.prepared;
+    all[PRINT_HELPER] = function (value: unknown, id: number, options: Handlebars.HelperOptions) {
+      return print(prints[id], value, this, options);
+    };
+    all[TRACK_HELPER] = function (name: unknown, options: Handlebars.HelperOptions) {
+      const span: ValueSpan = { field: String(name), kind: 'imported' };
+      return values.add({ type: 'start', span }) + options.fn(this) + values.add({ type: 'end' });
+    };
+    if (highlightBranches) {
+      all.if = this.highlighting('if', all.if);
+      all.unless = this.highlighting('unless', all.unless);
+    }
+    return Object.fromEntries(
+      Object.entries(all).map(([name, helper]) => [name, this.locating(name, helper)])
+    );
+  }
+
+  /** Gives the errors of a helper the place of the call. */
+  private locating(name: string, helper: Helper): Handlebars.HelperDelegate {
+    const { source, clauseOf } = this.prepared;
+    return function (this: unknown, ...args: unknown[]) {
+      try {
+        return helper.apply(this, args);
+      } catch (cause) {
+        if (cause instanceof LocatedTemplateError) throw cause;
+        const { loc } = args.at(-1) as { loc?: TemplateNode['loc'] };
+        const isMessage = cause instanceof Error && !(cause instanceof TypeError);
+        const isOurs = cause instanceof LegalMarkdownError;
+        const operands = args.slice(0, -1).map(describe).join(', ') || 'no operand';
+        const reason = isOurs
+          ? cause.message
+          : `it cannot work with ${operands}${isMessage ? ` (${cause.message})` : ''}`;
+        const line = loc?.start.line ?? 1;
+        const clause = clauseOf.get(placeOf(loc));
+        const isBlock = BLOCK_HELPERS.has(name);
+        throw source.error(line, isBlock ? reason : `error in the helper "${name}": ${reason}`, {
+          clause,
+          tag: clause === undefined && loc ? source.tagAt(loc) : undefined,
+          cause,
+        });
+      }
+    };
+  }
+
+  /** Counts the iterations of a block. */
+  private counting(helper: Helper): Helper {
+    const count = (): void => {
+      if (++this.iterations > MAX_LOOP_ITERATIONS) {
         throw new TemplateError(
-          `Maximum loop iteration guard exceeded (${MAX_LOOP_ITERATIONS}) while resolving context depth.`
+          `the loops of the document add up to more than ${MAX_LOOP_ITERATIONS} iterations`
         );
       }
-
-      currentContext = currentContext.parent;
-    }
-  }
-
-  const preprocessedContent = injectLoopVariablePaths(
-    preprocessSimpleVariableMixins(
-      preprocessConditionalComparisons(
-        normalizeTodayVariable(content, documentDateFormat(metadata))
-      )
-    )
-  );
-
-  const handlebarsData: Record<string, YamlValue> = {
-    ...metadata,
-  };
-
-  if (typeof metadata.locale === 'string' && metadata.locale.trim()) {
-    handlebarsData.locale = metadata.locale;
-  }
-
-  if (context) {
-    handlebarsData['@index'] = context.index;
-    handlebarsData['@total'] = context.total;
-    handlebarsData['@first'] = context.index === 0;
-    handlebarsData['@last'] = context.index === context.total - 1;
-
-    if (context.parent) {
-      handlebarsData['@parent'] = {
-        ...metadata,
-        '@index': context.parent.index,
-        '@total': context.parent.total,
+    };
+    return function (context: unknown, options: Handlebars.HelperOptions) {
+      const fn: Handlebars.TemplateDelegate = (...args) => {
+        count();
+        return options.fn(...args);
       };
+      return helper.call(this, context, { ...options, fn });
+    };
+  }
+
+  /** Surrounds the branch that `{{#if}}` or `{{#unless}}` prints with a tracking span. */
+  private highlighting(name: 'if' | 'unless', helper: Helper): Helper {
+    const highlight = (text: string, result: boolean): string => this.highlight(text, name, result);
+    return function (condition: unknown, options: Handlebars.HelperOptions) {
+      // As the helper of Handlebars decides it
+      const isFalsy = !condition && !options.hash.includeZero;
+      const isTruthy = !isFalsy && !handlebarsInstance.Utils.isEmpty(condition);
+      const rendered = String(helper.call(this, condition, options) ?? '');
+      return highlight(rendered, name === 'if' ? isTruthy : !isTruthy);
+    };
+  }
+
+  private highlight(rendered: string, helper: string, result: boolean): string {
+    const [before, text, after] = splitBlanks(rendered);
+    if (!text) return rendered;
+
+    const { values } = this.context;
+    this.branches += 1;
+    const span: ValueSpan = {
+      field: `logic.branch.${this.branches}`,
+      kind: 'highlight',
+      attributes: { 'data-logic-helper': helper, 'data-logic-result': String(result) },
+    };
+    const wrap = (content: string): string =>
+      values.add({ type: 'start', span }) + content + values.add({ type: 'end' });
+
+    if (!STRUCTURE.test(text)) return before + wrap(text) + after;
+
+    // Line by line, after what gives the line its structure
+    let fence = '';
+    const lines = text.split('\n').map(line => {
+      const marker = /^\s*(`{3,}|~{3,})/.exec(line)?.[1] ?? '';
+      if (fence) {
+        if (marker.startsWith(fence)) fence = '';
+        return line;
+      }
+      if (marker) {
+        fence = marker;
+        return line;
+      }
+      if (!line.trim() || /^\s*\||^\s*[-*_]{3,}\s*$/.test(line)) return line;
+      const prefix = LINE_PREFIX.exec(line)?.[0] ?? '';
+      const body = line.slice(prefix.length);
+      return body.trim() ? prefix + wrap(body) : line;
+    });
+    return before + lines.join('\n') + after;
+  }
+
+  private print(
+    print: Print,
+    value: unknown,
+    scope: unknown,
+    options: Handlebars.HelperOptions
+  ): string {
+    const root = options.data?.root as Record<string, YamlValue>;
+    switch (print.kind) {
+      case 'field':
+        return this.printField(print, value, root);
+      case 'item':
+        return this.printItem(print, value, options.data?.index as number | undefined);
+      case 'path':
+        if (print.isLoopData) return String(value ?? '');
+        if (print.field && value !== undefined) this.track(print.field, value);
+        return this.write(print, value, 'imported');
+      case 'helper':
+        // The number of an item is part of the text: `{{add @index 1}}. Title` is a list
+        if (print.isLoopData && typeof value === 'number') return String(value);
+        for (const path of print.paths) {
+          const operand = valueAt(scope, path);
+          if (operand !== undefined) this.track(path.join('.'), operand);
+        }
+        return this.write(print, value, 'highlight');
     }
   }
 
-  setFieldTrackingEnabled(enableFieldTracking);
-  setAstFieldTrackingEnabled(Boolean(astFieldTracking));
-  setLogicBranchHighlightingEnabled(Boolean(logicBranchHighlighting));
-  const result = compileHandlebarsTemplate(preprocessedContent, handlebarsData);
+  private printField(print: Print, scope: unknown, root: Record<string, YamlValue>): string {
+    const [path] = print.paths;
+    const isRoot = scope === root;
+    let value = valueAt(scope, path);
+    if (value === undefined && !isRoot && !print.own) value = valueAt(root, path);
 
-  if (enableFieldTracking) {
-    return applyFieldTrackingToOutput(result, metadata);
+    const isMissing = isRoot
+      ? value === undefined || value === null || isBlank(value) || isPlaceholder(value)
+      : value === undefined;
+    this.track(print.name, isMissing && isPlaceholder(value) ? undefined : value);
+    if (!isMissing) return this.write(print, value, 'imported');
+
+    this.context.onUnresolved?.(print.name);
+    const literal = print.markdown ? `{{{${print.name}}}}` : `{{${print.name}}}`;
+    return this.write(print, literal, 'missing');
   }
 
-  return result;
+  private printItem(print: Print, item: unknown, index: number | undefined): string {
+    if (item !== undefined && item !== null && item !== '') {
+      return this.write(print, item, 'imported');
+    }
+    if (!this.context.enableFieldTracking) return '';
+    const place = print.loop && index !== undefined ? `${print.loop}[${index}]` : '.';
+    return this.write(print, `[[${place}]]`, 'missing');
+  }
+
+  private track(name: string, value: unknown): void {
+    this.context.tracker?.trackField(name, {
+      value: value as YamlValue,
+      originalValue: `{{${name}}}`,
+    });
+  }
+
+  /** Keeps a value and returns its marker. */
+  private write(print: Print, value: unknown, kind: ValueSpan['kind']): string {
+    const text = valueToText(value);
+    if (text === '') return '';
+    const span = print.field === undefined ? undefined : { field: print.field, kind };
+    return this.context.values.add({ type: 'value', text, markdown: print.markdown, span });
+  }
+}
+
+/** What gives a line its structure, when it is at the start. */
+const LINE_PREFIX = /^(?:\s{0,3}#{1,6}\s+|\s*l{1,9}\.\s+|\s*[-*+]\s+|\s*\d+\.\s+|\s*>\s?)/;
+const STRUCTURE = new RegExp(`${LINE_PREFIX.source}|^\\s*(?:\`{3}|~{3}|\\|)`, 'm');
+
+/** A value, for an error message. */
+function describe(value: unknown): string {
+  if (value === undefined) return 'a missing value';
+  if (value instanceof CalendarDate) return value.toISO();
+  const text = JSON.stringify(value) ?? String(value);
+  return text.length > SHOWN_TAG ? `${text.slice(0, SHOWN_TAG)}...` : text;
+}
+
+function valueToText(value: unknown): string {
+  if (value === undefined || value === null) return '';
+  if (value instanceof Date) return String(toCalendarDate(value));
+  if (typeof value !== 'string') return String(value);
+  // `\[text\]` is how a document writes a value with brackets
+  return value.startsWith('\\[') && value.endsWith('\\]') ? `[${value.slice(2, -2)}]` : value;
+}
+
+function isBlank(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() === '';
+}
+
+/** `[To be defined]`: a value that is still missing. */
+function isPlaceholder(value: unknown): boolean {
+  return typeof value === 'string' && /^\[.*\]$/.test(value);
+}
+
+/** The value at some keys of an object, through its own properties only. */
+export function valueAt(scope: unknown, path: string[]): unknown {
+  let current = scope;
+  for (const key of path) {
+    if (
+      current === null ||
+      typeof current !== 'object' ||
+      current instanceof Date ||
+      current instanceof CalendarDate ||
+      BLOCKED_KEYS.has(key) ||
+      (Array.isArray(current) && !/^\d+$/.test(key)) ||
+      !Object.hasOwn(current, key)
+    ) {
+      return undefined;
+    }
+    current = (current as Record<string, unknown>)[key];
+  }
+  return current;
+}
+
+/**
+ * Why a condition cannot be evaluated, or `undefined` when it can.
+ *
+ * The condition is read as `{{#if}}` reads it. A field that does not exist is
+ * false, so it is not a problem; a syntax error or an unknown helper is.
+ */
+export function conditionProblem(condition: string): string | undefined {
+  const template = preprocessConditionalComparisons(
+    normalizeTodayVariable(`{{#${CLAUSE_HELPER} ${condition}}}{{/${CLAUSE_HELPER}}}`, undefined)
+  );
+  let block: TemplateNode;
+  try {
+    block = handlebarsInstance.parse(template).body[0] as unknown as TemplateNode;
+  } catch {
+    return 'it is not a valid expression';
+  }
+  if (block.params?.length !== 1 || block.hash || block.program?.blockParams) {
+    return 'it is not a single expression; a helper call goes in parentheses';
+  }
+  return unknownHelper(block.params[0]);
+}
+
+function unknownHelper(operand: TemplateNode): string | undefined {
+  if (operand.type !== 'SubExpression') return undefined;
+  if (!isHelperCall(operand)) return `there is no helper "${String(operand.path.original)}"`;
+  return operand.params.map(unknownHelper).find(problem => problem !== undefined);
 }
 
 function preprocessConditionalComparisons(content: string): string {
@@ -188,7 +797,7 @@ function preprocessConditionalComparisons(content: string): string {
       return match;
     }
 
-    return `{{${tagPrefix} ${preprocessedExpression}}}`;
+    return keepLines(match, `{{${tagPrefix} ${preprocessedExpression}}}`);
   });
 }
 
@@ -240,49 +849,6 @@ function toConditionalOperand(operand: string): string {
   // `(helper arg)` and `(today)` are calls: without the parentheses they are not
   const isCall = /\s/.test(trimmed.replace(/"[^"]*"|'[^']*'/g, '')) || trimmed === 'today';
   return isCall ? `(${trimmed})` : trimmed;
-}
-
-/** An optional clause without text, as a block of the template. */
-export function clauseTag(condition: string): string {
-  return `{{#${CLAUSE_HELPER} ${condition}}}{{/${CLAUSE_HELPER}}}`;
-}
-
-/**
- * Why a condition cannot be evaluated, or `undefined` when it can.
- *
- * The condition is read as `{{#if}}` reads it. A field that does not exist is
- * false, so it is not a problem; a syntax error or an unknown helper is.
- */
-export function conditionProblem(condition: string): string | undefined {
-  const template = preprocessConditionalComparisons(
-    normalizeTodayVariable(clauseTag(condition), undefined)
-  );
-  let block: TemplateNode;
-  try {
-    block = handlebarsInstance.parse(template).body[0] as unknown as TemplateNode;
-  } catch {
-    return 'it is not a valid expression';
-  }
-  if (block.params?.length !== 1 || block.hash || block.program?.blockParams) {
-    return 'it is not a single expression; a helper call goes in parentheses';
-  }
-  return unknownHelper(block.params[0]);
-}
-
-/** The parts of a Handlebars AST node that {@link conditionProblem} reads. */
-interface TemplateNode {
-  type: string;
-  path?: { original?: string };
-  params?: TemplateNode[];
-  hash?: unknown;
-  program?: { blockParams?: unknown };
-}
-
-function unknownHelper({ type, path, params = [] }: TemplateNode): string | undefined {
-  if (type !== 'SubExpression') return undefined;
-  const name = path?.original ?? '';
-  if (!Object.hasOwn(handlebarsInstance.helpers, name)) return `there is no helper "${name}"`;
-  return params.map(unknownHelper).find(problem => problem !== undefined);
 }
 
 function stripOuterParentheses(value: string): string {
@@ -411,7 +977,7 @@ function normalizeTodayVariable(content: string, dateFormat: string | undefined)
   return content.replace(/\{\{([^{}]+)\}\}/g, (match, expression) => {
     const wrappedTodayExpression = normalizeWrappedTodayExpression(expression, dateFormat);
     if (wrappedTodayExpression) {
-      return `{{${wrappedTodayExpression}}}`;
+      return keepLines(match, `{{${wrappedTodayExpression}}}`);
     }
 
     const trimmed = expression.trim();
@@ -424,252 +990,10 @@ function normalizeTodayVariable(content: string, dateFormat: string | undefined)
   });
 }
 
-let variableFallbackHelperRegistered = false;
-
-interface HandlebarsHelperData {
-  index?: number;
-  root?: Record<string, YamlValue>;
-}
-
-interface HandlebarsHelperOptionsLike {
-  data?: HandlebarsHelperData;
-}
-
-function registerVariableFallbackHelper(): void {
-  if (variableFallbackHelperRegistered) return;
-
-  handlebarsInstance.registerHelper(
-    '__lmDot',
-    function (
-      this: unknown,
-      pathOrOptions: string | HandlebarsHelperOptionsLike,
-      maybeOptions?: HandlebarsHelperOptionsLike
-    ) {
-      const hasPath = typeof pathOrOptions === 'string';
-      const options = hasPath ? maybeOptions : pathOrOptions;
-      const loopVarPath = hasPath ? pathOrOptions : undefined;
-      // Handlebars stores loop data as `data.index` (not `data['@index']`);
-      // the `@` prefix is template-syntax only, not the data key.
-      const loopIndex = options?.data?.index;
-
-      const rawValue = this === null || this === undefined ? '' : String(this);
-      if (!isFieldTrackingEnabled()) return unescapeBracketLiteral(rawValue) ?? rawValue;
-      const isEmpty = rawValue === '';
-
-      let displayValue: string;
-      if (isEmpty) {
-        displayValue =
-          loopVarPath !== undefined && loopIndex !== undefined
-            ? `[[${loopVarPath}[${loopIndex}]]]`
-            : '[[.]]';
-      } else {
-        displayValue = unescapeBracketLiteral(rawValue) ?? rawValue;
-      }
-
-      const kind = isEmpty ? 'missing' : 'imported';
-      const tokenized = isAstFieldTrackingEnabled();
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SafeString not directly importable from instance
-      return new (handlebarsInstance as any).SafeString(
-        tokenized ? lmFieldToken('.', displayValue, kind) : fieldSpan('.', displayValue, kind)
-      );
-    }
-  );
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- Handlebars injects `this` and `options` as untyped context objects
-  handlebarsInstance.registerHelper('__lmVar', function (this: any, path: string, options: any) {
-    const root = options?.data?.root as Record<string, YamlValue> | undefined;
-
-    const normalizedPath = normalizeVariablePath(path);
-    const shouldResolveAtRoot =
-      normalizedPath !== path ||
-      /^[_*]/.test(path) ||
-      /[_*]$/.test(path) ||
-      /\.[_*]/.test(path) ||
-      /[_*]\./.test(path);
-
-    if (root && this === root && !shouldResolveAtRoot) {
-      return `{{${path}}}`;
-    }
-
-    const contextValue = resolvePath(this as Record<string, YamlValue>, normalizedPath);
-    if (contextValue !== undefined) {
-      if (typeof contextValue === 'string') {
-        const displayValue = unescapeBracketLiteral(contextValue) ?? contextValue;
-        if (isFieldTrackingEnabled()) {
-          const tokenized = isAstFieldTrackingEnabled();
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SafeString not directly importable from instance
-          return new (handlebarsInstance as any).SafeString(
-            tokenized
-              ? lmFieldToken(path, displayValue, 'imported')
-              : fieldSpan(path, displayValue, 'imported')
-          );
-        }
-        return displayValue;
-      }
-      if (typeof contextValue === 'number' && isFieldTrackingEnabled()) {
-        const tokenized = isAstFieldTrackingEnabled();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SafeString not directly importable from instance
-        return new (handlebarsInstance as any).SafeString(
-          tokenized
-            ? lmFieldToken(path, String(contextValue), 'imported')
-            : fieldSpan(path, String(contextValue), 'imported')
-        );
-      }
-      return contextValue;
-    }
-
-    const rootValue = root ? resolvePath(root, normalizedPath) : undefined;
-    if (rootValue !== undefined) {
-      if (typeof rootValue === 'string') {
-        const displayValue = unescapeBracketLiteral(rootValue) ?? rootValue;
-        if (isFieldTrackingEnabled()) {
-          const tokenized = isAstFieldTrackingEnabled();
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SafeString not directly importable from instance
-          return new (handlebarsInstance as any).SafeString(
-            tokenized
-              ? lmFieldToken(path, displayValue, 'imported')
-              : fieldSpan(path, displayValue, 'imported')
-          );
-        }
-        return displayValue;
-      }
-      if (typeof rootValue === 'number' && isFieldTrackingEnabled()) {
-        const tokenized = isAstFieldTrackingEnabled();
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any -- SafeString not directly importable from instance
-        return new (handlebarsInstance as any).SafeString(
-          tokenized
-            ? lmFieldToken(path, String(rootValue), 'imported')
-            : fieldSpan(path, String(rootValue), 'imported')
-        );
-      }
-      return rootValue;
-    }
-
-    return `{{${path}}}`;
-  });
-
-  variableFallbackHelperRegistered = true;
-}
-
-function preprocessSimpleVariableMixins(content: string): string {
-  let iterationCount = 0;
-
-  return content.replace(/\{\{([^{}]+)\}\}/g, (match, expression) => {
-    iterationCount += 1;
-
-    if (iterationCount > MAX_LOOP_ITERATIONS) {
-      throw new TemplateError(
-        `Maximum template preprocessing iterations exceeded (${MAX_LOOP_ITERATIONS}).`
-      );
-    }
-
-    const trimmed = expression.trim();
-
-    // {{.}} and {{this}} are loop context references - route through __lmDot
-    // so the helper can emit field-tracking spans when enableFieldTracking is on.
-    if (trimmed === '.' || trimmed === 'this') {
-      return '{{__lmDot}}';
-    }
-
-    if (
-      !trimmed ||
-      trimmed.startsWith('#') ||
-      trimmed.startsWith('/') ||
-      trimmed === 'else' ||
-      trimmed.startsWith('!') ||
-      trimmed.startsWith('>') ||
-      trimmed.startsWith('&') ||
-      /\s/.test(trimmed) ||
-      trimmed.startsWith('@') ||
-      trimmed.startsWith('../') ||
-      trimmed.startsWith('./')
-    ) {
-      return match;
-    }
-
-    if (!/^[A-Za-z0-9_.\-*]+$/.test(trimmed)) {
-      return match;
-    }
-
-    return `{{__lmVar "${normalizeVariablePath(trimmed).replace(/"/g, '\\"')}"}}`;
-  });
-}
-
-function applyFieldTrackingToOutput(content: string, metadata: Record<string, YamlValue>): string {
-  Object.keys(metadata).forEach(key => {
-    const value = metadata[key];
-    if (typeof value === 'string' || typeof value === 'number') {
-      const valueStr = String(value);
-      const escapedValueForAttribute = escapeHtmlAttribute(valueStr);
-
-      if (content.includes(valueStr) || content.includes(escapedValueForAttribute)) {
-        fieldTracker.trackField(key, { value, hasLogic: false });
-      }
-    }
-  });
-
-  return content;
-}
-
-export function processTemplateLoops(
-  content: string,
-  metadata: Record<string, YamlValue>,
-  context?: LoopContext,
-  enableFieldTracking: boolean = true,
-  astFieldTracking: boolean = false,
-  logicBranchHighlighting: boolean = false
-): string {
-  if (hasLegacySyntax(content)) {
-    throw new TemplateError(
-      'Legacy template syntax detected. Please migrate to Handlebars syntax.\n' +
-        '  {{helper(arg1, arg2)}} → {{helper arg1 arg2}}\n' +
-        '  {{price * quantity}} → {{multiply price quantity}}\n' +
-        '  {{"$" + price}} → {{concat "$" price}}'
-    );
-  }
-
-  return processWithHandlebars(
-    content,
-    metadata,
-    context,
-    enableFieldTracking,
-    astFieldTracking,
-    logicBranchHighlighting
-  );
-}
-
 // Exported for testing - not part of public API
 export {
-  processWithHandlebars as _processWithHandlebars,
   preprocessConditionalComparisons as _preprocessConditionalComparisons,
   preprocessConditionalExpression as _preprocessConditionalExpression,
   stripOuterParentheses as _stripOuterParentheses,
   splitAtTopLevelOperator as _splitAtTopLevelOperator,
-  registerVariableFallbackHelper as _registerVariableFallbackHelper,
-  preprocessSimpleVariableMixins as _preprocessSimpleVariableMixins,
-  applyFieldTrackingToOutput as _applyFieldTrackingToOutput,
 };
-
-export function resolvePath(obj: Record<string, YamlValue>, path: string): YamlValue | undefined {
-  const keys = normalizeVariablePath(path).split('.');
-  let current: YamlValue = obj;
-
-  for (const key of keys) {
-    if (BLOCKED_KEYS.has(key)) {
-      return undefined;
-    }
-
-    if (
-      current !== null &&
-      typeof current === 'object' &&
-      !Array.isArray(current) &&
-      Object.prototype.hasOwnProperty.call(current, key)
-    ) {
-      current = (current as Record<string, YamlValue>)[key];
-    } else {
-      return undefined;
-    }
-  }
-
-  return current;
-}

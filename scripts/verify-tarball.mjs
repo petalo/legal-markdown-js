@@ -130,7 +130,7 @@ try {
             if (value === undefined) failures.push(spec + ': export ' + name + ' is undefined');
           }
           for (const name of ['processLegalMarkdown', 'generateHtml', 'generatePdf', 'generatePdfVersions',
-            'generateDocx', 'generateDocxVersions', 'asMarkdown', 'fieldTracker', 'htmlGenerator',
+            'generateDocx', 'generateDocxVersions', 'asMarkdown', 'FieldTracker', 'htmlGenerator',
             'pdfGenerator', 'docxGenerator']) {
             if (typeof m[name] !== 'function' && typeof m[name] !== 'object') {
               failures.push(spec + ': missing export ' + name);

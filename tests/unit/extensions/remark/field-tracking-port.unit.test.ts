@@ -7,12 +7,10 @@
  */
 
 import { processLegalMarkdown } from '@extensions/remark/legal-markdown-processor';
-import { fieldTracker, FieldStatus } from '@extensions/tracking/field-tracker';
+import { FieldStatus } from '@extensions/tracking/field-tracker';
+import { usedFields } from '../../../utils/process-document';
 
 describe('Remark Field Tracking Port', () => {
-  beforeEach(() => {
-    fieldTracker.clear();
-  });
 
   describe('Basic Field Tracking', () => {
     it('should track filled fields correctly', async () => {
@@ -26,7 +24,7 @@ Hello, {{client_name}}!`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.size).toBe(1);
       
       const field = fields.get('client_name');
@@ -48,8 +46,8 @@ Contact: {{email}}, {{phone}}, {{address}}`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
-      const emptyFields = fieldTracker.getFieldsByStatus(FieldStatus.EMPTY);
+      const fields = usedFields(result);
+      const emptyFields = [...usedFields(result).values()].filter(field => field.status === FieldStatus.EMPTY);
       
       // Check each field individually first
       const emailField = fields.get('email');
@@ -90,10 +88,10 @@ As specified in |payment|, payment is due.`;
         enableFieldTracking: true
       });
 
-      const logicFields = fieldTracker.getFieldsByStatus(FieldStatus.LOGIC);
+      const logicFields = [...usedFields(result).values()].filter(field => field.status === FieldStatus.LOGIC);
       expect(logicFields.length).toBeGreaterThan(0);
       
-      const crossRefField = Array.from(fieldTracker.getFields().values())
+      const crossRefField = Array.from(usedFields(result).values())
         .find(f => f.hasLogic === true);
       expect(crossRefField).toBeDefined();
       expect(crossRefField!.hasLogic).toBe(true);
@@ -114,7 +112,7 @@ Content: {{filled_field}}, {{empty_field}}, {{null_field}}, {{undefined_field}}`
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.get('filled_field')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('empty_field')?.status).toBe(FieldStatus.EMPTY);
       expect(fields.get('null_field')?.status).toBe(FieldStatus.EMPTY);
@@ -135,7 +133,7 @@ Status: {{is_active}}, Count: {{count}}, Zero: {{zero_value}}, False: {{false_va
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.get('is_active')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('count')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('zero_value')?.status).toBe(FieldStatus.FILLED);
@@ -207,7 +205,7 @@ Client: {{client.name}}, Street: {{client.address.street}}`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.has('client.name')).toBe(true);
       expect(fields.has('client.address.street')).toBe(true);
       expect(fields.get('client.name')?.value).toBe('Acme Corp');
@@ -229,7 +227,7 @@ Simple: {{name}}, Complex: {{company.name}}, Founded: {{company.info.founded}}`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.size).toBe(3);
       expect(fields.get('name')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('company.name')?.status).toBe(FieldStatus.FILLED);
@@ -253,13 +251,13 @@ Reference: |intro| and |background|`;
         enableFieldTracking: true
       });
 
-      const logicFields = Array.from(fieldTracker.getFields().values())
+      const logicFields = Array.from(usedFields(result).values())
         .filter(f => f.hasLogic === true);
       
       expect(logicFields.length).toBeGreaterThan(0);
       
       // Should have cross-reference entries
-      const crossRefFields = Array.from(fieldTracker.getFields().keys())
+      const crossRefFields = Array.from(usedFields(result).keys())
         .filter(key => key.startsWith('crossref.'));
       expect(crossRefFields.length).toBe(2);
     });
@@ -419,7 +417,7 @@ As per |payment|, terms apply.`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       
       // Should track regular fields
       expect(fields.has('client_name')).toBe(true);
@@ -450,20 +448,20 @@ name: Second Doc
 Document: {{name}}`;
 
       // Process first document
-      await processLegalMarkdown(content1, {
+      const first = await processLegalMarkdown(content1, {
         enableFieldTracking: true
       });
 
-      const fieldsAfterFirst = fieldTracker.getFields().size;
+      expect(usedFields(first).size).toBe(1);
 
       // Process second document (should clear and start fresh)
-      await processLegalMarkdown(content2, {
+      const second = await processLegalMarkdown(content2, {
         enableFieldTracking: true
       });
 
-      const fieldsAfterSecond = fieldTracker.getFields().size;
+      const fieldsAfterSecond = usedFields(second).size;
 
-      // Each processing should start fresh due to fieldTracker.clear()
+      // Each processing should start fresh 
       expect(fieldsAfterSecond).toBe(1);
     });
   });
@@ -481,7 +479,7 @@ Value: {{undefined_in_yaml}}, Missing: {{completely_missing}}`;
       });
 
       // Should not crash and should track both as empty
-      const emptyFields = fieldTracker.getFieldsByStatus(FieldStatus.EMPTY);
+      const emptyFields = [...usedFields(result).values()].filter(field => field.status === FieldStatus.EMPTY);
       expect(emptyFields.length).toBe(2);
     });
 
@@ -499,7 +497,7 @@ Zero: {{zero}}, False: {{false_val}}, Empty: {{empty_string}}, Null: {{null_val}
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       
       // 0 and false are truthy values for field purposes
       expect(fields.get('zero')?.status).toBe(FieldStatus.FILLED);

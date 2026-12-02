@@ -14,14 +14,19 @@
 
 import type { Node } from 'mdast';
 import { visit } from 'unist-util-visit';
+import { ProcessingError } from '../../errors/index.js';
 import { scanMarkdown, type CodeSpan } from '../utils/markdown-scan.js';
+import { VALUE_ALPHABET_SIZE } from './value-table.js';
 
 const PUNCTUATION = '!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~';
 
 /** `\{{field}}` and `\{{{field}}}`; with two backslashes the first one is the escaped one. */
 const ESCAPED_TEMPLATE = /(?<!\\)\\(\{\{\{[^{}]+\}\}\}|\{\{[^{}]+\}\})/g;
 
-const PRIVATE_USE = /[-]/g;
+const NON_ASCII = /[\u0080-\uffff]/g;
+
+/** How many characters are kept for other steps, besides the ones of the mask. */
+const RESERVED = 3 + VALUE_ALPHABET_SIZE;
 
 /** A text with its literal parts masked. */
 export interface LiteralText {
@@ -29,6 +34,8 @@ export interface LiteralText {
   content: string;
   /** Character that is not in the document, for the marks of other steps */
   mark: string;
+  /** Characters neither in the document nor in its values, for the value markers */
+  valueAlphabet: string[];
   /** Puts the masked characters of a string back */
   restore(text: string): string;
   /**
@@ -49,9 +56,9 @@ export interface LiteralText {
  * @param values - What the templates may print, where the private characters must not be
  */
 export function maskLiteralText(text: string, values: unknown = {}): LiteralText {
-  const characters = privateCharacters(text, values, PUNCTUATION.length + 3);
+  const characters = privateCharacters(text, values, PUNCTUATION.length + RESERVED);
   const mark = characters[PUNCTUATION.length];
-  const [openBrace, closeBrace] = characters.slice(PUNCTUATION.length + 1);
+  const [openBrace, closeBrace, ...valueAlphabet] = characters.slice(PUNCTUATION.length + 1);
   const toMask = new Map([...PUNCTUATION].map((char, index) => [char, characters[index]]));
   const toOriginal = new Map([...toMask].map(([char, masked]) => [masked, char]));
 
@@ -83,6 +90,7 @@ export function maskLiteralText(text: string, values: unknown = {}): LiteralText
   return {
     content,
     mark,
+    valueAlphabet,
     restore,
     hideTemplates: (text, clauseHelper) =>
       text.replace(
@@ -100,27 +108,36 @@ export function maskLiteralText(text: string, values: unknown = {}): LiteralText
   };
 }
 
-/** Private use characters found neither in the text nor in the values. */
+/** Characters found neither in the text nor in the values. */
 function privateCharacters(text: string, values: unknown, count: number): string[] {
-  const used = new Set<string>();
-  for (const char of text.match(PRIVATE_USE) ?? []) used.add(char);
-  collectPrivateCharacters(values, used, new Set());
+  const used = new Set<string>(text.match(NON_ASCII));
+  collectCharacters(values, used, new Set());
   const free: string[] = [];
-  for (let code = 0xe000; code <= 0xf8ff && free.length < count; code++) {
-    const char = String.fromCharCode(code);
-    if (!used.has(char)) free.push(char);
+  // The private use area, or the Yi syllables in a document that uses all of it
+  for (const [first, last] of [
+    [0xe000, 0xf8ff],
+    [0xa000, 0xa48c],
+  ]) {
+    for (let code = first; code <= last && free.length < count; code++) {
+      const char = String.fromCharCode(code);
+      if (!used.has(char)) free.push(char);
+    }
   }
-  // A document that uses the whole private area: these are in no valid text
-  for (let code = 0xfdd0; free.length < count; code++) free.push(String.fromCharCode(code));
+  if (free.length < count) {
+    throw new ProcessingError('The document uses every character that the processing reserves.');
+  }
   return free;
 }
 
 /** Goes through each object once: aliases can repeat one many times. */
-function collectPrivateCharacters(value: unknown, used: Set<string>, seen: Set<object>): void {
+function collectCharacters(value: unknown, used: Set<string>, seen: Set<object>): void {
   if (typeof value === 'string') {
-    for (const char of value.match(PRIVATE_USE) ?? []) used.add(char);
+    for (const char of value.match(NON_ASCII) ?? []) used.add(char);
   } else if (value !== null && typeof value === 'object' && !seen.has(value)) {
     seen.add(value);
-    for (const item of Object.values(value)) collectPrivateCharacters(item, used, seen);
+    for (const [key, item] of Object.entries(value)) {
+      collectCharacters(key, used, seen);
+      collectCharacters(item, used, seen);
+    }
   }
 }

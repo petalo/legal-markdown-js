@@ -19,15 +19,6 @@ import { createPluginRegistry } from './plugin-order-validator.js';
  * the correct execution order based on phases and constraints.
  */
 const PLUGIN_METADATA_LIST: PluginMetadata[] = [
-  // ========== PHASE 2: VARIABLE EXPANSION ==========
-  {
-    name: 'remarkTemplateFields',
-    phase: ProcessingPhase.VARIABLE_EXPANSION,
-    description: 'Process {{field}} template patterns and resolve values',
-    capabilities: ['fields:expanded', 'variables:resolved'],
-    required: true,
-  },
-
   // ========== PHASE 4: STRUCTURE PARSING ==========
   {
     name: 'remarkLegalHeadersParser',
@@ -62,18 +53,19 @@ const PLUGIN_METADATA_LIST: PluginMetadata[] = [
 
   // ========== PHASE 5: POST-PROCESSING ==========
   {
-    name: 'remarkDates',
-    phase: ProcessingPhase.POST_PROCESSING,
-    description: 'Process date fields and formatting',
-    capabilities: ['dates:formatted'],
-    required: false,
-  },
-  {
     name: 'remarkSignatureLines',
     phase: ProcessingPhase.POST_PROCESSING,
     description: 'Process signature line markers',
     capabilities: ['signatures:processed'],
     required: false,
+  },
+  {
+    name: 'remarkValues',
+    phase: ProcessingPhase.POST_PROCESSING,
+    description: 'Put the printed values in place of their markers, after every other plugin',
+    runAfter: ['remarkSignatureLines', 'remarkHeaders'],
+    capabilities: ['fields:expanded', 'variables:resolved'],
+    required: true,
   },
 ];
 

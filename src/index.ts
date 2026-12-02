@@ -541,7 +541,6 @@ export * from './utils/index.js';
 export * from './extensions/index.js';
 
 // Specific re-exports to avoid conflicts (extensions take precedence)
-export { fieldTracker } from './extensions/tracking/field-tracker.js';
 export { htmlGenerator } from './extensions/generators/html-generator.js';
 export { pdfGenerator } from './extensions/generators/pdf-generator.js';
 export { docxGenerator } from './extensions/generators/docx-generator.js';

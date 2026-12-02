@@ -15,8 +15,8 @@
 export { default as remarkCrossReferences } from './cross-references.js';
 export type { CrossReferenceOptions, CrossReferenceDefinition } from './cross-references.js';
 
-export { default as remarkTemplateFields } from './template-fields.js';
-export type { TemplateFieldOptions, TemplateField } from './template-fields.js';
+export { default as remarkValues } from './values.js';
+export type { ValuesOptions } from './values.js';
 
 export { remarkHeaders } from './headers.js';
 export type { RemarkHeadersOptions } from './headers.js';
@@ -25,9 +25,6 @@ export type { RemarkHeadersOptions } from './headers.js';
 // See: src/core/pipeline/string-transformations.ts
 
 export { remarkLegalHeadersParser } from './legal-headers-parser.js';
-
-export { default as remarkDates } from './dates.js';
-export type { DateProcessingOptions } from './dates.js';
 
 export { default as remarkSignatureLines } from './signature-lines.js';
 export type { SignatureLinesOptions } from './signature-lines.js';

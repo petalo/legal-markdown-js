@@ -33,7 +33,8 @@
  * 2. Translate the optional clauses, [content]{condition} and [{{key}}content],
  *    into blocks of the template (optional-clauses.ts).
  *
- * 3. Run the template once: fields, {{#each}}, {{#if}} and the clauses. With
+ * 3. Run the template once: fields, {{#each}}, {{#if}} and the clauses. Each value
+ *    is printed as a marker of the value table (value-table.ts). With
  *    `noFields` the template only evaluates the clauses and every other `{{ }}`
  *    stays as written.
  *
@@ -42,17 +43,18 @@
  * @see Issue #149 - https://github.com/petalo/legal-markdown-js/issues/149
  */
 
-import { TemplateError } from '../../errors/index.js';
-import { CLAUSE_HELPER, clauseTag, processTemplateLoops } from '../../extensions/template-loops.js';
+import {
+  CLAUSE_HELPER,
+  LocatedTemplateError,
+  renderTemplate,
+} from '../../extensions/template-loops.js';
+import type { FieldTracker } from '../../extensions/tracking/field-tracker.js';
 import { logger } from '../../utils/logger.js';
 import type { YamlValue } from '../../types.js';
+import { TemplateError } from '../../errors/index.js';
 import { maskLiteralText, type LiteralText } from './literal-text.js';
-import {
-  conditionError,
-  finishClauses,
-  translateClauses,
-  type Clause,
-} from './optional-clauses.js';
+import { conditionError, finishClauses, translateClauses } from './optional-clauses.js';
+import { ValueTable } from './value-table.js';
 
 /**
  * Options for string-level transformations
@@ -64,11 +66,11 @@ interface StringTransformationOptions {
   /** Enable debug logging */
   debug?: boolean;
 
-  /** Enable field tracking (passed to template loops) */
+  /** Enable field tracking */
   enableFieldTracking?: boolean;
 
-  /** Use AST-first tracking tokens instead of direct spans in Phase 2 */
-  astFieldTracking?: boolean;
+  /** Records the fields that are printed */
+  fieldTracker?: FieldTracker;
 
   /** Highlight winner branches for conditional logic */
   logicBranchHighlighting?: boolean;
@@ -95,6 +97,12 @@ interface StringTransformationResult {
 
   /** Puts back the code and the escapes, masked in `content` */
   literals: LiteralText;
+
+  /** The printed values, as markers in `content` */
+  values: ValueTable;
+
+  /** Fields without a value, in order of appearance */
+  unresolvedFields: string[];
 }
 
 /**
@@ -145,16 +153,19 @@ export async function applyStringTransformations(
     logger.debug('Processing template loops (Handlebars)');
   }
 
+  const values = new ValueTable(literals.valueAlphabet);
+  const unresolved = new Set<string>();
+
   // With `noFields` only the clauses use the template engine, and nothing else in it
   const runTemplate = (text: string): string =>
-    processTemplateLoops(
-      text,
+    renderTemplate(text, {
       metadata,
-      undefined, // context (for nested loops)
-      options.enableFieldTracking || false,
-      options.astFieldTracking ?? false,
-      options.logicBranchHighlighting ?? false
-    );
+      values,
+      tracker: options.fieldTracker,
+      onUnresolved: name => unresolved.add(name),
+      enableFieldTracking: options.enableFieldTracking,
+      highlightBranches: options.enableFieldTracking && options.logicBranchHighlighting,
+    });
 
   let processedContent: string;
   try {
@@ -168,10 +179,14 @@ export async function applyStringTransformations(
       );
     }
   } catch (error) {
-    if (!(error instanceof TemplateError)) throw error;
-    throwFailedCondition(translated.clauses, literals.content, metadata, locate);
-    error.message = literals.restore(error.message).replaceAll(literals.mark, '');
-    throw error;
+    if (!(error instanceof LocatedTemplateError)) throw error;
+    const message = literals.restore(error.message).replaceAll(literals.mark, '');
+    if (error.clause !== undefined) {
+      throw conditionError(literals.content, translated.clauses[error.clause], locate, message);
+    }
+    throw new TemplateError(`${locate(error.line)}: ${message}`, undefined, {
+      cause: error.cause ?? error,
+    });
   }
   processedContent = finishClauses(processedContent, literals.mark);
 
@@ -180,22 +195,11 @@ export async function applyStringTransformations(
     logger.debug('Final content length', processedContent.length);
   }
 
-  return { content: processedContent, metadata, literals };
-}
-
-/** Names the clause that made the template fail, if a condition did. */
-function throwFailedCondition(
-  clauses: Clause[],
-  text: string,
-  metadata: Record<string, YamlValue>,
-  locate: (line: number) => string
-): void {
-  for (const clause of clauses) {
-    try {
-      processTemplateLoops(clauseTag(clause.condition), metadata, undefined, false);
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw conditionError(text, clause, locate, reason);
-    }
-  }
+  return {
+    content: processedContent,
+    metadata,
+    literals,
+    values,
+    unresolvedFields: [...unresolved],
+  };
 }

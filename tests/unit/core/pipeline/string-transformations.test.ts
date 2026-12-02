@@ -9,7 +9,13 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { applyStringTransformations } from '../../../../src/core/pipeline/string-transformations';
+import { applyStringTransformations as transform } from '../../../../src/core/pipeline/string-transformations';
+
+/** The step, with the values it prints as text. */
+async function applyStringTransformations(...args: Parameters<typeof transform>) {
+  const result = await transform(...args);
+  return { ...result, content: result.values.toText(result.content) };
+}
 
 describe('String Transformations', () => {
   describe('applyStringTransformations', () => {
@@ -208,20 +214,6 @@ Conditional content
       expect(result.content).toContain('Sub 1.2');
     });
 
-    it('should emit lm-field tokens in template loops when astFieldTracking is enabled', async () => {
-      const content = '{{upper name}}';
-      const metadata = { name: 'john doe' };
-
-      const result = await applyStringTransformations(content, {
-        metadata,
-        enableFieldTracking: true,
-        astFieldTracking: true,
-      });
-
-      expect(result.content).toContain('<lm-field');
-      expect(result.content).toContain('data-field="name"');
-      expect(result.content).not.toContain('<span class="legal-field');
-    });
   });
 
   describe('Transformation Order', () => {

@@ -11,11 +11,10 @@ import { PluginOrderValidator } from '../../../../src/plugins/remark/plugin-orde
 describe('Plugin Metadata Registry', () => {
   const activePipelinePlugins = [
     'remarkLegalHeadersParser',
-    'remarkDates',
     'remarkSignatureLines',
-    'remarkTemplateFields',
     'remarkCrossReferences',
     'remarkHeaders',
+    'remarkValues',
   ] as const;
 
   describe('Registry shape', () => {
@@ -41,18 +40,15 @@ describe('Plugin Metadata Registry', () => {
 
   describe('Metadata consistency', () => {
     it('assigns expected phases for core plugins', () => {
-      expect(getPluginMetadata('remarkTemplateFields')?.phase).toBe(
-        ProcessingPhase.VARIABLE_EXPANSION
-      );
+      expect(getPluginMetadata('remarkValues')?.phase).toBe(ProcessingPhase.POST_PROCESSING);
       expect(getPluginMetadata('remarkLegalHeadersParser')?.phase).toBe(
         ProcessingPhase.STRUCTURE_PARSING
       );
       expect(getPluginMetadata('remarkHeaders')?.phase).toBe(ProcessingPhase.STRUCTURE_PARSING);
-      expect(getPluginMetadata('remarkDates')?.phase).toBe(ProcessingPhase.POST_PROCESSING);
     });
 
     it('keeps required plugins aligned with runtime processor', () => {
-      expect(getPluginMetadata('remarkTemplateFields')?.required).toBe(true);
+      expect(getPluginMetadata('remarkValues')?.required).toBe(true);
       expect(getPluginMetadata('remarkLegalHeadersParser')?.required).toBe(true);
       expect(getPluginMetadata('remarkHeaders')?.required).toBe(true);
       expect(getPluginMetadata('remarkCrossReferences')?.required).toBe(false);
@@ -71,11 +67,10 @@ describe('Plugin Metadata Registry', () => {
       const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
       const runtimeOrder = [
         'remarkLegalHeadersParser',
-        'remarkDates',
         'remarkSignatureLines',
-        'remarkTemplateFields',
         'remarkCrossReferences',
         'remarkHeaders',
+        'remarkValues',
       ];
 
       const result = validator.validate(runtimeOrder, { throwOnError: false, logWarnings: false });

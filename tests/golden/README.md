@@ -167,8 +167,7 @@ Two more fixtures pin output that is wrong or undecided, outside the 34:
 - The clock is fixed at noon, local time, on 2026-03-04. CI runs the suite with
   `TZ=UTC`, `America/Los_Angeles` and `Pacific/Auckland`.
 - Tracking markup (`<span class="legal-field ...">`) in `95`, `98`, `101` and
-  `107` is pinned as documented today. T43 replaces the tracker; if the markup
-  changes, it rewrites those expectations by hand.
+  `107` is pinned as documented. T43 replaced the tracker and kept the markup.
 - The C79 check (`grep` for `{{field}}`, `@import `, `cross-ref not extracted`
   and mid-line `ll.` in every `expected.md`) is due at the end of wave 4. Some
   spec fixtures contain `{{...}}` on purpose (`61`, `122`, `101`): an unresolved

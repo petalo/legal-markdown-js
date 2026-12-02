@@ -526,7 +526,7 @@ const remarkLegalHeadersParser: Plugin<[LegalHeadersParserOptions?], Root> = (op
  * interpreted as an emphasis delimiter, resulting in incorrect AST nodes.
  *
  * **Solution**: Detect all `{{...}}` regions and skip emphasis/strong parsing
- * within those regions. Template fields are expanded later by remarkTemplateFields.
+ * within those regions. They are only here when the document keeps them literal.
  *
  * @see https://github.com/petalo/legal-markdown-js/issues/139
  * @see src/plugins/remark/template-fields.ts - Handles template field expansion
@@ -539,7 +539,6 @@ function parseMarkdownInlineFormatting(text: string): import('mdast').PhrasingCo
   const children: import('mdast').PhrasingContent[] = [];
 
   // Find all template field regions {{...}} to exclude from formatting
-  // These will be processed later by remarkTemplateFields
   const templateFieldRanges: Array<{ start: number; end: number }> = [];
   const templateFieldRegex = /\{\{[^}]+\}\}/g;
   let templateMatch;

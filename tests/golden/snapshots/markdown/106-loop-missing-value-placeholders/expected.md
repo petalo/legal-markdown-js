@@ -20,6 +20,6 @@ The lessee shall maintain:
 
 # Parties
 
-Company: <span class="legal-field imported-value" data-field="company">[Acme Corp]</span>
+Company: <span class="legal-field imported-value" data-field="company">\[Acme Corp]</span>
 
 Other: <span class="legal-field missing-value" data-field="other_party">{{other_party}}</span>
