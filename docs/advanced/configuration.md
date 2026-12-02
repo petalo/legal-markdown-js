@@ -8,6 +8,11 @@ wins):
 force_commands > CLI flags > environment > project config > global config > defaults
 ```
 
+An option given on the command line that `force_commands` replaces with another
+value is named in a warning, such as
+`[WARN] --format A4 ignored: force_commands sets Letter`. An output path on the
+command line wins over `--output-name`.
+
 ## Quick start
 
 ```bash

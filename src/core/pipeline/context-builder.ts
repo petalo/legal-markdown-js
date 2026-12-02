@@ -73,13 +73,18 @@ export async function buildProcessingContext(
 
   // Step 2: Resolve the options, with the document's own when the caller honours them
   const forceCommands = cliOptions.honorForceCommands ? readForceCommands(metadata) : null;
-  const { options: effectiveOptions, applied } = resolveOptions({
+  const {
+    options: effectiveOptions,
+    applied,
+    overridden,
+  } = resolveOptions({
     given: { ...cliOptions, basePath },
     commands: forceCommands?.commands,
   });
   if (forceCommands) {
     const ignored = describeIgnoredCommands(forceCommands.ignored);
     if (ignored) logger.warn(ignored);
+    for (const message of overridden) logger.warn(message);
     if (cliOptions.debug) logger.debug('Applied force commands', { commands: applied });
   }
 

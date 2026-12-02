@@ -45,6 +45,7 @@ describe('precedence', () => {
     expect(resolveOptions({ given: { title: 'T' } })).toEqual({
       options: { title: 'T' },
       applied: [],
+      overridden: [],
     });
   });
 });

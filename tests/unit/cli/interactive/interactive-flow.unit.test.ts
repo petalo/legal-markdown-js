@@ -15,6 +15,8 @@ const script = vi.hoisted(() => ({
   confirmed: true,
   useDocument: true,
   archive: { enableArchiving: false, archiveDirectory: undefined as string | undefined },
+  css: undefined as string | undefined,
+  highlight: false,
   failWith: undefined as Error | undefined,
 }));
 
@@ -28,10 +30,14 @@ vi.mock('../../../../src/cli/interactive/prompts/output-format.js', () => ({
   selectOutputFormats: async () => script.formats,
 }));
 vi.mock('../../../../src/cli/interactive/prompts/processing-options.js', () => ({
-  promptProcessingOptions: async () => ({ debug: false, fieldTracking: false, highlight: false }),
+  promptProcessingOptions: async () => ({
+    debug: false,
+    fieldTracking: false,
+    highlight: script.highlight,
+  }),
 }));
 vi.mock('../../../../src/cli/interactive/prompts/css-selector.js', () => ({
-  selectCssFile: async () => undefined,
+  selectCssFile: async () => script.css,
 }));
 vi.mock('../../../../src/cli/interactive/prompts/filename.js', () => ({
   promptOutputFilename: async () => script.filename,
@@ -60,6 +66,8 @@ beforeEach(() => {
   script.confirmed = true;
   script.useDocument = true;
   script.archive = { enableArchiving: false, archiveDirectory: undefined };
+  script.css = undefined;
+  script.highlight = false;
   script.failWith = undefined;
 });
 
@@ -249,6 +257,39 @@ describe('legal-md-ui and force_commands (F82)', () => {
 
     expect(result.stdout).not.toContain('? Use the configuration');
     expect(fs.readdirSync(dir).sort()).toEqual(['contract.md', 'result.md']);
+  });
+
+  it('names the answers the document replaces, once and after the confirmation (T35b)', async () => {
+    force('--css doc.css --highlight --title Deal --output-name Forced');
+    fs.writeFileSync(path.join(dir, 'doc.css'), '.DOC {}');
+    script.formats = { html: true, pdf: false, docx: false, markdown: false, metadata: false };
+    script.css = 'user.css';
+    const result = await run();
+
+    expect(result.exitCode).toBe(0);
+    // The title is that of the file name: the user did not choose one
+    expect(result.stderr.split('\n').filter(line => line.includes(' ignored: '))).toEqual([
+      `[WARN] --css ${path.join(dir, 'user.css')} ignored: force_commands sets doc.css`,
+      '[WARN] --highlight false ignored: force_commands sets true',
+    ]);
+    expect(result.stdout).not.toContain(' ignored: ');
+    expect(fs.readFileSync(path.join(dir, 'result.html'), 'utf8')).toContain('.DOC');
+  });
+
+  it('does not warn about what was not asked or not replaced (T35b)', async () => {
+    force('--html --highlight --title Deal');
+    expect((await run()).stderr).not.toContain(' ignored: ');
+
+    force('--highlight');
+    expect((await run()).stderr).not.toContain(' ignored: ');
+
+    script.formats = { html: true, pdf: false, docx: false, markdown: false, metadata: false };
+    script.highlight = true;
+    expect((await run()).stderr).not.toContain(' ignored: ');
+
+    script.useDocument = false;
+    script.highlight = false;
+    expect((await run()).stderr).not.toContain(' ignored: ');
   });
 
   it.each(['../Deal', '/Deal', '.', 'sub/../../Deal'])(

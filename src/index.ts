@@ -77,7 +77,7 @@ function resolveWrapperOptions<T extends ProcessingOptions>(
   const ignored = force && describeIgnoredCommands(force.ignored);
   if (ignored) logger.warn(ignored);
 
-  const { options } = resolveOptions<T>({
+  const { options, overridden } = resolveOptions<T>({
     given: { ...given, source, [format]: true },
     commands: force
       ? {
@@ -89,6 +89,7 @@ function resolveWrapperOptions<T extends ProcessingOptions>(
         }
       : undefined,
   });
+  for (const message of overridden) logger.warn(message);
   return {
     ...options,
     // Already applied
