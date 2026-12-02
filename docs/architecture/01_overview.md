@@ -1,81 +1,83 @@
 # Overview
 
-Legal Markdown JS is the TypeScript implementation of the Legal Markdown
-processing platform. It ingests contract-friendly markdown plus YAML metadata
-and produces consistent, multi-format output (Markdown, HTML, PDF, metadata
-exports) while enforcing legal-document conventions such as structured headers
-and clause toggles.
+Legal Markdown JS turns a contract-friendly Markdown document with YAML front matter into Markdown, HTML, PDF, DOCX and metadata exports. This set of pages describes how the 5.0 code does it, module by module. The syntax and the options are in the user documentation (`docs/features/`, `docs/cli_reference.md`); here is what happens inside.
 
 ## System Purpose
 
 The project exists to:
 
-- Guarantee deterministic, auditable document output across CLI, browser bundle
-  and programmatic consumers
-- Provide a single parsing + transformation stack built on remark/Unified
-- Support template-driven authoring workflows (fields, helpers, clauses,
-  references, imports, mixins)
-- Supply review tooling such as field tracking and highlight-friendly outputs
+- give the same output from the CLI, the library and the browser bundle, for the same input and options
+- read a document once, with one parser per syntax, and never rewrite its text with regular expressions after the template has run
+- tell the author what could not be resolved, with the file and line, instead of printing a guess
 
-## Architecture Posture
+## The Pipeline
 
-The codebase is organised around a **three-phase processing pipeline**:
+One call of `processLegalMarkdown` (`src/extensions/remark/legal-markdown-processor.ts`) runs nine steps. Steps 1 to 3 build one text, steps 4 to 6 turn it into a template that prints markers, and steps 7 to 9 work on a Markdown tree.
 
-1. **Phase 1 - Context Builder**: Parse frontmatter, resolve force-commands,
-   merge options, and emit a `ProcessingContext`
-2. **Phase 2 - Remark Processor**: Run the canonical remark plugin suite once
-   and cache the resulting AST + metadata (`LegalMarkdownProcessorResult`)
-3. **Phase 3 - Format Generator**: Derive every requested artefact from the
-   cached AST without re-processing content
+```mermaid
+flowchart TD
+    A[1. Read and normalise line endings] --> B[2. Parse the front matter]
+    B --> C[3. Assemble the imports and the source map]
+    C --> D[4. Mask code and escapes]
+    D --> E[5. Scan the optional clauses]
+    E --> F[6. One Handlebars pass: values go to the value table]
+    F --> G[7. Parse with remark, run the plugins]
+    G --> H[8. Put the values in the tree]
+    H --> I[9. Markdown from the tree, HTML from the same tree]
+    I --> J[PDF and DOCX start from the HTML]
+```
 
-This pipeline is reusable by the CLI, browser interface, automated jobs and
-future services.
+| Step | What it does                                                               | Where                                                                     |
+| ---- | -------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 1-3  | The document and its imports become one text, with a map of line origins   | `src/core/imports/assemble-document.ts`                                   |
+| 4    | Code and `\{{ }}` escapes are hidden from every later step                 | `src/core/pipeline/literal-text.ts`                                       |
+| 5    | `[text]{condition}` and `[{{key}}text]` become template blocks             | `src/core/pipeline/optional-clauses.ts`                                   |
+| 6    | The template prints markers; the values wait in a table of the call        | `src/extensions/template-loops.ts`, `src/core/pipeline/value-table.ts`    |
+| 7    | remark parses the text; plugins recognise legal headers, references, lines | `src/plugins/remark/`                                                     |
+| 8    | `remarkValues` replaces each marker with its value, by node type           | `src/plugins/remark/values.ts`                                            |
+| 9    | `remark-stringify` writes Markdown; `remark-rehype` writes HTML            | `src/core/pipeline/markdown-options.ts`, `src/core/pipeline/html-body.ts` |
+
+The result of the call is a `LegalMarkdownProcessorResult`: the Markdown, the metadata, the source map, the tree (`ast`), the warnings and the unresolved fields. Every output format is made from that result, so a run that asks for Markdown, HTML and PDF processes the document once.
 
 ## Capability Highlights
 
 ### Document Processing
 
-- YAML frontmatter parsing with metadata merging and validation
-- Template field resolution (helpers, conditionals, mixins)
-- Legal header parsing and numbering with CSS class decoration
-- Clause toggles, cross-references, imports and date helpers
-- Field tracking with highlight-ready spans and usage reports
+- YAML front matter with calendar dates (`@today`), merged with the front matter of the imports; the main document wins
+- Fields (`{{field}}`), helpers, `{{#if}}` and `{{#each}}` through Handlebars
+- Optional clauses, legal headers (`l.`, `ll.`, up to nine levels), cross-references (`|key|`) and signature lines
+- Field tracking that marks every printed value for review
 
 ### Output Generation
 
-- Markdown (processed content) with optional indentation control
-- HTML and PDF via cached AST, with highlight variants and custom CSS support
-- Metadata exports (YAML/JSON) aligned with processing options
+- Markdown, with the numbering of the headers written in the text
+- HTML from the same tree, with a review variant (`--highlight`)
+- PDF through a browser or WeasyPrint, and DOCX, both from that HTML
+- Metadata exports (YAML or JSON)
 
-### Developer Experience
+### Safety
 
-- TypeScript-first APIs with strict typing and shared interfaces
-- CLI (scriptable + interactive) and UMD/browser bundles built from the same
-  pipeline modules
-- Extension points for new remark plugins, helpers and generators
-- Comprehensive testing strategy balancing unit, integration and regression
-  suites
+- Paths that a document names are confined to its directory and the configured roots
+- No output may overwrite its input
+- Values printed by a template are never read as Markdown syntax, a directive or another template
 
 ## Document Map
 
-The architecture documentation is structured as follows:
-
-| Document                    | Focus                                            |
-| --------------------------- | ------------------------------------------------ |
-| `02_core_system.md`         | Codebase modules, pipeline exports and data flow |
-| `03_processing_pipeline.md` | Phase-by-phase pipeline architecture             |
-| `04_remark_integration.md`  | Plugin suite, metadata registry and validator    |
-| `05_field_tracking.md`      | Field tracking internals and reports             |
-| `06_web_interface.md`       | Browser application + bundle integration         |
-| `07_cli_system.md`          | CLI stack and service orchestration              |
-| `08_extensions.md`          | Supported extension points and patterns          |
-| `09_type_system.md`         | Shared types and typing conventions              |
-| `10_build_deployment.md`    | Build targets, packaging and distribution        |
-| `11_testing_strategy.md`    | Testing layers and coverage expectations         |
-| `12_performance.md`         | Benchmarks and performance tooling               |
-| `13_security.md`            | Threat model and mitigation checklist            |
-| `14_migration_strategy.md`  | Legacy deprecation and adoption plan             |
-| `15_troubleshooting.md`     | Runbooks for common failure scenarios            |
-
-Together they document the current architecture baseline after the pipeline
-refactor (Issue #122) and serve as the touchpoint for future evolution.
+| Document                    | Focus                                                                     |
+| --------------------------- | ------------------------------------------------------------------------- |
+| `02_core_system.md`         | Modules, shared utilities, the options resolver                           |
+| `03_processing_pipeline.md` | The nine steps one by one, and the result they produce                    |
+| `string-transformations.md` | Steps 4 to 6: masking, clauses, the template and the value table          |
+| `04_remark_integration.md`  | Steps 7 to 9: plugins, the values plugin, Markdown and HTML from the tree |
+| `plugin-capabilities.md`    | The order of the plugins and the debug-time check of it                   |
+| `05_field_tracking.md`      | Tracking spans and the field report                                       |
+| `06_web_interface.md`       | The browser bundle and the playground                                     |
+| `07_cli_system.md`          | The CLI, the interactive UI and the service layer                         |
+| `08_extensions.md`          | What can be extended and how                                              |
+| `09_type_system.md`         | Shared types and errors                                                   |
+| `10_build_deployment.md`    | Build targets and packaging                                               |
+| `11_testing_strategy.md`    | Test layers and the golden fixtures                                       |
+| `12_performance.md`         | Where the time goes                                                       |
+| `13_security.md`            | Path confinement, temporary files, limits                                 |
+| `14_migration_strategy.md`  | What the 5.0 pipeline replaced                                            |
+| `15_troubleshooting.md`     | Symptoms, exit codes and how to look inside a run                         |

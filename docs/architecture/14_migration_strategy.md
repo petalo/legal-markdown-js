@@ -1,68 +1,48 @@
-# Migration Strategy <!-- omit in toc -->
-
-- [Overview](#overview)
-- [Current State](#current-state)
-- [Remaining Legacy Surface](#remaining-legacy-surface)
-- [Planned Milestones](#planned-milestones)
-- [Communication \& Docs](#communication--docs)
+# Migration Strategy
 
 ## Overview
 
-The migration is complete: the remark-based async pipeline is now the canonical
-and only supported processing pipeline. This document captures the final state
-and historical cleanup context.
+Version 5.0 replaced the pipeline that earlier versions used. This page says what changed in the architecture and why, for someone who knows the old code. It is a record of the transition, not a plan: the old pipeline is gone.
 
-## Current State
+## What Was Wrong
 
-- Phase 1/2/3 remark pipeline has replaced all legacy CLI/runtime flows (Issue
-  #122 ✅)
-- Remark plugin metadata/validator moved next to plugin implementations
-- Field tracking, headers, imports and mixins all rely on AST transformations
-- New integration/unit suites cover the modern pipeline
-  (`tests/integration/pipeline-3-phase.integration.test.ts`,
-  `tests/unit/core/pipeline/*`)
+The old pipeline had seventeen steps, and six of them rewrote raw text. Text that one step produced was read by the next, so a value that looked like a header, an `@import` or a template could be taken for one. HTML was made by writing the Markdown and parsing it again, so the HTML and the Markdown could disagree.
 
-## Remaining Legacy Surface
+## What Replaced It
 
-Tracked in supporting docs under `docs/`:
+| Before                                              | Now                                                                              |
+| --------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Imports as a step on the text, after templates      | `assembleDocument`: first, on text, confined, with a source map                  |
+| Regular expressions over the whole text             | A Markdown scan for code, a bracket scanner for clauses, node types for the rest |
+| Values written into the text                        | Markers in the text, values in a table, put in the tree last                     |
+| A separate evaluator for clauses                    | One evaluator, the one of `{{#if}}`                                              |
+| Headers, references and numbering as text rewriting | Plugins on the tree; the numbering is computed once                              |
+| Markdown written, then parsed again for HTML        | HTML from the same tree (`renderHtmlBody`)                                       |
+| Options merged in each caller                       | `resolveOptions`                                                                 |
+| Stylesheets found in the working directory          | Embedded in the package, read through `package-resources.ts`                     |
+| A fixed temporary name for PDF renders              | A private directory per render                                                   |
 
-- `archive/DEAD-CODE-AUDIT.md` - catalogue of modules still depending on regex
-  processors
-- `plans/2026-03-03-phase2-phase3-span-refactor-plan.md` - steps to retire
-  legacy helpers once AST equivalents exist
-- `plans/2026-03-03-phase2-phase3-span-refactor-validation-report.md` -
-  historical checklist and validation outcomes for issues #119-#121 (AST-based
-  imports, plugin order hardening, legacy pipeline removal)
+Full detail of the new design is in `03_processing_pipeline.md`.
 
-Key technical debt items:
+## How It Was Done
 
-1. **`remarkImports` AST insertion** - Issue #119; ensures imported HTML/comment
-   structure is preserved
-2. **Plugin order tooling polish** - Issue #120; surfacing clearer diagnostics
-   in CLI outputs and locking critical orderings
-3. **Legacy processor removal** - Issue #121 completed; remaining legacy helpers
-   are now deprecated references, not active pipeline paths
+The change was made in stages, each a pull request that kept the tests green:
 
-## Planned Milestones
+1. **Assembly and the clause scanner** (steps 1 to 5): one text, masked code, linear scan of clauses
+2. **Values** (steps 6 and 8): the template prints markers; `remarkValues` puts values in the tree
+3. **Output from the tree** (step 9): HTML, PDF and DOCX from the same tree as the Markdown
+4. **Headers and references** (step 7): every legal header numbered once; references take the prefix of the header they name
 
-| Milestone | Goal                                                 | Status                                 |
-| --------- | ---------------------------------------------------- | -------------------------------------- |
-| M1        | Complete AST-based import insertion (Issue #119)     | ❌ Pending                             |
-| M2        | Harden plugin order validator UX (Issue #120)        | ⚠️ In progress                         |
-| M3        | Remove legacy pipeline exports and update docs/tests | ✅ Completed                           |
-| M4        | Publish migration guide for downstream integrators   | Draft (`docs/handlebars-migration.md`) |
+Each stage replaced the expectations of the golden fixtures that changed by hand. The `spec` fixtures are the contract of the new behaviour (`11_testing_strategy.md`).
 
-Each milestone should update this file and the supporting documents, ensuring
-downstream teams know how to adapt.
+## Compatibility
 
-## Communication & Docs
+User-facing changes of 5.0 (removed options, changed syntax, changed defaults) are in the release notes and the user documentation; this set describes the code. A document that depends on a removed behaviour fails with a typed error that names the file and line, and the CLI exit code tells the kind (`07_cli_system.md`).
 
-- Architecture set (`docs/architecture/*.md`) stays authoritative for the modern
-  pipeline
-- Migration progress and pending actions live in the issue-specific docs listed
-  above
-- Release notes flag breaking changes or deprecations; semantic-release
-  automates changelog entries once tasks land on the main branch
+## What Remains
 
-Maintaining these artefacts keeps internal teams and external adopters aligned
-with the completed transition away from the legacy system.
+- `buildProcessingContext` is still called by the formatted branch of the CLI, although `processLegalMarkdown` does not need it
+- the plugin registry and order validator remain as a debug-time check (`plugin-capabilities.md`)
+- the library has no registration API for helpers or plugins (`08_extensions.md`)
+
+Keep this list honest when any of them goes.
