@@ -164,24 +164,8 @@ force_commands: "--invalid-option --another-bad"
       expect(result.outputPath).toBe('custom/path');
     });
 
-    it('should handle metadata export commands', () => {
-      const forceCommandsYaml = {
-        exportYaml: true,
-      };
-
-      const resultYaml = applyForceCommands({}, forceCommandsYaml);
-      expect(resultYaml.exportYaml).toBe(true);
-      expect(resultYaml.exportMetadata).toBe(true);
-      expect(resultYaml.exportFormat).toBe('yaml');
-
-      const forceCommandsJson = {
-        exportJson: true,
-      };
-
-      const resultJson = applyForceCommands({}, forceCommandsJson);
-      expect(resultJson.exportJson).toBe(true);
-      expect(resultJson.exportMetadata).toBe(true);
-      expect(resultJson.exportFormat).toBe('json');
+    it('never turns on metadata export', () => {
+      expect(applyForceCommands({}, { exportYaml: true, exportJson: true })).toEqual({});
     });
   });
 
@@ -319,13 +303,12 @@ force_commands: "--invalid-option --another-bad"
   });
 
   describe('Security and Validation', () => {
-    it('should reject unsafe paths in force commands', () => {
+    it('keeps the stylesheet as written: it is confined where it is read', () => {
       const commandString = '--css ../../../etc/passwd --pdf';
       const parsed = parseForceCommands(commandString, {});
 
-      // Should parse pdf but not the unsafe CSS path
       expect(parsed?.pdf).toBe(true);
-      expect(parsed?.css).toBeUndefined();
+      expect(parsed?.css).toBe('../../../etc/passwd');
     });
 
     it('should ignore protected command options', () => {

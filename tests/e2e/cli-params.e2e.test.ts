@@ -107,6 +107,25 @@ describe('CLI params - import options bug fixes', () => {
     });
   });
 
+  describe('--import-root', () => {
+    it('allows an import from a directory outside the one of the document', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-import-root-'));
+      try {
+        fs.mkdirSync(path.join(dir, 'in'));
+        fs.mkdirSync(path.join(dir, 'shared'));
+        fs.writeFileSync(path.join(dir, 'in/doc.md'), '@import ../shared/terms.md\n');
+        fs.writeFileSync(path.join(dir, 'shared/terms.md'), 'SHARED-TERMS\n');
+
+        const { stdout } = await runNode(
+          `--import-root "${path.join(dir, 'shared')}" "${path.join(dir, 'in/doc.md')}" --stdout`
+        );
+        expect(stdout).toContain('SHARED-TERMS');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    });
+  });
+
   describe('--validate-import-types', () => {
     it('exits 0 with valid imports when flag is set', async () => {
       const { exitCode } = await runNode(

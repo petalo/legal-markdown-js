@@ -1,914 +1,164 @@
-# Security Reference
+# Security reference
 
-Comprehensive security guidelines, threat mitigation strategies, and best
-practices for safe deployment and operation of Legal Markdown JS in production
-environments.
+What Legal Markdown JS protects against, what it does not, and how to configure
+it. Every control on this page exists in the code; anything not listed here
+should be assumed not to exist.
 
-## Table of Contents
+To report a vulnerability, see [SECURITY.md](../../SECURITY.md).
 
-- [Overview](#overview)
-- [Threat Model](#threat-model)
-- [Input Validation](#input-validation)
-- [Frontmatter Security](#frontmatter-security)
-- [File System Security](#file-system-security)
-- [Template Sandboxing](#template-sandboxing)
-- [XSS Prevention](#xss-prevention)
-- [Deployment Security](#deployment-security)
-- [Audit and Monitoring](#audit-and-monitoring)
-- [Security Configuration](#security-configuration)
-- [Emergency Response](#emergency-response)
+## Trust model
 
-## Overview
+Templates are trusted: whoever writes a template decides what the generated
+document says. Trust stops at the file system. A document does not read or write
+outside its own directory unless you configure it.
 
-Legal Markdown JS implements a defense-in-depth security strategy with multiple
-layers of protection against common attack vectors. Security measures are built
-into every component of the processing pipeline.
+Three parties are told apart:
 
-### Security Principles
+- **You**, on the command line, in the configuration or as the caller of the
+  library. Paths you give (the input, the output, `--css`, `--output-path`) are
+  used as given.
+- **The document**: its frontmatter, its body and everything it imports. Paths it
+  names are confined.
+- **The folder** you run the command in. Its configuration is executed; see
+  [Configuration files run code](#configuration-files-run-code).
 
-1. **Least Privilege** - Minimal permissions and access rights
-2. **Input Validation** - Comprehensive validation of all inputs
-3. **Output Encoding** - Safe encoding of all outputs
-4. **Sandboxing** - Isolated execution of user content
-5. **Audit Logging** - Complete activity tracking
-6. **Fail Secure** - Secure failure modes
+The tool is not a sandbox. Do not process documents from strangers on a machine
+whose files you need to protect; use a container or a separate user account.
 
-### Security Architecture
+## Path confinement
 
-```mermaid
-flowchart TD
-    INPUT[User Input] --> VALIDATE[Input Validation]
-    VALIDATE --> SANITIZE[Content Sanitization]
-    SANITIZE --> PATH_CHECK[Path Traversal Check]
-    PATH_CHECK --> PERMISSION[Permission Validation]
-    PERMISSION --> SANDBOX[Template Sandboxing]
-    SANDBOX --> OUTPUT[Safe Output Generation]
+A document can reach its own directory, the subdirectories of that directory and
+the directories you allow. For a document read from standard input, its directory
+is `paths.input` (by default, the current directory).
 
-    subgraph "Security Layers"
-        XSS[XSS Prevention]
-        INJECTION[Code Injection Prevention]
-        FILE_ACCESS[Restricted File Access]
-        FRONTMATTER_SEC[Frontmatter Security]
-        TIMEOUT[Timeout Protection]
-        AUDIT[Audit Logging]
-    end
+These are confined:
 
-    OUTPUT --> XSS
-    OUTPUT --> INJECTION
-    OUTPUT --> FILE_ACCESS
-    OUTPUT --> FRONTMATTER_SEC
-    OUTPUT --> TIMEOUT
-    OUTPUT --> AUDIT
-```
+- `@import` paths, nested imports included. An absolute path is accepted only
+  inside an allowed directory.
+- Local images embedded in a DOCX, written in Markdown or as HTML, and the image
+  named by the logo property of a stylesheet. For the logo, `paths.images` is
+  allowed too.
+- The stylesheet a document asks for in `force_commands`. A configured
+  `paths.styles` is allowed too.
+- The metadata files named by `meta-yaml-output`, `meta-json-output` and
+  `meta-output-path`. The directory you give in `--output-path` is allowed too.
 
-## Threat Model
+Symbolic links are resolved before the check, so a link inside the directory that
+points outside it is rejected.
 
-### Primary Threats
+A path outside is an error that names the file, the line and the key to add. An
+import, image or stylesheet exits with code 3; a metadata file, with code 4. The
+check does not depend on whether the file exists.
 
-#### 1. Code Injection Attacks
+### Allowing other directories
 
-- **Threat**: Malicious code execution through template variables
-- **Attack Vector**: `{{eval("malicious_code")}}`
-- **Mitigation**: Template sandboxing and helper function restrictions
-
-#### 2. Path Traversal Attacks
-
-- **Threat**: Unauthorized file system access
-- **Attack Vector**: `@@include ../../../etc/passwd`
-- **Mitigation**: Path validation and allowed directory restrictions
-
-#### 3. Cross-Site Scripting (XSS)
-
-- **Threat**: Script injection in HTML output
-- **Attack Vector**: `{{user_input}}` containing `<script>alert('XSS')</script>`
-- **Mitigation**: Output encoding and content sanitization
-
-#### 4. Denial of Service (DoS)
-
-- **Threat**: Resource exhaustion through malicious input
-- **Attack Vector**: Recursive imports or infinite loops
-- **Mitigation**: Timeouts, memory limits, and recursion depth limits
-
-#### 5. Information Disclosure
-
-- **Threat**: Exposure of sensitive data through error messages
-- **Attack Vector**: Template errors revealing file paths or configuration
-- **Mitigation**: Error message sanitization and secure logging
-
-### Risk Assessment Matrix
-
-| Threat          | Likelihood | Impact   | Risk Level | Mitigation Status |
-| --------------- | ---------- | -------- | ---------- | ----------------- |
-| Code Injection  | High       | Critical | **High**   | ✅ Implemented    |
-| Path Traversal  | Medium     | High     | **Medium** | ✅ Implemented    |
-| XSS             | Medium     | Medium   | **Medium** | ✅ Implemented    |
-| DoS             | Low        | Medium   | **Low**    | ✅ Implemented    |
-| Info Disclosure | Low        | Low      | **Low**    | ✅ Implemented    |
-
-## Input Validation
-
-### Validation Strategy
-
-All input undergoes multi-layered validation:
-
-```typescript
-// Comprehensive input validation
-interface ValidationConfig {
-  maxFileSize: number; // Default: 10MB
-  maxImportDepth: number; // Default: 10 levels
-  allowedExtensions: string[]; // ['.md', '.txt', '.markdown']
-  allowedBasePaths: string[]; // Restricted directory access
-  timeoutMs: number; // Default: 30 seconds
-}
-
-const secureValidation: ValidationConfig = {
-  maxFileSize: 10 * 1024 * 1024,
-  maxImportDepth: 10,
-  allowedExtensions: ['.md', '.txt', '.markdown'],
-  allowedBasePaths: ['./templates', './documents'],
-  timeoutMs: 30000,
-};
-```
-
-### Content Validation Rules
-
-#### File Size Limits
-
-```bash
-# Reject files larger than 10MB
-MAX_FILE_SIZE=10485760  # 10MB in bytes
-```
-
-#### Character Validation
-
-```typescript
-// Prohibited patterns in content
-const DANGEROUS_PATTERNS = [
-  /<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, // Script tags
-  /javascript:/i, // JavaScript URLs
-  /data:.*base64/i, // Base64 data URLs
-  /vbscript:/i, // VBScript URLs
-  /on\w+\s*=/i, // Event handlers
-  /eval\s*\(/i, // eval() calls
-  /Function\s*\(/i, // Function constructor
-];
-```
-
-#### YAML Validation
+In the configuration, as a list relative to the current directory:
 
 ```yaml
-# Example of safe YAML frontmatter
----
-# ✅ Safe fields
-title: 'Contract Agreement'
-client_name: 'Acme Corp'
-amount: 50000
-date: '2025-08-01'
-
-
-# ❌ Dangerous fields (automatically filtered)
-# level-one: "malicious format"
-# force_commands: "--exec dangerous-command"
-# meta-yaml-output: "/etc/passwd"
-# __proto__: { constructor: { prototype: { polluted: true } } }
----
+paths:
+  imports:
+    - ../shared-clauses
+    - /srv/legal/brand
 ```
 
-## Frontmatter Security
-
-### Reserved Field Protection
-
-Legal Markdown JS automatically filters dangerous frontmatter fields:
-
-#### Blocked Fields
-
-```typescript
-const RESERVED_FIELDS = [
-  // Header format manipulation
-  'level-one',
-  'level-two',
-  'level-three',
-  'level-four',
-  'level-five',
-  'level-six',
-
-  // Command injection
-  'force_commands',
-  'commands',
-  'pipeline-config',
-
-  // Output redirection
-  'meta-yaml-output',
-  'meta-json-output',
-
-  // Prototype pollution
-  '__proto__',
-  'constructor',
-  'prototype',
-];
-```
-
-#### Content Validation
-
-```typescript
-// Dangerous content patterns in YAML values
-const DANGEROUS_YAML_PATTERNS = [
-  /\$\{.*\}/, // Template literals
-  /`.*`/, // Backtick templates
-  /eval\s*\(/, // eval calls
-  /Function\s*\(/, // Function constructor
-  /require\s*\(/, // require calls
-  /import\s+.*from/, // import statements
-];
-```
-
-### Secure Frontmatter Processing
-
-```typescript
-// Frontmatter security filtering
-class FrontmatterSecurity {
-  static filterFrontmatter(metadata: Record<string, any>): FilterResult {
-    const filtered: Record<string, any> = {};
-    const violations: string[] = [];
-
-    for (const [key, value] of Object.entries(metadata)) {
-      if (this.isReservedField(key)) {
-        violations.push(`Reserved field removed: ${key}`);
-        continue;
-      }
-
-      if (this.containsDangerousContent(value)) {
-        violations.push(`Dangerous content in field: ${key}`);
-        continue;
-      }
-
-      filtered[key] = this.sanitizeValue(value);
-    }
-
-    return { filtered, violations };
-  }
-}
-```
-
-## File System Security
-
-### Path Traversal Prevention
-
-#### Allowed Path Validation
-
-```typescript
-// Secure file system access
-class SecureFileSystem {
-  private readonly allowedBasePaths: Set<string>;
-
-  constructor(allowedBasePaths: string[] = []) {
-    this.allowedBasePaths = new Set(
-      allowedBasePaths.map(path => Path.resolve(path))
-    );
-  }
-
-  validatePath(filePath: string, basePath?: string): boolean {
-    const resolvedPath = basePath
-      ? Path.resolve(basePath, filePath)
-      : Path.resolve(filePath);
-
-    // Check for directory traversal
-    if (resolvedPath.includes('../') || resolvedPath.includes('..\\')) {
-      return false;
-    }
-
-    // Verify path is within allowed directories
-    if (this.allowedBasePaths.size === 0) {
-      return resolvedPath.startsWith(process.cwd());
-    }
-
-    return Array.from(this.allowedBasePaths).some(basePath =>
-      resolvedPath.startsWith(basePath)
-    );
-  }
-}
-```
-
-### Import Security
-
-#### Safe Import Patterns
-
-```markdown
-<!-- ✅ Safe import paths -->
-
-@@include ./sections/terms.md @@include ./common/signatures.md @@include
-../shared/definitions.md
-
-<!-- ❌ Dangerous import paths -->
-
-@@include /etc/passwd @@include ../../../etc/shadow @@include
-\\windows\\system32\\config\\sam @@include http://malicious.com/payload.md
-```
-
-#### Import Validation
-
-```typescript
-// Import path validation
-class ImportValidator {
-  validateImportPath(importPath: string, basePath: string): ValidationResult {
-    // Normalize path
-    const normalizedPath = Path.normalize(importPath);
-
-    // Check for dangerous patterns
-    if (this.containsDangerousPatterns(normalizedPath)) {
-      return { valid: false, reason: 'Dangerous path pattern detected' };
-    }
-
-    // Validate against allowed paths
-    const resolvedPath = Path.resolve(basePath, normalizedPath);
-    if (!this.isAllowedPath(resolvedPath)) {
-      return { valid: false, reason: 'Path not in allowed directories' };
-    }
-
-    return { valid: true };
-  }
-
-  private containsDangerousPatterns(path: string): boolean {
-    const dangerousPatterns = [
-      /\.\.[\/\\]/, // Directory traversal
-      /^[\/\\]/, // Absolute paths
-      /^[a-zA-Z]:[\/\\]/, // Windows absolute paths
-      /^\\\\[^\\]+\\[^\\]+/, // UNC paths
-      /^https?:\/\//, // HTTP URLs
-      /^ftp:\/\//, // FTP URLs
-    ];
-
-    return dangerousPatterns.some(pattern => pattern.test(path));
-  }
-}
-```
-
-## Template Sandboxing
-
-### Helper Function Restrictions
-
-Only whitelisted helper functions are available in templates:
-
-#### Allowed Helpers
-
-```typescript
-const ALLOWED_HELPERS = new Set([
-  // Date functions
-  'formatDate',
-  'addDays',
-  'subtractDays',
-  'today',
-
-  // String functions
-  'upper',
-  'lower',
-  'capitalize',
-  'trim',
-
-  // Number functions
-  'formatNumber',
-  'formatCurrency',
-  'round',
-
-  // Array functions
-  'join',
-  'length',
-  'first',
-  'last',
-
-  // Conditional functions
-  'if',
-  'unless',
-  'eq',
-  'ne',
-  'gt',
-  'lt',
-]);
-```
-
-#### Blocked Functions
-
-```typescript
-// Dangerous functions automatically blocked
-const BLOCKED_FUNCTIONS = [
-  'eval',
-  'Function',
-  'require',
-  'import',
-  'process',
-  'global',
-  'Buffer',
-  'setTimeout',
-  'setInterval',
-  'clearTimeout',
-  'clearInterval',
-];
-```
-
-### Template Execution Security
-
-```typescript
-// Secure template processing
-class SecureTemplateProcessor {
-  processTemplate(template: string, context: TemplateContext): string {
-    // Create sandboxed context
-    const secureContext = this.createSecureContext(context);
-
-    // Execute with timeout protection
-    return this.executeWithTimeout(
-      () => this.processInSandbox(template, secureContext),
-      5000 // 5 second timeout
-    );
-  }
-
-  private createSecureContext(context: TemplateContext): SecureContext {
-    return {
-      // Include only safe data
-      ...this.sanitizeContext(context),
-
-      // Provide only allowed helpers
-      helpers: this.filterHelpers(context.helpers),
-
-      // Block dangerous globals
-      global: undefined,
-      process: undefined,
-      require: undefined,
-      module: undefined,
-      exports: undefined,
-      Buffer: undefined,
-      eval: undefined,
-      Function: undefined,
-    };
-  }
-}
-```
-
-## XSS Prevention
-
-### Output Encoding
-
-All dynamic content is properly encoded based on output format:
-
-#### HTML Output Encoding
-
-```typescript
-// XSS prevention for HTML output
-class HTMLEncoder {
-  static encode(content: string): string {
-    return content
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#x27;')
-      .replace(/\//g, '&#x2F;');
-  }
-
-  static sanitizeHTML(html: string): string {
-    // Remove dangerous tags
-    return html.replace(
-      /<(?:script|object|embed|iframe|frame|frameset|applet|base|meta|link)\b[^>]*>/gi,
-      ''
-    );
-  }
-}
-```
-
-#### PDF Output Security
-
-```typescript
-// PDF-specific encoding
-class PDFEncoder {
-  static sanitizePDFContent(content: string): string {
-    // Remove PDF injection patterns
-    return content
-      .replace(/\/Launch|\/URI|\/GoTo|\/JavaScript/gi, '')
-      .replace(/\x00/g, '') // Remove null bytes
-      .trim();
-  }
-}
-```
-
-### Content Security Policy
-
-For web deployment, implement strict CSP:
-
-```html
-<!-- Recommended CSP for Legal Markdown web applications -->
-<meta
-  http-equiv="Content-Security-Policy"
-  content="
-  default-src 'self';
-  script-src 'self' 'unsafe-inline';
-  style-src 'self' 'unsafe-inline';
-  img-src 'self' data:;
-  font-src 'self';
-  connect-src 'self';
-  frame-ancestors 'none';
-  base-uri 'self';
-  form-action 'self';
-"
-/>
-```
-
-## Deployment Security
-
-### Production Configuration
-
-#### Environment Variables
+On the command line, once for each directory. It adds to `paths.imports`:
 
 ```bash
-# Security configuration
-NODE_ENV=production
-LEGAL_MD_SECURITY_STRICT=true
-LEGAL_MD_ALLOWED_PATHS=/app/templates:/app/documents
-LEGAL_MD_MAX_FILE_SIZE=10485760
-LEGAL_MD_TIMEOUT=30000
-LEGAL_MD_LOG_LEVEL=info
-LEGAL_MD_AUDIT_LOG=/var/log/legal-md/audit.log
+legal-md contract.md --import-root ../shared-clauses --import-root /srv/legal/brand
 ```
 
-### Docker Security
+In the library, with `basePath` as the directory of the document:
 
-#### Secure Dockerfile
-
-```dockerfile
-FROM node:18-alpine
-
-# Create non-root user
-RUN addgroup -g 1001 -S legalmd && \
-    adduser -S legalmd -u 1001 -G legalmd
-
-# Set working directory
-WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-RUN npm ci --only=production && npm cache clean --force
-
-# Copy application code
-COPY . .
-
-# Set permissions
-RUN chown -R legalmd:legalmd /app
-
-# Switch to non-root user
-USER legalmd
-
-# Expose port
-EXPOSE 3000
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-  CMD node healthcheck.js
-
-# Start application
-CMD ["node", "dist/index.js"]
+```js
+await processLegalMarkdown(content, {
+  basePath: '/srv/contracts',
+  importRoots: ['/srv/legal/brand'],
+});
 ```
 
-#### Container Security
+Every allowed directory is allowed for reading and for metadata files.
+
+### What confinement does not cover
+
+- The output of `--pdf` is rendered by Chrome or WeasyPrint. They load what the
+  HTML references, local files included, with your permissions.
+- The HTML output keeps image and link addresses as written. Whoever opens it
+  loads them.
+- `@include` looks for `<name>.md` next to the document. The name cannot contain
+  a path, but a symbolic link with that name is followed.
+- The output name that a document gives in `force_commands` is not confined in
+  `legal-md ui`.
+- The check happens before the file is opened. Another process that changes links
+  in the directory at that moment can defeat it.
+
+## What a document can ask for
+
+A document can set `force_commands` in its frontmatter: output formats,
+highlighting, title, page format, stylesheet. It is applied without asking.
+Process a document you have not read with that in mind.
+
+A document cannot turn on the metadata export. Only `--export-yaml`,
+`--export-json` or the `exportMetadata` option of the library do. Once it is on,
+the document can choose the names of the files, inside the allowed directories,
+and replace files that exist there. It cannot replace itself.
+
+## Configuration files run code
+
+`legal-md` looks for its configuration in the current directory and loads the
+first one it finds: the `legalmd` key of `package.json`, `.legalmdrc`, `.legalmdrc.yaml`,
+`.legalmdrc.json`, `legalmd.config.js` or `legalmd.config.ts`. The last two are
+programs, and they run with your permissions before the document is read.
+
+This is how an executable configuration normally works, and it stays that way.
+The consequence: running the command inside a folder you received runs the code
+that came with it. The data files are not harmless either, since they can widen
+`paths.imports`.
+
+With a folder you do not trust, stay in a directory of yours and give the path of
+the document:
 
 ```bash
-# Run container with security restrictions
-docker run --rm \
-  --read-only \
-  --tmpfs /tmp \
-  --tmpfs /var/tmp \
-  --security-opt no-new-privileges \
-  --cap-drop ALL \
-  --user 1001:1001 \
-  legal-markdown-js
+legal-md ~/Downloads/received/contract.md ./out.md
 ```
 
-### Kubernetes Security
-
-#### Security Context
-
-```yaml
-apiVersion: apps/v1
-kind: Deployment
-metadata:
-  name: legal-markdown-js
-spec:
-  template:
-    spec:
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1001
-        runAsGroup: 1001
-        fsGroup: 1001
-      containers:
-        - name: legal-markdown-js
-          image: legal-markdown-js:latest
-          securityContext:
-            allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-            capabilities:
-              drop:
-                - ALL
-          resources:
-            limits:
-              memory: '512Mi'
-              cpu: '500m'
-            requests:
-              memory: '256Mi'
-              cpu: '100m'
-```
-
-## Audit and Monitoring
-
-### Security Logging
-
-#### Audit Events
-
-```typescript
-// Security event logging
-interface SecurityEvent {
-  timestamp: string;
-  level: 'info' | 'warn' | 'error' | 'critical';
-  type: 'auth' | 'access' | 'validation' | 'processing';
-  user?: string;
-  ip?: string;
-  resource: string;
-  action: string;
-  result: 'success' | 'failure' | 'blocked';
-  details: Record<string, any>;
-}
-
-// Example security events
-const securityEvents = [
-  {
-    timestamp: '2025-08-01T10:30:00Z',
-    level: 'warn',
-    type: 'validation',
-    resource: 'contract.md',
-    action: 'process',
-    result: 'blocked',
-    details: { reason: 'Path traversal attempt detected' },
-  },
-  {
-    timestamp: '2025-08-01T10:35:00Z',
-    level: 'error',
-    type: 'processing',
-    resource: 'malicious.md',
-    action: 'template_execution',
-    result: 'blocked',
-    details: { reason: 'Dangerous function call detected' },
-  },
-];
-```
-
-#### Log Analysis
-
-```bash
-# Monitor security events
-tail -f /var/log/legal-md/audit.log | grep -E "(BLOCKED|ERROR|CRITICAL)"
-
-# Extract security violations
-jq '.[] | select(.result == "blocked")' /var/log/legal-md/audit.log
-
-# Monitor resource access patterns
-awk '{print $7}' /var/log/legal-md/access.log | sort | uniq -c | sort -nr
-```
-
-### Performance Monitoring
-
-Monitor for DoS indicators:
-
-```typescript
-// Performance security monitoring
-class SecurityMonitor {
-  private metrics = {
-    processingTimes: [],
-    memoryUsage: [],
-    fileAccess: [],
-    errorRates: [],
-  };
-
-  checkSecurityMetrics(): SecurityAlert[] {
-    const alerts: SecurityAlert[] = [];
-
-    // Check for processing time anomalies
-    const avgProcessingTime = this.calculateAverage(
-      this.metrics.processingTimes
-    );
-    if (avgProcessingTime > 10000) {
-      // 10 seconds
-      alerts.push({
-        type: 'performance',
-        severity: 'high',
-        message: 'Unusual processing time detected - possible DoS attack',
-      });
-    }
-
-    // Check for memory usage spikes
-    const peakMemory = Math.max(...this.metrics.memoryUsage);
-    if (peakMemory > 500 * 1024 * 1024) {
-      // 500MB
-      alerts.push({
-        type: 'memory',
-        severity: 'high',
-        message: 'Memory usage spike detected',
-      });
-    }
-
-    return alerts;
-  }
-}
-```
-
-## Security Configuration
-
-### Configuration Template
-
-```yaml
-# security-config.yml
-security:
-  # Input validation
-  validation:
-    maxFileSize: 10485760 # 10MB
-    maxImportDepth: 10
-    allowedExtensions: ['.md', '.txt', '.markdown']
-    timeoutMs: 30000
-
-  # File system access
-  filesystem:
-    allowedBasePaths:
-      - './templates'
-      - './documents'
-    blockAbsolutePaths: true
-    validateImports: true
-
-  # Template processing
-  templates:
-    allowedHelpers:
-      - 'formatDate'
-      - 'formatCurrency'
-      - 'upper'
-      - 'lower'
-    blockDangerousFunctions: true
-    sandboxExecution: true
-
-  # Output security
-  output:
-    encodeHTML: true
-    sanitizeContent: true
-    preventXSS: true
-
-  # Logging and monitoring
-  logging:
-    auditLog: '/var/log/legal-md/audit.log'
-    logLevel: 'info'
-    logSecurityEvents: true
-
-  # Rate limiting
-  rateLimit:
-    enabled: true
-    maxRequests: 100
-    windowMs: 60000 # 1 minute
-```
-
-### Runtime Security Checks
-
-```typescript
-// Runtime security validation
-class RuntimeSecurity {
-  static validateSecurityConfig(config: SecurityConfig): ValidationResult {
-    const errors: string[] = [];
-
-    // Validate file size limits
-    if (config.validation.maxFileSize > 100 * 1024 * 1024) {
-      errors.push('Maximum file size too large (>100MB)');
-    }
-
-    // Validate timeout settings
-    if (config.validation.timeoutMs > 300000) {
-      // 5 minutes
-      errors.push('Timeout too long (>5 minutes)');
-    }
-
-    // Validate allowed paths
-    if (!config.filesystem.allowedBasePaths.length) {
-      errors.push('No allowed base paths configured');
-    }
-
-    return {
-      valid: errors.length === 0,
-      errors,
-    };
-  }
-}
-```
-
-## Emergency Response
-
-### Incident Response Plan
-
-#### 1. Detection
-
-- Monitor audit logs for security events
-- Set up alerts for anomalous behavior
-- Implement real-time threat detection
-
-#### 2. Containment
-
-```bash
-# Emergency security lockdown
-export LEGAL_MD_SECURITY_LOCKDOWN=true
-export LEGAL_MD_BLOCK_ALL_IMPORTS=true
-export LEGAL_MD_DISABLE_HELPERS=true
-```
-
-#### 3. Investigation
-
-```bash
-# Analyze security logs
-grep -E "(BLOCKED|ERROR|SECURITY)" /var/log/legal-md/audit.log
-
-# Check file access patterns
-find /var/log/legal-md -name "*.log" -exec grep -l "UNAUTHORIZED_ACCESS" {} \;
-
-# Memory and CPU analysis
-ps aux | grep legal-md
-lsof -p $(pgrep legal-md)
-```
-
-#### 4. Recovery
-
-```bash
-# Restart with security patches
-systemctl stop legal-md
-# Apply security updates
-npm audit fix
-# Restart with enhanced security
-export LEGAL_MD_SECURITY_STRICT=true
-systemctl start legal-md
-```
-
-### Reporting a Vulnerability
-
-Report vulnerabilities privately, not in public issues. See
-[SECURITY.md](../../SECURITY.md) for the reporting route.
-
-#### External Resources
-
-- **Node.js Security**: <https://nodejs.org/en/security/>
-- **npm Security**:
-  <https://docs.npmjs.com/auditing-package-dependencies-for-security-vulnerabilities>
-- **OWASP**: <https://owasp.org/>
-
-### Regular Security Maintenance
-
-#### Weekly Tasks
-
-- [ ] Review audit logs for anomalies
-- [ ] Update dependencies with security patches
-- [ ] Verify file system permissions
-- [ ] Check for new vulnerabilities
-
-#### Monthly Tasks
-
-- [ ] Conduct security scan of dependencies
-- [ ] Review and update security configuration
-- [ ] Test incident response procedures
-- [ ] Update security documentation
-
-#### Quarterly Tasks
-
-- [ ] Comprehensive security audit
-- [ ] Penetration testing
-- [ ] Security training for team
-- [ ] Review and update threat model
-
-## Security Best Practices Summary
-
-### Development
-
-1. **Validate All Inputs** - Never trust user-provided data
-2. **Sanitize Outputs** - Encode all dynamic content appropriately
-3. **Restrict File Access** - Limit file system operations to allowed paths
-4. **Sandbox Execution** - Isolate template processing from system resources
-5. **Implement Timeouts** - Prevent resource exhaustion attacks
-
-### Deployment
-
-1. **Use HTTPS** - Encrypt all network communications
-2. **Minimize Permissions** - Run with least necessary privileges
-3. **Enable Audit Logging** - Track all security-relevant events
-4. **Regular Updates** - Keep dependencies current with security patches
-5. **Monitor Performance** - Detect anomalous resource usage
-
-### Operations
-
-1. **Review Logs Daily** - Monitor for security events
-2. **Test Backups** - Ensure disaster recovery capability
-3. **Update Incident Response** - Keep response plans current
-4. **Security Training** - Educate team on security practices
-5. **Regular Audits** - Conduct periodic security assessments
-
-## See Also
-
-- [Configuration](../advanced/configuration.md) - Security-related configuration
-  options
-- [Development Guidelines](../development/development-guidelines.md) - Secure
-  development practices
+## Network access
+
+- A DOCX downloads every image that the document references by `http:` or
+  `https:` address, and a logo given as an address. The request is made from your
+  machine and can reach internal hosts. Each download has a deadline of 10
+  seconds; a failed one is skipped with a warning. Nothing turns it off.
+- A PDF is rendered by a browser, or by WeasyPrint, which download what the HTML
+  references.
+- `legal-md install-browser` downloads Chrome. Nothing else does.
+- The playground listens on 127.0.0.1 only.
+
+## Output
+
+- HTML is not sanitized. HTML written in a document, or in a value of its
+  frontmatter, reaches the output, scripts included, and runs when the page is
+  opened or rendered to PDF. Do not publish the HTML of a document you do not
+  trust.
+- Code blocks are escaped.
+- The `<head>` carries only `title`, `author`, `description`, `date`, `lang` and
+  `keywords`, escaped. The rest of the frontmatter is written only by the
+  metadata export.
+- No output can replace the document it comes from.
+
+## Rendering
+
+- Chrome runs with its sandbox. `--no-sandbox` turns it off; it is meant for
+  containers running as root, with documents you trust.
+- The HTML given to the renderer, and a document read from standard input, are
+  kept in a temporary directory that only your user can read. It is removed at
+  the end, also after an error or a signal.
+
+## Templates
+
+Templates are Handlebars with a fixed set of helpers. They do not evaluate
+JavaScript and have no access to the process or the file system. There is no
+limit on size or execution time, except the depth of nested imports: 10.
+
+## Frontmatter of imported files
+
+The reserved fields of an imported file (`force_commands`, the `meta-*` outputs,
+header formats and others) have no effect. Those of the document itself do apply.

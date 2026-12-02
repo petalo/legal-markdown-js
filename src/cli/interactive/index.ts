@@ -84,6 +84,7 @@ async function continueInteractiveFlow(inputFile: string): Promise<void> {
           noIndent: false,
           throwOnYamlError: false,
           basePath: path.dirname(inputFile),
+          importRoots: RESOLVED_PATHS.IMPORT_ROOTS,
         };
 
         // Apply force commands to base options

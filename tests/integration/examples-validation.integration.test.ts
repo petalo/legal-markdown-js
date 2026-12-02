@@ -42,6 +42,11 @@ function getExampleFiles(): string[] {
   );
 }
 
+// templates/ of this example imports from its sibling components/
+const importRoots = [
+  path.resolve(__dirname, '../../examples/imports/frontmatter-merging/components'),
+];
+
 describe('Comprehensive Examples Validation', () => {
   const EXAMPLES_DIR = path.join(__dirname, '../../examples');
   const exampleFiles = getExampleFiles();
@@ -58,7 +63,7 @@ describe('Comprehensive Examples Validation', () => {
         const content = fs.readFileSync(filePath, 'utf8');
         const basePath = path.dirname(filePath);
 
-        const result = await processLegalMarkdown(content, { basePath });
+        const result = await processLegalMarkdown(content, { basePath, importRoots });
         expect(result).toBeDefined();
         expect(result.content).toBeDefined();
         expect(typeof result.content).toBe('string');
@@ -79,7 +84,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Should convert l. to proper numbering (when using legal markdown syntax)
           if (content.match(/^l{1,6}\.\s/m)) {
@@ -104,7 +109,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Check for basic mixin resolution (title, common variables)
           const hasMetadata = content.includes('---') && content.indexOf('---', 1) > 0;
@@ -146,7 +151,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Find internal reference definitions (headers with |key|)
           const internalDefs = content.match(/^l{1,3}\.\s+.*?\s+\|(\w+)\|$/gm);
@@ -184,7 +189,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Should not contain unprocessed optional clause syntax
           expect(result.content).not.toMatch(/\[[^\]]*\]\{[^}]*\}/);
@@ -212,7 +217,7 @@ describe('Comprehensive Examples Validation', () => {
           async (relativePath, filePath) => {
             const content = fs.readFileSync(filePath, 'utf8');
             const basePath = path.dirname(filePath);
-            const result = await processLegalMarkdown(content, { basePath });
+            const result = await processLegalMarkdown(content, { basePath, importRoots });
             expect(result.content.length).toBeGreaterThan(0);
           }
         );
@@ -226,7 +231,7 @@ describe('Comprehensive Examples Validation', () => {
       async (relativePath, filePath) => {
         const content = fs.readFileSync(filePath, 'utf8');
         const basePath = path.dirname(filePath);
-        const result = await processLegalMarkdown(content, { basePath });
+        const result = await processLegalMarkdown(content, { basePath, importRoots });
 
         // Should not contain syntax errors or malformed output
         const allowsUndefined = relativePath.startsWith('imports/frontmatter-merging/');
@@ -250,7 +255,7 @@ describe('Comprehensive Examples Validation', () => {
       async (relativePath, filePath) => {
         const content = fs.readFileSync(filePath, 'utf8');
         const basePath = path.dirname(filePath);
-        const result = await processLegalMarkdown(content, { basePath });
+        const result = await processLegalMarkdown(content, { basePath, importRoots });
 
         // Count approximate content sections (paragraphs/headers)
         const inputSections = content.split(/\n\s*\n/).filter(s => s.trim().length > 0).length;
@@ -274,7 +279,7 @@ describe('Comprehensive Examples Validation', () => {
           const basePath = path.dirname(filePath);
           return {
             file: path.relative(EXAMPLES_DIR, filePath),
-            result: await processLegalMarkdown(content, { basePath }),
+            result: await processLegalMarkdown(content, { basePath, importRoots }),
           };
         })
       );

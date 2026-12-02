@@ -80,6 +80,9 @@ const PROTECTED_COMMANDS = [
   'no-imports',
   'no-mixins',
   'throwOnYamlError',
+  // A document cannot turn on its own metadata export
+  'exportYaml',
+  'exportJson',
 ];
 
 function isSimpleTemplatePath(path: string): boolean {
@@ -326,8 +329,8 @@ function validateAndFilterCommands(commands: ParsedCommands): ParsedCommands {
       return;
     }
 
-    // Validate file paths
-    if ((key === 'css' || key === 'outputPath') && value) {
+    // The stylesheet is confined where it is read; see utils/path-confinement
+    if (key === 'outputPath' && value) {
       const stringValue = String(value);
       if (stringValue.includes('..') || stringValue.startsWith('/')) {
         logger.warn('Potentially unsafe path in force_commands', {
@@ -403,22 +406,6 @@ export function applyForceCommands(
 
   if (forceCommands.logicBranchHighlighting !== undefined) {
     updatedOptions.logicBranchHighlighting = forceCommands.logicBranchHighlighting;
-  }
-
-  if (forceCommands.exportYaml !== undefined) {
-    updatedOptions.exportYaml = forceCommands.exportYaml;
-    if (forceCommands.exportYaml) {
-      updatedOptions.exportMetadata = true;
-      updatedOptions.exportFormat = 'yaml';
-    }
-  }
-
-  if (forceCommands.exportJson !== undefined) {
-    updatedOptions.exportJson = forceCommands.exportJson;
-    if (forceCommands.exportJson) {
-      updatedOptions.exportMetadata = true;
-      updatedOptions.exportFormat = 'json';
-    }
   }
 
   if (forceCommands.outputPath !== undefined) {

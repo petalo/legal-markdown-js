@@ -19,6 +19,7 @@ import * as fs from 'fs';
 import { assertWritable, writeFileSync } from '../../utils/index.js';
 import type { ProcessingOptions } from '../../types.js';
 import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
+import type { DocumentSource } from '../../utils/path-confinement.js';
 import { OutputWriteError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
@@ -98,6 +99,15 @@ export interface FormatGenerationOptions {
     right: string;
   };
 
+  /** Directory of the document, where relative images are looked up */
+  basePath?: string;
+
+  /** Directories outside `basePath` the document may also reach */
+  importRoots?: readonly string[];
+
+  /** The document, to name file and line when a path is rejected */
+  source?: DocumentSource;
+
   /** Export format for metadata */
   exportFormat?: 'yaml' | 'json';
 
@@ -162,6 +172,9 @@ export function buildFormatGenerationOptions(
     highlightCssPath: baseOptions.highlightCssPath,
     title: baseOptions.title,
     includeHighlighting: baseOptions.includeHighlighting,
+    basePath: baseOptions.basePath ?? contextOptions.basePath,
+    importRoots: baseOptions.importRoots ?? contextOptions.importRoots,
+    source: baseOptions.source ?? contextOptions.source,
     exportFormat: baseOptions.exportFormat,
     exportPath: baseOptions.exportPath,
   };
@@ -512,6 +525,9 @@ async function generateDocxFormats(
     format: options.format,
     landscape: options.landscape,
     margin: options.pdfMargin,
+    basePath: options.basePath,
+    importRoots: options.importRoots,
+    source: options.source,
     headerTemplate: options.docxHeaderTemplate,
     footerTemplate: options.docxFooterTemplate,
     version,

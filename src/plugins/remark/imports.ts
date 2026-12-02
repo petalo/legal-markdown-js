@@ -10,7 +10,7 @@
  * - Partial content imports from files
  * - YAML frontmatter merging from imported files
  * - Circular import detection and prevention
- * - Relative and absolute path resolution
+ * - Confinement to the directory of the document and the configured roots
  * - Import caching for performance
  *
  * @example
@@ -50,6 +50,14 @@ import type { PluginMetadata } from './types.js';
 import { ProcessingPhase } from './types.js';
 import { logger } from '../../utils/logger.js';
 import { reportWarning, type PluginFile } from './diagnostics.js';
+import { ImportProcessingError } from '../../errors/index.js';
+import {
+  canonicalPath,
+  locateInSource,
+  outsideRootsMessage,
+  resolveWithinRoots,
+  type DocumentSource,
+} from '../../utils/path-confinement.js';
 
 /**
  * Options for the remark imports plugin
@@ -58,6 +66,12 @@ import { reportWarning, type PluginFile } from './diagnostics.js';
 export interface RemarkImportsOptions {
   /** Base path for resolving import files */
   basePath?: string;
+
+  /** Directories outside `basePath` that may also be imported from */
+  importRoots?: readonly string[];
+
+  /** The document, to name file and line when an import is rejected */
+  source?: DocumentSource;
 
   /** Whether to merge metadata from imported files */
   mergeMetadata?: boolean;
@@ -123,6 +137,12 @@ interface ImportContext {
 
   /** Base path for file resolution */
   basePath: string;
+
+  /** Directories an import may resolve to, the same for every nested import */
+  roots: readonly string[];
+
+  /** The file whose directives are being processed */
+  source?: DocumentSource;
 
   /** Whether to merge metadata */
   mergeMetadata: boolean;
@@ -204,6 +224,8 @@ export interface ImportResult {
 export const remarkImports: Plugin<[RemarkImportsOptions], Root> = options => {
   const {
     basePath = '.',
+    importRoots = [],
+    source,
     mergeMetadata = true,
     debug = false,
     maxDepth = 10,
@@ -236,6 +258,8 @@ export const remarkImports: Plugin<[RemarkImportsOptions], Root> = options => {
       depth: importStack.length,
       maxDepth,
       basePath,
+      roots: [basePath, ...importRoots],
+      source,
       mergeMetadata,
       debug,
       startTime,
@@ -454,11 +478,21 @@ async function processImportDirectiveToAST(
   // Resolve file path
   const absolutePath = path.resolve(context.basePath, directive.filePath);
   const normalizedPath = path.normalize(absolutePath);
-  const canonicalPath = getCanonicalImportPath(normalizedPath);
+  const importPath = resolveWithinRoots(normalizedPath, context.roots);
+  if (importPath === null) {
+    throw new ImportProcessingError(
+      outsideRootsMessage(
+        locateInSource(context.source, directive.fullMatch),
+        directive.fullMatch,
+        canonicalPath(normalizedPath)
+      ),
+      directive.filePath
+    );
+  }
 
   // Check for circular imports
-  if (context.importStack.includes(canonicalPath)) {
-    reportWarning(context.file, `Circular import detected: ${canonicalPath}`);
+  if (context.importStack.includes(importPath)) {
+    reportWarning(context.file, `Circular import detected: ${importPath}`);
     return [{ type: 'text', value: directive.fullMatch }];
   }
 
@@ -467,7 +501,7 @@ async function processImportDirectiveToAST(
   }
 
   // Load file content
-  const fileContent = loadFileContent(canonicalPath, context);
+  const fileContent = loadFileContent(importPath, context);
 
   if (!fileContent) {
     reportWarning(context.file, `Import file not found: ${directive.filePath}`);
@@ -484,7 +518,7 @@ async function processImportDirectiveToAST(
       // Add metadata to list for sequential merging later
       context.importedMetadataList.push({
         metadata,
-        source: canonicalPath,
+        source: importPath,
       });
 
       // Accumulate metadata for mixin expansion in imported content
@@ -495,8 +529,8 @@ async function processImportDirectiveToAST(
       };
 
       // Track imported file
-      if (!context.importedFiles.includes(canonicalPath)) {
-        context.importedFiles.push(canonicalPath);
+      if (!context.importedFiles.includes(importPath)) {
+        context.importedFiles.push(importPath);
       }
 
       if (context.debug) {
@@ -514,8 +548,9 @@ async function processImportDirectiveToAST(
   const nestedContext: ImportContext = {
     ...context,
     depth: context.depth + 1,
-    importStack: [...context.importStack, canonicalPath],
-    basePath: path.dirname(canonicalPath), // Update base path for relative imports
+    importStack: [...context.importStack, importPath],
+    basePath: path.dirname(importPath), // Update base path for relative imports
+    source: { name: path.relative(process.cwd(), importPath), text: fileContent },
   };
 
   const processedContent = await processNestedImportsToAST(contentToImport, nestedContext);
@@ -531,7 +566,7 @@ async function processImportDirectiveToAST(
 
   // Wrap with HTML comment nodes if importTracing is enabled
   if (context.importTracing) {
-    const relPath = path.relative(context.basePath, canonicalPath);
+    const relPath = path.relative(context.basePath, importPath);
     const startNode: Html = {
       type: 'html',
       value: `<!-- start import: ${relPath} -->`,

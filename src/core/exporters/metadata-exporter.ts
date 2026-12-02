@@ -41,6 +41,14 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { YamlValue } from '../../types.js';
 import { MetadataExportResult } from '../../types.js';
+import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
+import {
+  canonicalPath,
+  locateInSource,
+  outsideRootsMessage,
+  resolveWithinRoots,
+  type DocumentScope,
+} from '../../utils/path-confinement.js';
 
 /**
  * Exports document metadata to external files
@@ -53,7 +61,12 @@ import { MetadataExportResult } from '../../types.js';
  * @param {Record<string, any>} metadata - Document metadata to export
  * @param {'yaml' | 'json'} [format] - Export format (yaml or json)
  * @param {string} [outputPath] - Optional path for export files
+ * @param {DocumentScope} [scope] - What the document may reach; its directory defaults to the cwd.
+ *   `outputPath` comes from the caller and is used as given. The `meta-*` paths come from the
+ *   document: they must resolve inside the scope, or inside the directory of `outputPath`.
  * @returns {MetadataExportResult} Result object with list of exported files
+ * @throws {MetadataExportError} When a `meta-*` path is outside the scope, before writing anything
+ * @throws {OutputCollisionError} When a `meta-*` path is the document itself
  * @example
  * ```typescript
  * import { exportMetadata } from './metadata-exporter.js';
@@ -83,7 +96,8 @@ import { MetadataExportResult } from '../../types.js';
 export function exportMetadata(
   metadata: Record<string, YamlValue>,
   format?: 'yaml' | 'json',
-  outputPath?: string
+  outputPath?: string,
+  scope: DocumentScope = { dir: process.cwd() }
 ): MetadataExportResult {
   const exportedFiles: string[] = [];
 
@@ -92,43 +106,63 @@ export function exportMetadata(
   const jsonOutput = metadata['meta-json-output'] as string;
   const customOutputPath = metadata['meta-output-path'] as string;
 
-  // Determine output directory - if outputPath is a file, use its directory
-  let outputDir: string;
-  if (customOutputPath) {
-    outputDir = customOutputPath;
-  } else if (outputPath) {
-    // Check if outputPath looks like a file (has extension) or directory
-    outputDir = path.extname(outputPath) ? path.dirname(outputPath) : outputPath;
-  } else {
-    outputDir = process.cwd();
+  // The directory the caller asked for, if any - of a file path, its directory
+  const requestedDir =
+    outputPath && (path.extname(outputPath) ? path.dirname(outputPath) : outputPath);
+
+  // Where the document's own names are resolved from
+  const documentDir = path.resolve(
+    customOutputPath ? scope.dir : requestedDir || scope.dir,
+    customOutputPath || '.'
+  );
+  const confine = (name: string, key: string): string => {
+    const target = path.resolve(documentDir, name);
+    const allowed = resolveWithinRoots(target, [
+      scope.dir,
+      ...(scope.roots ?? []),
+      ...(requestedDir ? [requestedDir] : []),
+    ]);
+    if (allowed === null) {
+      const needle = customOutputPath ? 'meta-output-path' : key;
+      throw new MetadataExportError(
+        `Cannot write metadata export "${target}": ` +
+          outsideRootsMessage(locateInSource(scope.source, needle), needle, canonicalPath(target)),
+        target
+      );
+    }
+    if (scope.source?.path) assertOutputsAreNotInput(scope.source.path, [allowed]);
+    return target;
+  };
+  const defaultPath = (name: string): string =>
+    customOutputPath
+      ? confine(name, 'meta-output-path')
+      : path.resolve(requestedDir || process.cwd(), name);
+
+  // Every path is checked before any file is written
+  let yamlPath: string | undefined;
+  if (yamlOutput) {
+    yamlPath = confine(yamlOutput, 'meta-yaml-output');
+  } else if (format === 'yaml') {
+    // A complete file path is used directly
+    yamlPath = outputPath && path.extname(outputPath) ? outputPath : defaultPath('metadata.yaml');
+  }
+  let jsonPath: string | undefined;
+  if (jsonOutput) {
+    jsonPath = confine(jsonOutput, 'meta-json-output');
+  } else if (format === 'json') {
+    jsonPath = defaultPath('metadata.json');
   }
 
   // Process metadata for export (remove internal keys)
   const exportedMetadata = filterMetadataForExport(metadata);
 
-  // Process YAML output if specified
-  if (yamlOutput || format === 'yaml') {
-    let yamlPath: string;
-    if (yamlOutput) {
-      yamlPath = path.resolve(outputDir, yamlOutput);
-    } else if (outputPath && path.extname(outputPath)) {
-      // If outputPath is a complete file path, use it directly
-      yamlPath = outputPath;
-    } else {
-      yamlPath = path.resolve(outputDir, 'metadata.yaml');
-    }
-
+  if (yamlPath) {
     writeExport(yamlPath, yaml.dump(exportedMetadata));
     exportedFiles.push(yamlPath);
     logger.debug(`Exported YAML metadata to: ${yamlPath}`);
   }
 
-  // Process JSON output if specified
-  if (jsonOutput || format === 'json') {
-    const jsonPath = jsonOutput
-      ? path.resolve(outputDir, jsonOutput)
-      : path.resolve(outputDir, 'metadata.json');
-
+  if (jsonPath) {
     writeExport(jsonPath, JSON.stringify(exportedMetadata, null, 2));
     exportedFiles.push(jsonPath);
     logger.debug(`Exported JSON metadata to: ${jsonPath}`);

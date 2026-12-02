@@ -61,6 +61,7 @@ import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-reg
 import { fieldTracker, FieldStatus } from '../tracking/field-tracker.js';
 import { flattenObject } from '../../core/utils/object-flattener.js';
 import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
+import type { DocumentSource } from '../../utils/path-confinement.js';
 import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 import { asMarkdown } from '../../types/content-formats.js';
@@ -295,6 +296,12 @@ export interface LegalMarkdownProcessorOptions {
   /** Base path for resolving relative imports */
   basePath?: string;
 
+  /** Directories outside `basePath` the document may also reach (`paths.imports`) */
+  importRoots?: readonly string[];
+
+  /** The document, to name file and line when a path is rejected. Default: the content */
+  source?: DocumentSource;
+
   /** Enable field tracking and highlighting */
   enableFieldTracking?: boolean;
 
@@ -449,6 +456,8 @@ function createLegalMarkdownProcessor(
   if (!options.noImports) {
     processor.use(remarkImports, {
       basePath: options.basePath || '.',
+      importRoots: options.importRoots,
+      source: options.source,
       mergeMetadata: true,
       debug: options.debug,
       maxDepth: 10,
@@ -733,13 +742,19 @@ export async function processLegalMarkdown(
 
     // Process force commands and metadata options
 
-    let updatedOptions = { ...options };
+    let updatedOptions = {
+      ...options,
+      source: options.source ?? { name: 'document', text: content },
+    };
 
     // Parse force_commands from metadata if present (higher precedence)
     if (combinedMetadata.force_commands && typeof combinedMetadata.force_commands === 'string') {
       const forceCommands = parseForceCommands(combinedMetadata.force_commands, combinedMetadata);
       if (forceCommands) {
-        updatedOptions = applyForceCommands(updatedOptions, forceCommands);
+        updatedOptions = {
+          ...updatedOptions,
+          ...applyForceCommands(updatedOptions, forceCommands),
+        };
       }
     }
 
@@ -883,7 +898,12 @@ export async function processLegalMarkdown(
       const exportResult = exportMetadata(
         finalMetadata,
         updatedOptions.exportFormat,
-        updatedOptions.exportPath
+        updatedOptions.exportPath,
+        {
+          dir: updatedOptions.basePath || '.',
+          roots: updatedOptions.importRoots,
+          source: updatedOptions.source,
+        }
       );
       exportedFiles = exportResult.exportedFiles;
 
