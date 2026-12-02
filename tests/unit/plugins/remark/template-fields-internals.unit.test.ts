@@ -42,6 +42,7 @@ vi.mock('../../../../src/extensions/helpers/index', () => ({
   },
 }));
 
+import { CalendarDate } from '../../../../src/core/dates/calendar-date';
 import {
   _isInsideLoopOrConditional,
   _extractTemplateFields,
@@ -245,9 +246,10 @@ describe('template-fields.ts internals', () => {
       expect(typeof result.value).toBe('string');
     });
 
-    it('handles @today with unknown format (falls back to ISO)', () => {
-      const result = _resolveFieldValue('@today[custom_xyz]', { '@today': '2025-01-15' });
-      expect(result.value).toBe('2025-01-15');
+    it('rejects @today with an unknown format', () => {
+      expect(() => _resolveFieldValue('@today[custom_xyz]', { '@today': '2025-01-15' })).toThrow(
+        'Unknown date format "custom_xyz"'
+      );
     });
 
     it('resolves Handlebars helper syntax (space-separated)', () => {
@@ -579,7 +581,7 @@ describe('template-fields.ts internals', () => {
     it('handles @today special case', () => {
       const result = _parseHelperArguments('@today', { '@today': '2025-01-15' });
       expect(result.length).toBe(1);
-      expect(result[0]).toBeInstanceOf(Date);
+      expect(result[0]).toBeInstanceOf(CalendarDate);
     });
 
     it('handles nested helper calls', () => {
@@ -652,13 +654,13 @@ describe('template-fields.ts internals', () => {
     it('handles @today token', () => {
       const result = _parseHandlebarsArguments('@today', { '@today': '2025-01-15' });
       expect(result.length).toBe(1);
-      expect(result[0]).toBeInstanceOf(Date);
+      expect(result[0]).toBeInstanceOf(CalendarDate);
     });
 
     it('handles today alias token', () => {
       const result = _parseHandlebarsArguments('today', { today: '2025-01-15' });
       expect(result.length).toBe(1);
-      expect(result[0]).toBeInstanceOf(Date);
+      expect(result[0]).toBeInstanceOf(CalendarDate);
     });
 
     it('handles subexpressions with parentheses', () => {

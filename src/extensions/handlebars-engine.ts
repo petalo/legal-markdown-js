@@ -8,6 +8,7 @@
  * @module handlebars-engine
  */
 
+import { CalendarDate, documentDateFormat } from '../core/dates/calendar-date.js';
 import Handlebars from 'handlebars';
 import { extensionHelpers } from './helpers/index.js';
 import { normalizeInputFormat, type NumberInputFormat } from './helpers/number-helpers.js';
@@ -188,6 +189,12 @@ function unwrapSafeString(value: unknown): any {
   if (value instanceof TrackedValue) return value.rawValue;
   if (value instanceof Handlebars.SafeString) return value.toString();
   return value;
+}
+
+/** The value `eq` and `neq` compare: a date is its ISO text. */
+function comparable(value: unknown): unknown {
+  const raw = unwrapSafeString(value);
+  return raw instanceof CalendarDate ? raw.toISO() : raw;
 }
 
 /**
@@ -393,10 +400,10 @@ handlebarsInstance.registerHelper('unless', function (this: any, condition: any,
 });
 
 handlebarsInstance.registerHelper('eq', function (a: any, b: any) {
-  return unwrapSafeString(a) === unwrapSafeString(stripHandlebarsOptions(b));
+  return comparable(a) === comparable(stripHandlebarsOptions(b));
 });
 handlebarsInstance.registerHelper('neq', function (a: any, b: any) {
-  return unwrapSafeString(a) !== unwrapSafeString(stripHandlebarsOptions(b));
+  return comparable(a) !== comparable(stripHandlebarsOptions(b));
 });
 handlebarsInstance.registerHelper('gt', function (a: any, b: any) {
   return (unwrapSafeString(a) as any) > (unwrapSafeString(stripHandlebarsOptions(b)) as any);
@@ -426,11 +433,33 @@ handlebarsInstance.registerHelper('not', function (a: any) {
 // EXTENSION HELPERS REGISTRATION - Date
 // ============================================================================
 
+/**
+ * Adds an amount to a date. A result with no format of its own prints in the
+ * document's `date-format`.
+ */
+function dateArithmetic(
+  add: (date: any, amount: any) => CalendarDate,
+  date: any,
+  amount: any,
+  options: any
+): CalendarDate | string {
+  const base = unwrapSafeString(date);
+  const value = unwrapSafeString(amount);
+  // A missing amount: T44 makes the expression unresolved, as any missing operand
+  if (base && (value === undefined || Number.isNaN(value))) return 'Invalid Date';
+
+  const result = add(base, value);
+  const format = documentDateFormat(options?.data?.root ?? {});
+  return result.display || !format
+    ? result
+    : result.withDisplay({ format, locale: resolveLocaleArg(undefined, undefined, options) });
+}
+
 handlebarsInstance.registerHelper('addYears', function (date: any, n: any, options?: any) {
   const safeN = stripHandlebarsOptions(n);
   return wrapTrackedOutput(
     'addYears',
-    extensionHelpers.addYears(unwrapSafeString(date), safeN),
+    dateArithmetic(extensionHelpers.addYears, date, safeN, options),
     options
   );
 });
@@ -438,7 +467,7 @@ handlebarsInstance.registerHelper('addMonths', function (date: any, n: any, opti
   const safeN = stripHandlebarsOptions(n);
   return wrapTrackedOutput(
     'addMonths',
-    extensionHelpers.addMonths(unwrapSafeString(date), safeN),
+    dateArithmetic(extensionHelpers.addMonths, date, safeN, options),
     options
   );
 });
@@ -446,7 +475,7 @@ handlebarsInstance.registerHelper('addDays', function (date: any, n: any, option
   const safeN = stripHandlebarsOptions(n);
   return wrapTrackedOutput(
     'addDays',
-    extensionHelpers.addDays(unwrapSafeString(date), safeN),
+    dateArithmetic(extensionHelpers.addDays, date, safeN, options),
     options
   );
 });
@@ -455,7 +484,11 @@ handlebarsInstance.registerHelper(
   function (this: any, date: any, format?: any, locale?: any, options?: any) {
     const safeFormat = stripHandlebarsOptions(format);
     const resolvedLocale = resolveLocaleArg(this, locale, options ?? locale ?? format);
-    const result = extensionHelpers.formatDate(unwrapSafeString(date), safeFormat, resolvedLocale);
+    const result = extensionHelpers.formatDate(
+      unwrapSafeString(date),
+      unwrapSafeString(safeFormat),
+      resolvedLocale
+    );
     const topLevelOptions = options ?? locale ?? format;
     return wrapTrackedOutput('formatDate', result, topLevelOptions);
   }

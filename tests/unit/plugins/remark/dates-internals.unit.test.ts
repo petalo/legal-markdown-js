@@ -36,8 +36,6 @@ vi.mock('../../../../src/extensions/tracking/field-span', () => ({
 import {
   _parseDateToken,
   _applyDateArithmetic,
-  _getOrdinalSuffix,
-  _formatDateBasic,
   _formatDateValue,
 } from '../../../../src/plugins/remark/dates';
 
@@ -141,85 +139,6 @@ describe('dates.ts internals', () => {
     it('adds years', () => {
       _applyDateArithmetic(base, { type: 'years', amount: 2 });
       expect(mockAddYears).toHaveBeenCalledWith(base, 2);
-    });
-  });
-
-  // ── getOrdinalSuffix ───────────────────────────────────────────────
-
-  describe('getOrdinalSuffix', () => {
-    it('returns st for 1', () => expect(_getOrdinalSuffix(1)).toBe('st'));
-    it('returns nd for 2', () => expect(_getOrdinalSuffix(2)).toBe('nd'));
-    it('returns rd for 3', () => expect(_getOrdinalSuffix(3)).toBe('rd'));
-    it('returns th for 4', () => expect(_getOrdinalSuffix(4)).toBe('th'));
-    it('returns th for 11 (teen exception)', () => expect(_getOrdinalSuffix(11)).toBe('th'));
-    it('returns th for 12 (teen exception)', () => expect(_getOrdinalSuffix(12)).toBe('th'));
-    it('returns th for 13 (teen exception)', () => expect(_getOrdinalSuffix(13)).toBe('th'));
-    it('returns st for 21', () => expect(_getOrdinalSuffix(21)).toBe('st'));
-    it('returns nd for 22', () => expect(_getOrdinalSuffix(22)).toBe('nd'));
-    it('returns rd for 23', () => expect(_getOrdinalSuffix(23)).toBe('rd'));
-    it('returns th for 30', () => expect(_getOrdinalSuffix(30)).toBe('th'));
-    it('returns st for 31', () => expect(_getOrdinalSuffix(31)).toBe('st'));
-  });
-
-  // ── formatDateBasic ────────────────────────────────────────────────
-
-  describe('formatDateBasic', () => {
-    // Use a fixed UTC date to avoid timezone issues
-    const date = new Date(2025, 0, 15); // Jan 15, 2025 local
-
-    it('formats ISO', () => {
-      expect(_formatDateBasic(date, 'iso')).toBe('2025-01-15');
-    });
-
-    it('formats YYYY-MM-DD', () => {
-      expect(_formatDateBasic(date, 'YYYY-MM-DD')).toBe('2025-01-15');
-    });
-
-    it('formats US (MM/DD/YYYY)', () => {
-      expect(_formatDateBasic(date, 'US')).toBe('01/15/2025');
-    });
-
-    it('formats European (DD/MM/YYYY)', () => {
-      expect(_formatDateBasic(date, 'european')).toBe('15/01/2025');
-    });
-
-    it('formats EU alias', () => {
-      expect(_formatDateBasic(date, 'EU')).toBe('15/01/2025');
-    });
-
-    it('formats long', () => {
-      expect(_formatDateBasic(date, 'long')).toBe('January 15, 2025');
-    });
-
-    it('formats medium', () => {
-      expect(_formatDateBasic(date, 'medium')).toBe('Jan 15, 2025');
-    });
-
-    it('formats short', () => {
-      expect(_formatDateBasic(date, 'short')).toBe('Jan 15, 25');
-    });
-
-    it('formats legal with ordinal', () => {
-      expect(_formatDateBasic(date, 'legal')).toBe('January 15th, 2025');
-    });
-
-    it('formats legal for 1st', () => {
-      const jan1 = new Date(2025, 0, 1);
-      expect(_formatDateBasic(jan1, 'legal')).toBe('January 1st, 2025');
-    });
-
-    it('formats legal for 2nd', () => {
-      const jan2 = new Date(2025, 0, 2);
-      expect(_formatDateBasic(jan2, 'legal')).toBe('January 2nd, 2025');
-    });
-
-    it('formats legal for 3rd', () => {
-      const jan3 = new Date(2025, 0, 3);
-      expect(_formatDateBasic(jan3, 'legal')).toBe('January 3rd, 2025');
-    });
-
-    it('defaults to ISO for unknown format', () => {
-      expect(_formatDateBasic(date, 'unknown')).toBe('2025-01-15');
     });
   });
 

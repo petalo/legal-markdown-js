@@ -13,6 +13,7 @@
  * @module core/pipeline/context-builder
  */
 
+import { CalendarDate } from '../dates/calendar-date.js';
 import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
 import { describeIgnoredCommands, readForceCommands } from '../parsers/force-commands-parser.js';
 import { resolveOptions } from '../options/resolve-options.js';
@@ -128,7 +129,12 @@ export function mergeMetadata(
   const result = { ...target };
 
   for (const [key, value] of Object.entries(source)) {
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      !(value instanceof CalendarDate)
+    ) {
       // Recursively merge nested objects
       result[key] = mergeMetadata(
         (result[key] || {}) as Record<string, YamlValue>,

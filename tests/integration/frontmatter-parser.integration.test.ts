@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { YamlParsingError } from '../../src/errors/index.js';
-import { generateHtml, processLegalMarkdown } from '../../src/index.js';
+import { CalendarDate, generateHtml, processLegalMarkdown } from '../../src/index.js';
 import { runCli } from '../unit/cli/helpers/run-cli-in-process.js';
 
 let dir: string;
@@ -323,12 +323,14 @@ describe('@today in frontmatter (F18, C6)', () => {
   it.each(['@today[long]', '"@today[long]"', "'@today[legal]'"])(
     'recognises a format: %s',
     async value => {
-      expect(await metadata(`date: ${value}`)).toMatchObject({ date: 'March 4, 2026' });
+      expect(await metadata(`date: ${value}`)).toMatchObject({
+        date: expect.toSatisfy(value => String(value) === 'March 4, 2026'),
+      });
     }
   );
 
   it('recognises it nested, in lists, in flow collections and before a comment', async () => {
-    const date = '2026-03-04';
+    const date = new CalendarDate(2026, 3, 4);
     expect(
       await metadata(
         [
@@ -345,7 +347,7 @@ describe('@today in frontmatter (F18, C6)', () => {
     ).toMatchObject({
       a: { b: date },
       c: [date, date],
-      d: [date, date, 'x'],
+      d: [date, expect.toSatisfy(value => String(value) === 'March 4, 2026'), 'x'],
       e: { f: date },
       g: date,
     });
@@ -385,7 +387,7 @@ describe('@today in frontmatter (F18, C6)', () => {
   it('keeps private-use characters of the document', async () => {
     expect(await metadata('icon: "0"\ndate: @today')).toMatchObject({
       icon: '0',
-      date: '2026-03-04',
+      date: new CalendarDate(2026, 3, 4),
     });
   });
 
@@ -396,6 +398,6 @@ describe('@today in frontmatter (F18, C6)', () => {
     );
     const data = await metadata(['a0: &a0 ["@today"]', ...levels].join('\n'));
 
-    expect(data).toMatchObject({ a0: ['2026-03-04'] });
+    expect(data).toMatchObject({ a0: [new CalendarDate(2026, 3, 4)] });
   });
 });

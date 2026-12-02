@@ -9,9 +9,9 @@
  * - {{@today}} token processing with format specifiers ({{@today[format]}})
  * - Date arithmetic with +/- operations ({{@today+30}}, {{@today-365}})
  * - Advanced date formatting (legal, ISO, US, European, etc.)
- * - Timezone and locale support
+ * - Locale support
  * - Integration with field tracking for highlighting
- * - Comprehensive error handling with fallback formatting
+ * - Comprehensive error handling
  *
  * Architecture:
  * 1. Scan document content for {{@today}} patterns
@@ -33,22 +33,29 @@
  * const processor = unified()
  *   .use(remarkParse)
  *   .use(remarkDates, {
- *     metadata: { 'date-format': 'legal', timezone: 'America/New_York' },
+ *     metadata: { 'date-format': 'legal' },
  *     enableFieldTracking: true
  *   });
  *
  * const result = await processor.process('Contract signed on {{@today[legal]}}.');
- * // Result: "Contract signed on January 15th, 2024."
+ * // Result: "Contract signed on January 15, 2024."
  * ```
  *
  * @module
  */
 
+import { CalendarDate, documentDateFormat } from '../../core/dates/calendar-date.js';
+import { TemplateError } from '../../errors/index.js';
 import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root, Text } from 'mdast';
 // Date processing functionality is implemented directly in this plugin
-import { addDays, addMonths, addYears } from '../../extensions/helpers/advanced-date-helpers.js';
+import {
+  addDays,
+  addMonths,
+  addYears,
+  formatDate,
+} from '../../extensions/helpers/advanced-date-helpers.js';
 import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
 import { fieldSpan } from '../../extensions/tracking/field-span.js';
 import type { YamlValue } from '../../types.js';
@@ -132,9 +139,9 @@ function parseDateToken(token: string): {
  * Apply arithmetic operation to a date
  */
 function applyDateArithmetic(
-  baseDate: Date,
+  baseDate: CalendarDate,
   arithmetic: { type: 'days' | 'months' | 'years'; amount: number } | null
-): Date {
+): CalendarDate {
   if (!arithmetic) return baseDate;
 
   switch (arithmetic.type) {
@@ -150,97 +157,6 @@ function applyDateArithmetic(
 }
 
 // Internal function removed - functionality is implemented in processDateReferencesInAST
-
-/**
- * Get ordinal suffix for a day number (st, nd, rd, th)
- *
- * Returns the appropriate English ordinal suffix for a given day number.
- * Special handling for 11-13: these always end in "th" (11th, 12th, 13th)
- * rather than following the last-digit rule (which would give 11st, 12nd, 13rd).
- * This is because the teens are irregular in English ordinal numbering.
- *
- * @param day - The day number (1-31)
- * @returns The ordinal suffix ('st', 'nd', 'rd', or 'th')
- *
- * @example
- * getOrdinalSuffix(1)  // returns 'st' -> "1st"
- * getOrdinalSuffix(2)  // returns 'nd' -> "2nd"
- * getOrdinalSuffix(3)  // returns 'rd' -> "3rd"
- * getOrdinalSuffix(11) // returns 'th' -> "11th" (special case)
- * getOrdinalSuffix(21) // returns 'st' -> "21st"
- */
-function getOrdinalSuffix(day: number): string {
-  // Handle special case: 11th, 12th, 13th (teens are irregular in English)
-  if (day >= 11 && day <= 13) {
-    return 'th';
-  }
-  // Handle regular cases based on last digit
-  switch (day % 10) {
-    case 1:
-      return 'st';
-    case 2:
-      return 'nd';
-    case 3:
-      return 'rd';
-    default:
-      return 'th';
-  }
-}
-
-/**
- * Basic date formatting fallback
- */
-function formatDateBasic(date: Date, format: string): string {
-  const year = date.getFullYear();
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const dayNumber = date.getDate();
-
-  // Month names for legal format
-  const monthNames = [
-    'January',
-    'February',
-    'March',
-    'April',
-    'May',
-    'June',
-    'July',
-    'August',
-    'September',
-    'October',
-    'November',
-    'December',
-  ];
-
-  switch (format.toLowerCase()) {
-    case 'iso':
-    case 'yyyy-mm-dd':
-      return `${year}-${month}-${day}`;
-    case 'us':
-    case 'mm/dd/yyyy':
-      return `${month}/${day}/${year}`;
-    case 'eu':
-    case 'european':
-    case 'dd/mm/yyyy':
-      return `${day}/${month}/${year}`;
-    case 'long':
-      // Long format: "March 15, 2024"
-      return `${monthNames[date.getMonth()]} ${dayNumber}, ${year}`;
-    case 'medium':
-      // Medium format: "Mar 15, 2024"
-      return `${monthNames[date.getMonth()].substring(0, 3)} ${dayNumber}, ${year}`;
-    case 'short':
-      // Short format: "Mar 15, 24"
-      return `${monthNames[date.getMonth()].substring(0, 3)} ${dayNumber}, ${String(year).substring(2)}`;
-    case 'legal': {
-      // Legal format with ordinal suffix: "March 15th, 2024"
-      const suffix = getOrdinalSuffix(dayNumber);
-      return `${monthNames[date.getMonth()]} ${dayNumber}${suffix}, ${year}`;
-    }
-    default:
-      return `${year}-${month}-${day}`;
-  }
-}
 
 /**
  * Format date value with optional field tracking wrapper
@@ -268,6 +184,8 @@ function processDateReferencesInAST(
   metadata: Record<string, YamlValue>,
   enableFieldTracking: boolean = false
 ): void {
+  const locale = typeof metadata['locale'] === 'string' ? metadata['locale'] : undefined;
+
   visit(root, 'text', (node: Text, index, parent) => {
     const originalValue = node.value;
     let modifiedValue = originalValue;
@@ -285,19 +203,17 @@ function processDateReferencesInAST(
         }
 
         // Use current date as base, then apply each arithmetic step in order
-        let date = new Date();
+        let date = CalendarDate.today();
         const hasArithmetic = arithmeticList.length > 0;
         for (const op of arithmeticList) {
           date = applyDateArithmetic(date, op);
         }
 
         // Determine format
-        const format =
-          tokenFormat ||
-          (typeof metadata['date-format'] === 'string' ? metadata['date-format'] : 'YYYY-MM-DD');
+        const format = tokenFormat ?? documentDateFormat(metadata);
 
-        // Format the date using our basic formatter
-        const formattedDate = formatDateBasic(date, format);
+        // Format the date
+        const formattedDate = formatDate(date, format, locale);
 
         // Track the date field for statistics
         fieldTracker.trackField(`date.${fullToken.replace(/[@[\]]/g, '')}`, {
@@ -309,11 +225,8 @@ function processDateReferencesInAST(
         hasChanges = true;
         return formatDateValue(formattedDate, fullToken, enableFieldTracking, hasArithmetic);
       } catch (error) {
-        logger.warn(
-          `Error processing date reference ${match}:`,
-          error instanceof Error ? error.message : String(error)
-        );
-        return match; // Return original on error
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new TemplateError(`Error in ${match}: ${reason}`, undefined, { cause: error });
       }
     });
 
@@ -354,19 +267,17 @@ function processDateReferencesInAST(
             return match;
           }
 
-          let date = new Date();
+          let date = CalendarDate.today();
           const hasArithmetic = arithmeticList.length > 0;
           for (const op of arithmeticList) {
             date = applyDateArithmetic(date, op);
           }
 
           // Determine format
-          const format =
-            tokenFormat ||
-            (typeof metadata['date-format'] === 'string' ? metadata['date-format'] : 'YYYY-MM-DD');
+          const format = tokenFormat ?? documentDateFormat(metadata);
 
           // Format the date
-          const formattedDate = formatDateBasic(date, format);
+          const formattedDate = formatDate(date, format, locale);
 
           // Track the date field for statistics
           fieldTracker.trackField(`date.${fullToken.replace(/[@[\]]/g, '')}`, {
@@ -385,11 +296,8 @@ function processDateReferencesInAST(
             return formattedDate;
           }
         } catch (error) {
-          logger.warn(
-            `Error processing date reference ${match}:`,
-            error instanceof Error ? error.message : String(error)
-          );
-          return match;
+          const reason = error instanceof Error ? error.message : String(error);
+          throw new TemplateError(`Error in ${match}: ${reason}`, undefined, { cause: error });
         }
       }
     );
@@ -428,7 +336,5 @@ export type { DateProcessingOptions };
 export {
   parseDateToken as _parseDateToken,
   applyDateArithmetic as _applyDateArithmetic,
-  getOrdinalSuffix as _getOrdinalSuffix,
-  formatDateBasic as _formatDateBasic,
   formatDateValue as _formatDateValue,
 };

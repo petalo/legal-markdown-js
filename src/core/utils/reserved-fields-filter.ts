@@ -57,7 +57,6 @@ export const RESERVED_FIELDS = [
   // Date and localization configuration
   'date-format',
   'dateFormat',
-  'timezone',
   'tz',
   'locale',
   'lang',
@@ -223,7 +222,7 @@ export function getReservedFieldsByCategory(): Record<string, string[]> {
       'no-indent',
     ],
     metadata: ['meta-yaml-output', 'meta-json-output', 'meta-output-path', 'meta-include-original'],
-    localization: ['date-format', 'dateFormat', 'timezone', 'tz', 'locale', 'lang'],
+    localization: ['date-format', 'dateFormat', 'locale', 'lang'],
     security: ['force_commands', 'force-commands', 'forceCommands', 'commands'],
     imports: ['import-tracing', 'import-tracing-format', 'disable-frontmatter-merge'],
     system: [

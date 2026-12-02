@@ -39,6 +39,7 @@
  * @module
  */
 
+import { withDocumentDates } from '../../core/dates/calendar-date.js';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
 import remarkGfm from 'remark-gfm';
@@ -74,7 +75,7 @@ import {
 } from '../../core/parsers/force-commands-parser.js';
 import { resolveOptions } from '../../core/options/resolve-options.js';
 import { logger } from '../../utils/logger.js';
-import { LegalMarkdownError, ProcessingError } from '../../errors/index.js';
+import { LegalMarkdownError, ProcessingError, YamlParsingError } from '../../errors/index.js';
 
 /**
  * Unsafe patterns for markdown serialization, excluding underscore patterns.
@@ -685,6 +686,15 @@ export async function processLegalMarkdown(
       logger.debug('Escaped template underscores');
     }
 
+    const withDates = (metadata: Record<string, YamlValue>): Record<string, YamlValue> => {
+      try {
+        return withDocumentDates(metadata);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new YamlParsingError(`Invalid "date-format": ${reason}`);
+      }
+    };
+
     // If key processing is disabled, return original content without remark processing
     // Check if the main content-altering features are disabled
     const keyProcessingDisabled = options.noHeaders && options.noReferences && options.noMixins;
@@ -706,7 +716,7 @@ export async function processLegalMarkdown(
 
       return {
         content: asMarkdown(contentWithEscapedTemplates),
-        metadata: { ...yamlMetadata, ...options.additionalMetadata },
+        metadata: withDates({ ...yamlMetadata, ...options.additionalMetadata }),
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
@@ -722,7 +732,7 @@ export async function processLegalMarkdown(
     if (options.yamlOnly) {
       return {
         content: asMarkdown(contentWithEscapedTemplates),
-        metadata: yamlMetadata,
+        metadata: withDates(yamlMetadata),
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
@@ -735,10 +745,10 @@ export async function processLegalMarkdown(
     }
 
     // Merge metadata sources
-    const combinedMetadata = {
+    const combinedMetadata = withDates({
       ...yamlMetadata,
       ...options.additionalMetadata,
-    };
+    });
 
     let updatedOptions = {
       ...options,

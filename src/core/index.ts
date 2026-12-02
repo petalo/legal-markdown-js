@@ -43,6 +43,7 @@
 
 // Core parsers
 export * from './parsers/yaml-parser.js';
+export { CalendarDate, toCalendarDate } from './dates/calendar-date.js';
 
 // Core exporters
 export * from './exporters/metadata-exporter.js';

@@ -44,6 +44,13 @@
  * @module
  */
 
+import { formatDate } from '../../extensions/helpers/advanced-date-helpers.js';
+import { TemplateError } from '../../errors/index.js';
+import {
+  CalendarDate,
+  documentDateFormat,
+  toCalendarDate,
+} from '../../core/dates/calendar-date.js';
 import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root } from 'mdast';
@@ -183,6 +190,11 @@ function extractTemplateFields(text: string, patterns: string[]): TemplateField[
   return fields.sort((a, b) => b.startIndex - a.startIndex);
 }
 
+/** `@today` from the metadata when it is defined there, otherwise the local date */
+function baseToday(metadata: Record<string, YamlValue>): CalendarDate {
+  return metadata['@today'] ? toCalendarDate(metadata['@today']) : CalendarDate.today();
+}
+
 /**
  * Resolve template field value from metadata
  */
@@ -200,53 +212,13 @@ function resolveFieldValue(
   const isBracketValue = bracketFields.has(fieldName);
   // Handle @today with format specifiers
   if (fieldName === '@today' || fieldName.startsWith('@today[')) {
-    // Check if @today is defined in metadata first, otherwise use current date
-    const todayRaw = metadata['@today'];
-    const today = todayRaw ? new Date(todayRaw as string | number | Date) : new Date();
+    const format = fieldName.match(/@today\[([^\]]+)\]/)?.[1] ?? documentDateFormat(metadata);
     let formattedDate: string;
-
-    if (fieldName === '@today') {
-      // Default format: YYYY-MM-DD
-      formattedDate = today.toISOString().split('T')[0];
-    } else {
-      // Extract format specifier from @today[format]
-      const formatMatch = fieldName.match(/@today\[([^\]]+)\]/);
-      const format = formatMatch ? formatMatch[1] : '';
-
-      switch (format.toLowerCase()) {
-        case 'iso':
-          formattedDate = today.toISOString().split('T')[0];
-          break;
-        case 'long':
-          formattedDate = today.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          });
-          break;
-        case 'european':
-          formattedDate = today.toLocaleDateString('en-GB');
-          break;
-        case 'legal':
-          formattedDate = today.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric',
-          });
-          break;
-        case 'medium':
-          formattedDate = today.toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric',
-          });
-          break;
-        default:
-          // Try to use the format as a custom date format
-          // For now, fall back to ISO format
-          formattedDate = today.toISOString().split('T')[0];
-          break;
-      }
+    try {
+      formattedDate = formatDate(baseToday(metadata), format);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new TemplateError(`Error in {{${fieldName}}}: ${reason}`, undefined, { cause: error });
     }
 
     return {
@@ -425,7 +397,11 @@ function resolveNestedValue(
         return undefined; // Non-numeric key on an array
       }
     } else {
-      if (typeof current !== 'object' || current instanceof Date) {
+      if (
+        typeof current !== 'object' ||
+        current instanceof Date ||
+        current instanceof CalendarDate
+      ) {
         return undefined;
       }
       current = (current as Record<string, YamlValue>)[key];
@@ -471,8 +447,8 @@ function formatFieldValue(
       return value.toString();
     }
 
-    if (value instanceof Date) {
-      return value.toISOString().split('T')[0];
+    if (value instanceof Date || value instanceof CalendarDate) {
+      return String(toCalendarDate(value));
     }
 
     return String(value);
@@ -780,10 +756,7 @@ function parseHelperArguments(
 
     // Handle @today special case
     if (trimmed === '@today' || trimmed.startsWith('@today[')) {
-      // Check if @today is defined in metadata first, otherwise use current date
-      const todayRaw = metadata['@today'];
-      const todayValue = todayRaw ? new Date(todayRaw as string | number | Date) : new Date();
-      args.push(todayValue);
+      args.push(baseToday(metadata));
       continue;
     }
 
@@ -965,18 +938,13 @@ function parseHandlebarsArguments(
 
     // Handle @today special case
     if (token === '@today' || token.startsWith('@today[')) {
-      // Check if @today is defined in metadata first, otherwise use current date
-      const todayRaw = metadata['@today'];
-      const todayValue = todayRaw ? new Date(todayRaw as string | number | Date) : new Date();
-      args.push(todayValue);
+      args.push(baseToday(metadata));
       continue;
     }
 
     // Handle 'today' variable (alias for @today in Handlebars context)
     if (token === 'today') {
-      const todayRaw2 = metadata['today'] || metadata['@today'];
-      const todayValue = todayRaw2 ? new Date(todayRaw2 as string | number | Date) : new Date();
-      args.push(todayValue);
+      args.push(metadata['today'] ? toCalendarDate(metadata['today']) : baseToday(metadata));
       continue;
     }
 

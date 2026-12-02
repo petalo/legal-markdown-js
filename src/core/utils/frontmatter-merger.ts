@@ -36,6 +36,7 @@
  * ```
  */
 
+import { CalendarDate } from '../dates/calendar-date.js';
 import {
   flattenObject,
   unflattenObject,
@@ -393,7 +394,7 @@ function getValueType(value: unknown): string {
   if (Array.isArray(value)) return 'array';
 
   // Special object types
-  if (value instanceof Date) return 'date';
+  if (value instanceof Date || value instanceof CalendarDate) return 'date';
   if (value instanceof RegExp) return 'regexp';
   if (value instanceof Error) return 'error';
 

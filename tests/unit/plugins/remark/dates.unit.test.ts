@@ -70,7 +70,7 @@ describe('remarkDates Plugin', () => {
       const input = 'Document dated {{@today[legal]}}.';
       const result = await processor.process(input);
 
-      expect(result.toString().trim()).toBe('Document dated January 15th, 2024.');
+      expect(result.toString().trim()).toBe('Document dated January 15, 2024.');
     });
 
     it('should process multiple {{@today}} references', async () => {
@@ -111,7 +111,7 @@ describe('remarkDates Plugin', () => {
         { format: 'long', expected: 'January 15, 2024' },
         { format: 'medium', expected: 'Jan 15, 2024' },
         { format: 'short', expected: 'Jan 15, 24' },
-        { format: 'legal', expected: 'January 15th, 2024' },
+        { format: 'legal', expected: 'January 15, 2024' },
       ];
 
       for (const testCase of testCases) {
@@ -121,11 +121,9 @@ describe('remarkDates Plugin', () => {
       }
     });
 
-    it('should fallback to ISO format for unknown formats', async () => {
+    it('should reject unknown formats', async () => {
       const input = 'Date: {{@today[unknown_format]}}';
-      const result = await processor.process(input);
-      
-      expect(result.toString().trim()).toBe('Date: 2024-01-15');
+      await expect(processor.process(input)).rejects.toThrow('Unknown date format "unknown_format"');
     });
   });
 
@@ -143,7 +141,7 @@ describe('remarkDates Plugin', () => {
       const input = 'Document dated {{@today}}.';
       const result = await processorWithMetadata.process(input);
 
-      expect(result.toString().trim()).toBe('Document dated January 15th, 2024.');
+      expect(result.toString().trim()).toBe('Document dated January 15, 2024.');
     });
 
     it('should override metadata format with explicit format specifier', async () => {
@@ -284,12 +282,9 @@ describe('remarkDates Plugin', () => {
   });
 
   describe('Error Handling', () => {
-    it('should handle invalid format gracefully', async () => {
+    it('should reject an invalid format', async () => {
       const input = 'Document dated {{@today[invalid_format]}}.';
-      const result = await processor.process(input);
-      
-      // Should fall back to ISO format
-      expect(result.toString().trim()).toBe('Document dated 2024-01-15.');
+      await expect(processor.process(input)).rejects.toThrow('Unknown date format "invalid_format"');
     });
 
     it('should handle invalid arithmetic gracefully', async () => {
@@ -317,7 +312,7 @@ This agreement is effective {{@today}}.
       const output = result.toString();
 
       expect(output).toContain('effective 2024-01-15');
-      expect(output).toContain('Initial payment: January 15th, 2024');
+      expect(output).toContain('Initial payment: January 15, 2024');
       expect(output).toContain('Review date: 01/15/2024');
       expect(output).toContain('ISO format: 2024-01-15');
     });
@@ -341,7 +336,7 @@ All references are current as of {{@today[legal]}}.`;
       const output = result.toString();
 
       expect(output).toContain('begins on 2024-01-15');
-      expect(output).toContain('as of January 15th, 2024');
+      expect(output).toContain('as of January 15, 2024');
     });
 
     it('should handle various date formats in templates', async () => {
@@ -363,7 +358,7 @@ All references are current as of {{@today[legal]}}.`;
       const result = await processorWithLegal.process(input);
       const output = result.toString();
 
-      expect(output).toContain('Date created: January 15th, 2024'); // Uses metadata format
+      expect(output).toContain('Date created: January 15, 2024'); // Uses metadata format
       expect(output).toContain('ISO format: 2024-01-15');
       expect(output).toContain('US format: 01/15/2024');
       expect(output).toContain('EU format: 15/01/2024');
@@ -373,10 +368,10 @@ All references are current as of {{@today[legal]}}.`;
   describe('Ordinal Suffix Edge Cases (Ported from Old Processor Tests)', () => {
     it('should handle ordinal suffixes for 1st, 2nd, 3rd correctly', async () => {
       const dates = [
-        { date: '2024-03-01T10:30:00Z', expected: 'March 1st, 2024' },
-        { date: '2024-03-02T10:30:00Z', expected: 'March 2nd, 2024' },
-        { date: '2024-03-03T10:30:00Z', expected: 'March 3rd, 2024' },
-        { date: '2024-03-04T10:30:00Z', expected: 'March 4th, 2024' },
+        { date: '2024-03-01T10:30:00Z', expected: 'March 1, 2024' },
+        { date: '2024-03-02T10:30:00Z', expected: 'March 2, 2024' },
+        { date: '2024-03-03T10:30:00Z', expected: 'March 3, 2024' },
+        { date: '2024-03-04T10:30:00Z', expected: 'March 4, 2024' },
       ];
 
       for (const { date, expected } of dates) {
@@ -389,9 +384,9 @@ All references are current as of {{@today[legal]}}.`;
 
     it('should handle ordinal teen exceptions (11th, 12th, 13th)', async () => {
       const dates = [
-        { date: '2024-03-11T10:30:00Z', expected: 'March 11th, 2024' },
-        { date: '2024-03-12T10:30:00Z', expected: 'March 12th, 2024' },
-        { date: '2024-03-13T10:30:00Z', expected: 'March 13th, 2024' },
+        { date: '2024-03-11T10:30:00Z', expected: 'March 11, 2024' },
+        { date: '2024-03-12T10:30:00Z', expected: 'March 12, 2024' },
+        { date: '2024-03-13T10:30:00Z', expected: 'March 13, 2024' },
       ];
 
       for (const { date, expected } of dates) {
@@ -404,9 +399,9 @@ All references are current as of {{@today[legal]}}.`;
 
     it('should handle ordinal suffixes for 21st, 22nd, 23rd correctly', async () => {
       const dates = [
-        { date: '2024-03-21T10:30:00Z', expected: 'March 21st, 2024' },
-        { date: '2024-03-22T10:30:00Z', expected: 'March 22nd, 2024' },
-        { date: '2024-03-23T10:30:00Z', expected: 'March 23rd, 2024' },
+        { date: '2024-03-21T10:30:00Z', expected: 'March 21, 2024' },
+        { date: '2024-03-22T10:30:00Z', expected: 'March 22, 2024' },
+        { date: '2024-03-23T10:30:00Z', expected: 'March 23, 2024' },
       ];
 
       for (const { date, expected } of dates) {
