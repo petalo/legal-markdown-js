@@ -33,7 +33,7 @@ level-three: "(%n)"
 ---
 
 l. Introduction
-This document is for |client_name|.
+This document is for {{client_name}}.
 
 [Advanced features are enabled]{include_advanced}.
 

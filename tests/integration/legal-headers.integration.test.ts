@@ -153,7 +153,7 @@ describe('every output has the same prefixes (F61)', () => {
   });
 
   it('references in the titles', async () => {
-    const content = 'l. Payment |pay|\n\nll. As |pay| says\n\nl. |pay|, again\n\nl. End\n';
+    const content = 'l. |pay| Payment\n\nll. As |pay| says\n\nl. |pay|, again\n\nl. End\n';
     const { html: headers, tracked, markdown: plain } = await outputs(content);
     expect(plain).toEqual(['1.', '1.', '2.', '3.']);
     expect(tracked).toEqual(plain);
@@ -334,7 +334,7 @@ describe('levels 7 to 9 (F42)', () => {
   });
 
   it('accept a reference key, and print its prefix where it is cited', async () => {
-    const body = 'l. A\n\nlllllll. Deep |deep|\n\nlllllll. Other |other|\n\nSee |deep| and |other|.';
+    const body = 'l. A\n\nlllllll. |deep| Deep\n\nlllllll. |other| Other\n\nSee |deep| and |other|.';
     const cited = document({ 'level-seven': 'Item %n)' }, body);
     const result = await processLegalMarkdown(cited);
     expect(result.content).toBe('# 1. A\n\nItem 1) Deep\n\nItem 2) Other\n\nSee Item 1) and Item 2).\n');

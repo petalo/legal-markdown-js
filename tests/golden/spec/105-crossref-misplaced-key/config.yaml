@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T47
-  reason: 'Reference keys are defined at the end of the title and references print a prefix computed by a second implementation; a misplaced key gets a warning badge (C9, C81, F13, F92).'

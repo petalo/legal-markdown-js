@@ -177,7 +177,7 @@ This is content.`;
     });
 
     it('should process document with template fields and cross-references', async () => {
-      const content = `l. Title |key|
+      const content = `l. |key| Title
 
 Reference to |key|.
 
@@ -203,7 +203,7 @@ title: Integration Test
 author: Test Author
 ---
 
-l. Introduction |intro|
+l. |intro| Introduction
 
 This section contains {{greeting}} for {{name}}.
 

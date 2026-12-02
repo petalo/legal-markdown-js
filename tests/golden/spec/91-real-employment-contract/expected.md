@@ -54,6 +54,6 @@ Subject to board approval and plan terms, the Employee may be considered for equ
 
 # 3. Cross-Reference and Governing Law
 
-As described in Article 1. and Article 2., this Agreement governs appointment, compensation, and benefits.
+As described in 1. and 2., this Agreement governs appointment, compensation, and benefits.
 
 This Agreement shall be governed by the laws of the Federal Republic of Germany.

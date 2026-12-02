@@ -77,10 +77,10 @@ Contact: {{email}}, {{phone}}, {{address}}`;
 
     it('should track fields with logic correctly (cross-references)', async () => {
       const content = `---
-level1: "Article %n"
+level-1: "Article %n"
 ---
 
-# Payment Terms |payment|
+l. |payment| Payment Terms
 
 As specified in |payment|, payment is due.`;
 
@@ -174,10 +174,10 @@ Value: {{empty_field}}`;
 
     it('should wrap logic-based fields with highlight CSS class', async () => {
       const content = `---
-level1: "Article %n"
+level-1: "Article %n"
 ---
 
-# Payment |payment|
+l. |payment| Payment
 
 See |payment| for details.`;
 
@@ -238,12 +238,12 @@ Simple: {{name}}, Complex: {{company.name}}, Founded: {{company.info.founded}}`;
   describe('Cross-reference Integration', () => {
     it('should track cross-references with hasLogic flag', async () => {
       const content = `---
-level1: "Chapter %n"
-level2: "Section %n.%s"
+level-1: "Chapter %n"
+level-2: "Section %n.%s"
 ---
 
-# Introduction |intro|
-## Background |background|
+l. |intro| Introduction
+ll. |background| Background
 
 Reference: |intro| and |background|`;
 
@@ -264,10 +264,10 @@ Reference: |intro| and |background|`;
 
     it('should always highlight cross-references regardless of length', async () => {
       const content = `---
-level1: "Art. %n -"
+level-1: "Art. %n -"
 ---
 
-# Payment |pay|
+l. |pay| Payment
 
 Short reference |pay| should be highlighted.`;
 
@@ -286,10 +286,10 @@ Short reference |pay| should be highlighted.`;
       const content = `---
 name: John
 email: ""
-level1: "Article %n"
+level-1: "Article %n"
 ---
 
-# Terms |terms|
+l. |terms| Terms
 
 Name: {{name}}, Email: {{email}}, Reference: |terms|`;
 
@@ -404,11 +404,11 @@ ${fieldRefs}`;
     it('should handle mixed cross-references and field tracking', async () => {
       const content = `---
 client_name: ACME Corp
-level1: "Section %n"
+level-1: "Section %n"
 contract_amount: $50000
 ---
 
-# Payment Terms |payment|
+l. |payment| Payment Terms
 
 Client {{client_name}} agrees to pay {{contract_amount}}.
 As per |payment|, terms apply.`;

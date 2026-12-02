@@ -397,7 +397,7 @@ contrato:
     numero: 2
 ---
 
-ll. **Objeto del Contrato** |objeto-contrato|
+ll. |objeto-contrato| **Objeto del Contrato**
 
 The definitions in |objeto-contrato| apply throughout.
 
@@ -405,7 +405,7 @@ l6. **Service Level Agreement** |anexo-vtt|
 
 Reference to |anexo-vtt| for technical specifications and {{contrato.plazo_meses_prorroga.numero}} months.
 
-ll. **Servicios a Prestar** |listado-servicios|
+ll. |listado-servicios| **Servicios a Prestar**
 
 Payments as per |listado-servicios| schedule.
 `;

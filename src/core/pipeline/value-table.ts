@@ -28,7 +28,14 @@ export interface ValueSpan {
 /** What a marker stands for. */
 export type ValueEntry =
   /** A value. `markdown`: it has inline Markdown (`{{{field}}}`) */
-  | { type: 'value'; text: string; markdown: boolean; span?: ValueSpan }
+  | {
+      type: 'value';
+      text: string;
+      markdown: boolean;
+      span?: ValueSpan;
+      /** It prints nothing: it says which line of the assembled document is at its place */
+      line?: number;
+    }
   /** The start of a tracked stretch of the document, and its end: both have the same span */
   | { type: 'start'; span: ValueSpan }
   | { type: 'end'; span: ValueSpan };
@@ -55,16 +62,21 @@ export class ValueTable {
 
   /** The pieces of a text, with the markers as entries. */
   split(text: string): (string | ValueEntry)[] {
-    if (!text.includes(this.open)) return text ? [text] : [];
+    return this.pieces(text).map(({ raw, entry }) => entry ?? raw);
+  }
+
+  /** The pieces of a text as it has them, the markers with their entries. */
+  pieces(text: string): { raw: string; entry?: ValueEntry }[] {
+    if (!text.includes(this.open)) return text ? [{ raw: text }] : [];
     // The odd pieces are the numbers of the markers
     return text
       .split(this.pattern)
       .map((piece, index) => {
-        if (index % 2 === 0) return piece;
+        if (index % 2 === 0) return { raw: piece };
         const id = piece.replace(/./g, char => String(this.digits.indexOf(char)));
-        return this.entries[Number(id)];
+        return { raw: this.open + piece + this.close, entry: this.entries[Number(id)] };
       })
-      .filter(piece => piece !== '');
+      .filter(({ raw }) => raw !== '');
   }
 
   /** The text with its values as they are. */

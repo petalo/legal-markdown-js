@@ -10,69 +10,69 @@ level-three: '(%n)'
 This document demonstrates internal cross-referencing capabilities following the
 original Ruby Legal Markdown specification.
 
-l. **Definitions** |definitions|
+l. |definitions| **Definitions**
 
 For purposes of this Agreement, the following terms have the meanings set forth
 below. Capitalized terms not defined herein shall have the meanings assigned in
 |payment|.
 
-l. **Scope of Work** |scope|
+l. |scope| **Scope of Work**
 
 The services described herein are subject to the payment terms outlined in
 |payment| and the termination provisions of |termination|.
 
-ll. **Service Specifications** |specifications|
+ll. |specifications| **Service Specifications**
 
 All services must comply with the standards referenced in |specifications|.
 
-ll. **Delivery Requirements** |delivery|
+ll. |delivery| **Delivery Requirements**
 
 Delivery schedules are subject to the force majeure provisions detailed in
 |misc|.
 
-l. **Payment Terms** |payment|
+l. |payment| **Payment Terms**
 
 Payment obligations as defined in |payment| are binding upon both parties.
 
-ll. **Invoice Processing** |invoicing|
+ll. |invoicing| **Invoice Processing**
 
 Invoices shall be submitted according to the procedures outlined in |invoicing|.
 
-ll. **Late Payment** |late_fees|
+ll. |late_fees| **Late Payment**
 
 Late payment penalties are governed by |late_fees| and |governing|.
 
-l. **Termination** |termination|
+l. |termination| **Termination**
 
-ll. **Termination for Cause** |term_cause|
+ll. |term_cause| **Termination for Cause**
 
 Either party may terminate this Agreement for cause as defined in |term_cause|.
 
-ll. **Termination for Convenience** |term_convenience|
+ll. |term_convenience| **Termination for Convenience**
 
 Termination for convenience requires notice as specified in |term_convenience|.
 
-lll. **Effect of Termination** |term_effect|
+lll. |term_effect| **Effect of Termination**
 
 Upon termination, the provisions of |term_effect| shall remain in effect.
 
-l. **Dispute Resolution** |disputes|
+l. |disputes| **Dispute Resolution**
 
-ll. **Governing Law** |governing|
+ll. |governing| **Governing Law**
 
 This Agreement is subject to |governing|.
 
-ll. **Arbitration** |arbitration|
+ll. |arbitration| **Arbitration**
 
 Disputes shall be resolved through arbitration as detailed in |arbitration|.
 
-l. **Miscellaneous** |misc|
+l. |misc| **Miscellaneous**
 
-ll. **Amendment** |amendments|
+ll. |amendments| **Amendment**
 
 This Agreement may only be amended as provided in |amendments|.
 
-ll. **Entire Agreement** |entire|
+ll. |entire| **Entire Agreement**
 
 This Agreement, together with the documents referenced in |entire|, constitutes
 the entire agreement.
@@ -105,7 +105,7 @@ legal-md agreement.md agreement-output.md
 
 The processor will:
 
-1. Scan for headers with `|key|` syntax
+1. Scan for headers whose title starts with `|key|`
 2. Assign section numbers based on legal numbering (l., ll., lll.)
-3. Replace all `|key|` references with the corresponding section numbers
-4. Leave the header definitions intact
+3. Replace all `|key|` references with what their header prints
+4. Remove the key from the title of its header
