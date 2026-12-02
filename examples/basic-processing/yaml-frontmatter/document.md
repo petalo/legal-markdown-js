@@ -1,3 +1,14 @@
+---
+title: Services Agreement
+party_a: ACME Corporation
+party_b: John Smith
+effective_date: 2023-07-01
+payment_amount: 5000
+jurisdiction: California
+include_confidentiality: true
+include_non_compete: false
+---
+
 # Services Agreement
 
 This Services Agreement (the "Agreement") is entered into as of

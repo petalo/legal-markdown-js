@@ -76,6 +76,15 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Every example runs against the build above (F47). PDF steps use the
+      # Chrome installed earlier.
+      - name: Examples
+        if: matrix.node-version == 24
+        run: examples/run-all.sh
+        env:
+          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          LEGAL_MD_NO_SANDBOX: '1'
+
       - name: Validate test settings
         run: npm run test:settings
 

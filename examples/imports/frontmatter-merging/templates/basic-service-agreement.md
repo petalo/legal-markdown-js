@@ -21,7 +21,7 @@ payment_terms: 'Net 30'
 governing_law: 'State of California'
 warranty_period: '6 months'
 level-one: 'Section %n.'
-level-two: '%n.%s'
+level-two: '%l1.%l2'
 level-three: '(%n)'
 ---
 
@@ -40,7 +40,8 @@ l. Project Details
 
 **Project:** {{project.name}}  
 **Duration:** {{project.duration}}  
-**Budget:** {{formatCurrency project.budget project.currency}} {{project.currency}}
+**Budget:** {{formatCurrency project.budget project.currency}}
+{{project.currency}}
 
 ---
 
@@ -59,7 +60,8 @@ ll. Total Project Cost The total cost for this engagement is
 
 ll. Payment Terms Payment terms are **{{payment_terms}}** from invoice date.
 
-ll. Liability Total liability is capped at **{{formatCurrency liability_cap project.currency}}**.
+ll. Liability Total liability is capped at
+**{{formatCurrency liability_cap project.currency}}**.
 
 ---
 
@@ -70,11 +72,11 @@ This agreement becomes effective on {{effective_date}} and is governed by
 
 **PROVIDER:** {{parties.provider.name}}
 
-Signature: ************\_************ Date: ******\_******
+Signature: \***\*\*\*\*\*\*\***\_\***\*\*\*\*\*\*\*** Date: **\*\***\_**\*\***
 
 **CLIENT:** {{parties.client.name}}
 
-Signature: ************\_************ Date: ******\_******
+Signature: \***\*\*\*\*\*\*\***\_\***\*\*\*\*\*\*\*** Date: **\*\***\_**\*\***
 
 ---
 

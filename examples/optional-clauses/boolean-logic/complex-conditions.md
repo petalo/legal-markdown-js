@@ -6,8 +6,8 @@ receiving_party: '[RECEIVING_PARTY]'
 jurisdiction: 'Delaware'
 term_years: '5'
 level-one: '%n.'
-level-two: '%n.%s'
-level-three: '%n.%s.%t'
+level-two: '%l1.%l2'
+level-three: '%l1.%l2.%l3'
 meta-yaml-output: 'examples/output/nda-metadata.yaml'
 ---
 

@@ -1,9 +1,22 @@
-# Using External Metadata Files
+---
+title: Software License Agreement
+client_name: ClientCorp LLC
+provider_name: TechCorp
+effective_date: 2024-01-01
+jurisdiction: California
+payment_days: 30
+late_fees_apply: true
+include_warranty: false
+level-one: 'Article %n.'
+level-two: 'Section %l1.%l2'
+---
 
-This document demonstrates how to use external metadata files with
-LegalMarkdown.
+# {{title}}
 
-## Template Document
+This document carries its own metadata in the YAML front matter. The same
+metadata can be written to a file with `--export-yaml` or `--export-json`.
+
+## Agreement
 
 l. **Parties**
 
@@ -27,68 +40,3 @@ professionally.]{include_warranty}
 l. **Governing Law**
 
 This agreement is governed by {{jurisdiction}} law.
-
----
-
-## Usage Examples
-
-### With JSON Metadata
-
-```bash
-# Use the agreement-metadata.json file
-legal-md metadata-example.md output.md --metadata agreement-metadata.json
-```
-
-This will process the document using:
-
-- `client_name`: "ClientCorp LLC"
-- `effective_date`: "2024-01-01"
-- `payment_days`: 30
-- `late_fees_apply`: true
-- `include_warranty`: false
-
-### With YAML Metadata
-
-```bash
-# Use the metadata.yaml file
-legal-md metadata-example.md output.md --metadata metadata.yaml
-```
-
-### Advanced Features
-
-```bash
-# Use advanced metadata with complex numbering
-legal-md metadata-example.md output.md --metadata advanced-metadata.json
-```
-
-## Creating Custom Metadata
-
-Create a JSON file with your variables:
-
-```json
-{
-  "client_name": "Your Client Name",
-  "provider_name": "Your Company",
-  "effective_date": "2024-12-01",
-  "jurisdiction": "Delaware",
-  "payment_days": 15,
-  "late_fees_apply": false,
-  "include_warranty": true,
-  "level-one": "Section %n.",
-  "level-two": "%n.%s"
-}
-```
-
-Or use YAML format:
-
-```yaml
-client_name: 'Your Client Name'
-provider_name: 'Your Company'
-effective_date: '2024-12-01'
-jurisdiction: 'Delaware'
-payment_days: 15
-late_fees_apply: false
-include_warranty: true
-level-one: 'Section %n.'
-level-two: '%n.%s'
-```

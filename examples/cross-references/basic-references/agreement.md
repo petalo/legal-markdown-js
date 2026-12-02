@@ -100,7 +100,7 @@ This document demonstrates how internal cross-references work:
 Process this file to see how internal cross-references are resolved:
 
 ```bash
-legal-md agreement.md agreement-output.md
+legal-md agreement.md agreement.output.md
 ```
 
 The processor will:

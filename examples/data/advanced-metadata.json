@@ -3,6 +3,6 @@
   "client_name": "Advanced Corp",
   "include_advanced": true,
   "level-one": "Article %n.",
-  "level-two": "Section %n.%s",
+  "level-two": "Section %l1.%l2",
   "level-three": "(%n)"
 }

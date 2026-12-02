@@ -12,8 +12,8 @@ legal_disclosure: true
 termination_clause: true
 attorney_fees: true
 level-one: '%n.'
-level-two: '%n.%s'
-level-three: '%n.%s.%t'
+level-two: '%l1.%l2'
+level-three: '%l1.%l2.%l3'
 meta-yaml-output: 'examples/output/nda-metadata.yaml'
 ---
 
