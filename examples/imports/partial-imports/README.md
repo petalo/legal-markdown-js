@@ -12,10 +12,7 @@ Importing external markdown files into documents using the @import syntax.
 ## 📁 Files
 
 - **main-contract.md** - Main document with import statements
-- **partials/** - Directory containing imported files
-  - **header.md** - Header section partial
-  - **terms.md** - Terms and conditions partial
-  - **footer.md** - Footer section partial
+- **clauses/confidentiality.md** - The file `main-contract.md` imports
 - **main-contract.output.md** - Document with imported content
 - **main-contract.output.html** - HTML with combined sections
 
@@ -29,7 +26,7 @@ Importing external markdown files into documents using the @import syntax.
 
 1. **Import Syntax**: @import for file inclusion
 2. **Modular Design**: Breaking documents into reusable parts
-3. **Path Resolution**: Relative and absolute import paths
+3. **Path Resolution**: Paths relative to the importing document
 4. **Content Merging**: Seamless integration of imported content
 
 ## 💡 Learn more

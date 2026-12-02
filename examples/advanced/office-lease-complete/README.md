@@ -12,15 +12,15 @@ professional document generation.
 
 ## 📁 Files
 
-- **lease-agreement.md** - Complete office lease template
-- **lease-with-data.md** - Lease with external data integration
+- **lease-agreement.md** - Complete office lease template, without data
 - **lease-data.json** - Comprehensive lease data
-- **lease-agreement.output.md** - Processed lease document
-- **lease-agreement.output.html** - HTML with professional styling
-- **lease-agreement.output.pdf** - PDF for signing
-- **lease-with-data.output.md** - Data-integrated version
-- **lease-with-data.output.html** - Rich HTML output
+- **lease-with-data.md** - Lease with its data in the front matter
+- **lease-agreement.output.md**, **.output.html**, **.output.pdf** - The
+  template as it is: its fields stay unresolved and the CLI warns about them
+- **lease-with-data.output.md**, **.output.html** - The template filled with
+  `lease-data.json` (merged into the front matter by `merge_data` of `lib.sh`)
 - **lease-with-data.HIGHLIGHT.output.pdf** - Review version with highlighting
+- **lease-with-data-frontmatter.output.md** - `lease-with-data.md` processed
 
 ## 🚀 Usage
 

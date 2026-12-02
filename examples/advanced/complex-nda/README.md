@@ -6,19 +6,15 @@ sources.
 ## 📋 What this example demonstrates
 
 - Complex conditional logic and decision trees
-- Multiple data source integration
+- Company data in the YAML front matter
 - Professional legal document formatting
 - Advanced template features
 
 ## 📁 Files
 
-- **nda-template.md** - Complex NDA template
-- **nda-with-data.md** - NDA with company-specific data
-- **nda-data.json** - Company and agreement data
-- **nda-template.output.md** - Processed NDA template
-- **nda-template.output.html** - HTML version
-- **nda-with-data.output.md** - Data-integrated NDA
-- **nda-with-data.output.html** - Rich HTML output
+- **nda-with-data.md** - NDA whose company-specific data is in its front matter
+- **nda-with-data.output.md** - Processed NDA
+- **nda-with-data.output.html** - HTML output
 - **nda-with-data.HIGHLIGHT.output.pdf** - Review PDF with highlighting
 
 ## 🚀 Usage
@@ -30,7 +26,7 @@ sources.
 ## 🔍 Key features shown
 
 1. **Advanced Logic**: Complex conditional statements
-2. **Data Integration**: Multiple data sources
+2. **Data Integration**: Metadata filled into the text
 3. **Professional Documents**: Legal-grade output
 4. **Template Flexibility**: Adaptable to different scenarios
 
