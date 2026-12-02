@@ -4,211 +4,121 @@
  * @module core/pipeline/markdown-options
  */
 
-import type { Text } from 'mdast';
+import type { Heading, Node, Parent, Root, RootContent, Text } from 'mdast';
 import type { Handle, Unsafe } from 'mdast-util-to-markdown';
-import type { Options } from 'remark-stringify';
+import { toString } from 'mdast-util-to-string';
+import remarkGfm from 'remark-gfm';
+import remarkStringify, { type Options } from 'remark-stringify';
+import { unified } from 'unified';
+import { FIELD_SPAN_END, fieldSpanStart } from '../../extensions/tracking/field-span.js';
+import {
+  sliceText,
+  type EscapedText,
+  type LiteralLink,
+  type SignatureLine,
+  type SpanBoundary,
+  type TrackedSpan,
+} from '../../plugins/remark/nodes.js';
+
+type Peekable = Handle & { peek: () => string };
+
+/** Inline HTML, so that the text before it knows what comes next. */
+const tag = (handle: Handle): Peekable => Object.assign(handle, { peek: () => '<' });
 
 /**
- * Unsafe patterns for markdown serialization, excluding underscore patterns.
- *
- * Based on mdast-util-to-markdown@2.1.2 default unsafe patterns, with
- * underscore patterns removed since we use asterisks for emphasis/strong.
- *
- * Why hardcoded instead of imported:
- * - The lib/unsafe.js file is not exported in package.json exports
- * - Dynamic import would fail in ESM environments
- * - These patterns are stable across mdast-util-to-markdown versions
- *
- * According to CommonMark spec 0.31.2, underscores between alphanumeric
- * characters or between other underscores cannot create emphasis (they are
- * both left-flanking AND right-flanking), so they don't need to be escaped.
- *
- * Source: https://github.com/syntax-tree/mdast-util-to-markdown/blob/2.1.2/lib/unsafe.js
- * Last reviewed: 2025-01-02 (mdast-util-to-markdown@2.1.2)
- *
- * Excluded patterns:
- * - {atBreak: true, character: '_'}
- * - {character: '_', inConstruct: 'phrasing', notInConstruct: ['autolink', 'destinationLiteral', ...]}
+ * The underscores of a text are written as they were: the escaped ones are in the
+ * tree, and any other is not emphasis where it is. An address in prose is not a
+ * mention. mdast-util-to-markdown escapes both, with rules that depend on its version.
  */
-const unsafeWithoutUnderscores: Array<Unsafe> = [
-  { character: '\t', after: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: '\t', before: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: '\t', inConstruct: ['codeFencedLangGraveAccent', 'codeFencedLangTilde'] },
-  {
-    character: '\r',
-    inConstruct: [
-      'codeFencedLangGraveAccent',
-      'codeFencedLangTilde',
-      'codeFencedMetaGraveAccent',
-      'codeFencedMetaTilde',
-      'destinationLiteral',
-      'headingAtx',
-    ],
-  },
-  {
-    character: '\n',
-    inConstruct: [
-      'codeFencedLangGraveAccent',
-      'codeFencedLangTilde',
-      'codeFencedMetaGraveAccent',
-      'codeFencedMetaTilde',
-      'destinationLiteral',
-      'headingAtx',
-    ],
-  },
-  { character: ' ', after: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: ' ', before: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: ' ', inConstruct: ['codeFencedLangGraveAccent', 'codeFencedLangTilde'] },
-  {
-    character: '!',
-    after: '\\[',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { character: '"', inConstruct: 'titleQuote' },
-  { atBreak: true, character: '#' },
-  { character: '#', inConstruct: 'headingAtx', after: '(?:[\r\n]|$)' },
-  { character: '&', after: '[#A-Za-z]', inConstruct: 'phrasing' },
-  { character: "'", inConstruct: 'titleApostrophe' },
-  { character: '(', inConstruct: 'destinationRaw' },
-  {
-    before: '\\]',
-    character: '(',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { atBreak: true, before: '\\d+', character: ')' },
-  { character: ')', inConstruct: 'destinationRaw' },
-  { atBreak: true, character: '*', after: '(?:[ \t\r\n*])' },
-  {
-    character: '*',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { atBreak: true, character: '+', after: '(?:[ \t\r\n])' },
-  { atBreak: true, character: '-', after: '(?:[ \t\r\n-])' },
-  { atBreak: true, before: '\\d+', character: '.', after: '(?:[ \t\r\n]|$)' },
-  { atBreak: true, character: '<', after: '[!/?A-Za-z]' },
-  {
-    character: '<',
-    after: '[!/?A-Za-z]',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { character: '<', inConstruct: 'destinationLiteral' },
-  { atBreak: true, character: '=' },
-  { atBreak: true, character: '>' },
-  { character: '>', inConstruct: 'destinationLiteral' },
-  { atBreak: true, character: '[' },
-  {
-    character: '[',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { character: '[', inConstruct: ['label', 'reference'] },
-  { character: '\\', after: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: ']', inConstruct: ['label', 'reference'] },
-  // NOTE: Underscore patterns are intentionally excluded here
-  // Original patterns were:
-  // {atBreak: true, character: '_'},
-  // {character: '_', inConstruct: 'phrasing', notInConstruct: fullPhrasingSpans},
-  { atBreak: true, character: '`' },
-  { character: '`', inConstruct: ['codeFencedLangGraveAccent', 'codeFencedMetaGraveAccent'] },
-  {
-    character: '`',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { atBreak: true, character: '~' },
-];
+const isNotOurs = ({ character }: Unsafe): boolean => character === '_' || character === '@';
 
-/** Type of the nodes that `remarkValues` writes for the tags of a tracking span. */
-export const SPAN_TAG = 'valueSpanTag';
+const root: Handle = (node: Root, _parent, state, info) => {
+  state.unsafe = state.unsafe.filter(pattern => !isNotOurs(pattern));
+  return state.containerFlow(node, info);
+};
 
-const spanTag: Handle & { peek?: () => string } = (node: { value: string }) => node.value;
-spanTag.peek = () => '<';
+const raw: Handle = (node: { value: string }) => node.value;
 
-/** A text with values in it: where their underscores that must stay literal are. */
-export interface ValueText extends Text {
-  data?: Text['data'] & { literalUnderscores?: number[] };
+const legalHeading: Handle = (node: Heading, _parent, state, info) => {
+  const marks = '#'.repeat(node.depth) + ' ' + node.data!.legalIndent;
+  const tracker = state.createTracker(info);
+  const exits = [state.enter('headingAtx'), state.enter('phrasing')];
+  tracker.move(marks);
+  const text = state.containerPhrasing(node, {
+    before: marks,
+    after: '\n',
+    ...tracker.current(),
+  });
+  exits.forEach(exit => exit());
+  return marks + text;
+};
+
+const trackedSpan = tag((node: TrackedSpan, _parent, state, info) => {
+  const tracker = state.createTracker(info);
+  const start = tracker.move(fieldSpanStart(node.span));
+  const text = state.containerPhrasing(node as never, {
+    before: '>',
+    after: '<',
+    ...tracker.current(),
+  });
+  return start + text + FIELD_SPAN_END;
+});
+
+const signatureLine = tag((node: SignatureLine) => {
+  const { className } = node.data!.hProperties as { className: string[] };
+  return `<span class="${className.join(' ')}">${toString(node)}</span>`;
+});
+
+const options: Options = {
+  emphasis: '*', // Use * for _italic_
+  strong: '*', // Use ** for __bold__ (asterisks, not underscores)
+  bullet: '-', // Use - for bullets
+  fence: '`', // Use ` for code blocks
+  fences: true, // Use fenced code blocks
+  incrementListMarker: true, // Increment list markers (1. 2. 3.)
+  rule: '-', // Use --- for horizontal rules (not ***)
+  ruleRepetition: 3, // Use exactly 3 dashes for horizontal rules
+  handlers: {
+    root,
+    raw,
+    legalHeading,
+    trackedSpan,
+    signatureLine,
+    spanStart: tag((node: SpanBoundary) => fieldSpanStart(node.span)),
+    spanEnd: tag(() => FIELD_SPAN_END),
+  } as Options['handlers'],
+};
+
+const writer = unified().use(remarkGfm).use(remarkStringify, options).freeze();
+
+/** The nodes that write what the document wrote in the place of a node. */
+function written(node: Node): Node[] {
+  const { data } = node as { data?: { literal?: boolean; legalIndent?: string } };
+  if (node.type === 'text') return writtenText(node as EscapedText);
+  if (node.type === 'link' && (data as LiteralLink['data'])?.literal) {
+    return [{ type: 'raw', value: toString(node) } as Node];
+  }
+  if (!('children' in node)) return [node];
+  const children = (node as Parent).children.flatMap(written) as RootContent[];
+  const type = node.type === 'heading' && data?.legalIndent ? 'legalHeading' : node.type;
+  return [{ ...node, type, children } as Node];
 }
 
-/**
- * Options of `remark-stringify`.
- *
- * @param mark - Character found neither in the document nor in its values
- */
-export function markdownOptions(mark: string): Options {
-  // `unsafe` adds to the patterns of mdast-util-to-markdown, which escape every
-  // underscore, so the escapes are removed here. The document writes emphasis with
-  // asterisks and its underscores are text, but the ones of a value that would open
-  // or close emphasis stay escaped.
-  const text: Handle = (node: ValueText, _parent, state, info) => {
-    const literal = node.data?.literalUnderscores ?? [];
-    const chars = node.value.split('');
-    for (const position of literal) chars[position] = mark;
-    return (
-      state
-        .safe(chars.join(''), info)
-        .replaceAll('\\_', '_')
-        // Not a mention: an address in prose is plain text
-        .replaceAll('\\@', '@')
-        .replaceAll(mark, '\\_')
-    );
-  };
+function writtenText(text: EscapedText): Node[] {
+  const escapes = text.data?.escapes ?? [];
+  if (escapes.length === 0) return [text];
+  const limits = [...new Set(escapes)].sort((a, b) => a - b);
+  return limits
+    .flatMap((at, index): Node[] => [
+      sliceText(text, index === 0 ? 0 : limits[index - 1] + 1, at),
+      { type: 'raw', value: '\\_' } as Node,
+    ])
+    .concat(sliceText(text, limits[limits.length - 1] + 1))
+    .filter(node => (node as Text).value !== '')
+    .map(node => ({ ...node, data: undefined }));
+}
 
-  return {
-    emphasis: '*', // Use * for _italic_
-    strong: '*', // Use ** for __bold__ (asterisks, not underscores)
-    bullet: '-', // Use - for bullets
-    fence: '`', // Use ` for code blocks
-    fences: true, // Use fenced code blocks
-    incrementListMarker: true, // Increment list markers (1. 2. 3.)
-    rule: '-', // Use --- for horizontal rules (not ***)
-    ruleRepetition: 3, // Use exactly 3 dashes for horizontal rules
-    unsafe: unsafeWithoutUnderscores, // Filtered unsafe patterns (no underscore rules)
-    handlers: { text, [SPAN_TAG]: spanTag } as Options['handlers'],
-  };
+/** Writes a tree as Markdown. */
+export function stringifyMarkdown(tree: Root): string {
+  return writer.stringify(written(tree)[0] as Root);
 }

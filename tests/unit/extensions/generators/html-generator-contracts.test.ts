@@ -64,7 +64,6 @@ describe('HtmlGenerator - Contract Tests', () => {
         if (error instanceof Error) {
           expect(error.message).toContain('expects Markdown input');
           expect(error.message).toContain('Content preview:');
-          expect(error.message).toContain('format-generator should pass processedResult.content');
         }
       }
     });

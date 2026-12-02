@@ -2,11 +2,14 @@ import { processLegalMarkdown } from '../../src/index';
 import type { LegalMarkdownProcessorOptions } from '../../src/extensions/remark/legal-markdown-processor';
 import { renderTemplate, type RenderContext } from '../../src/extensions/template-loops';
 import {
+  escapeHtml,
   FIELD_SPAN_END,
-  fieldSpan,
   fieldSpanStart,
 } from '../../src/extensions/tracking/field-span';
-import { ValueTable, VALUE_ALPHABET_SIZE } from '../../src/core/pipeline/value-table';
+import { ValueTable, type ValueSpan, VALUE_ALPHABET_SIZE } from '../../src/core/pipeline/value-table';
+
+const fieldSpan = (field: string, text: string, kind: ValueSpan['kind']): string =>
+  fieldSpanStart({ field, kind }) + escapeHtml(text) + FIELD_SPAN_END;
 
 type Data = Record<string, unknown>;
 

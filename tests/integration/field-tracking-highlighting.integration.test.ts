@@ -71,7 +71,7 @@ lll. First Subsection
   });
 
   describe('HTML Generation', () => {
-    it('should always include field tracking classes (structure)', async () => {
+    it('should include the review markup only when highlighting', async () => {
       const htmlWithoutHighlight = await generateHtml(testContent, {
         title: 'Test Without Highlight',
         includeHighlighting: false,
@@ -82,10 +82,8 @@ lll. First Subsection
         includeHighlighting: true,
       });
 
-      // Both should contain field tracking classes for structure
-      expect(htmlWithoutHighlight).toContain('class="legal-field imported-value"');
-      expect(htmlWithoutHighlight).toContain('class="legal-field missing-value"');
-      expect(htmlWithoutHighlight).toContain('legal-field');
+      // The clean document has no review markup (F64)
+      expect(htmlWithoutHighlight).not.toMatch(/data-field|legal-field|imported-value|missing-value/);
 
       expect(htmlWithHighlight).toContain('class="legal-field imported-value"');
       expect(htmlWithHighlight).toContain('class="legal-field missing-value"');
@@ -124,9 +122,9 @@ lll. First Subsection
       });
 
       // Headers should be generated as HTML elements
-      expect(html).toContain('<h1>');
-      expect(html).toContain('<h2>');
-      expect(html).toContain('<h3>');
+      expect(html).toContain('<h1 class="legal-header-level-1">');
+      expect(html).toContain('<h2 class="legal-header-level-2">');
+      expect(html).toContain('<h3 class="legal-header-level-3">');
       expect(html).toContain('Article 1.');
       expect(html).toContain('Section 1.');
       expect(html).toContain('Subsection 1.');
@@ -359,7 +357,7 @@ lll. First Subsection
   });
 
   describe('Content Verification', () => {
-    it('should have identical structure in normal and highlight HTML versions', async () => {
+    it('should have the same content in normal and highlight HTML versions', async () => {
       const normalHtml = await generateHtml(testContent, {
         title: 'Structure Test',
         includeHighlighting: false,
@@ -370,24 +368,11 @@ lll. First Subsection
         includeHighlighting: true,
       });
 
-      // Both should have the same field tracking spans
-      const normalSpans = (normalHtml.match(/<span class="legal-field imported-value"/g) || [])
-        .length;
-      const highlightSpans = (
-        highlightHtml.match(/<span class="legal-field imported-value"/g) || []
-      ).length;
-      expect(normalSpans).toBe(highlightSpans);
+      expect(normalHtml).not.toContain('legal-field');
+      expect(highlightHtml.match(/<span class="legal-field imported-value"/g)).toHaveLength(3);
 
-      const normalMissingSpans = (
-        normalHtml.match(/<span class="legal-field missing-value"/g) || []
-      ).length;
-      const highlightMissingSpans = (
-        highlightHtml.match(/<span class="legal-field missing-value"/g) || []
-      ).length;
-      expect(normalMissingSpans).toBe(highlightMissingSpans);
-
-      const normalHeaders = (normalHtml.match(/<h[1-6]>/g) || []).length;
-      const highlightHeaders = (highlightHtml.match(/<h[1-6]>/g) || []).length;
+      const normalHeaders = (normalHtml.match(/<h[1-6]\b/g) || []).length;
+      const highlightHeaders = (highlightHtml.match(/<h[1-6]\b/g) || []).length;
       expect(normalHeaders).toBe(highlightHeaders);
 
       // Content should be the same (ignoring CSS differences)
@@ -447,8 +432,8 @@ Payments as per |listado-servicios| schedule.
       expect(html).not.toContain('&gt;');
 
       // Headers should be properly formatted without cross-reference markup
-      expect(html).toContain('<h2>Art. 1 -'); // Should be clean header
-      expect(html).toContain('<h2>Art. 2 -'); // Should be clean header
+      expect(html).toContain('<h2 class="legal-header-level-2">Art. 1 -'); // Should be clean header
+      expect(html).toContain('<h2 class="legal-header-level-2">Art. 2 -'); // Should be clean header
     });
 
     it('should handle field values based on logic, not characteristics', async () => {
@@ -466,8 +451,8 @@ Payments as per |listado-servicios| schedule.
       expect(highlightedTwos.length).toBe(1); // Should highlight the template field
 
       // Headers should be clean and properly formatted
-      expect(html).toContain('<h2>Art. 1 -');
-      expect(html).toContain('<h2>Art. 2 -');
+      expect(html).toContain('<h2 class="legal-header-level-2">Art. 1 -');
+      expect(html).toContain('<h2 class="legal-header-level-2">Art. 2 -');
       expect(html).not.toContain('data-level="<span'); // Should not have broken attributes
       expect(html).not.toContain('data-number="<span');
     });
@@ -479,7 +464,7 @@ Payments as per |listado-servicios| schedule.
       });
 
       // Check that headers are generated as HTML elements
-      expect(html).toContain('<h2>');
+      expect(html).toContain('<h2 class="legal-header-level-2">');
       expect(html).toContain('Art. 2 -');
 
       // Headers should be present and properly formatted

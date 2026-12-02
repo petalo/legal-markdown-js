@@ -110,8 +110,8 @@ export function useLegalMarkdown(): UseLegalMarkdownReturn {
 
   const printDocument = useCallback(() => {
     if (!result) return;
-    const { markdownToHtmlBody, wrapHtmlDocument } = window.LegalMarkdown;
-    const html = markdownToHtmlBody(result.content);
+    const { renderHtmlBody, wrapHtmlDocument } = window.LegalMarkdown;
+    const html = renderHtmlBody(result.ast, { highlight: Boolean(options.enableFieldTracking) });
     const title = (result.metadata?.title as string) || 'Legal Document';
     const doc = wrapHtmlDocument(
       html,

@@ -1,6 +1,6 @@
-# (1) Primary Section
+# Article 1. (1) Primary Section
 
-## (2) Secondary Section
+##   Section 1. (2) Secondary Section
 
 ###     (1) As stated in
 

@@ -79,6 +79,7 @@ function makeProcessedResult(
 ): LegalMarkdownProcessorResult {
   return {
     content: '# Test Document\n\nHello {{name}}' as never,
+    ast: { type: 'root', children: [] },
     metadata: { version: '1.0.0' },
     ...overrides,
   } as LegalMarkdownProcessorResult;

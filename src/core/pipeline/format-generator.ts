@@ -3,7 +3,7 @@
  *
  * This module implements Phase 3 of the 3-phase pipeline architecture.
  * It generates all requested output formats (HTML, PDF, DOCX, Markdown, Metadata)
- * from the cached AST and processed content produced by Phase 2.
+ * from the cached AST produced by Phase 2.
  *
  * Key benefits:
  * - Single processing run regardless of output formats
@@ -438,7 +438,7 @@ export async function renderHtmlContent(
     metadata: processedResult.metadata,
   };
 
-  const normal = await generator.generateHtml(processedResult.content, {
+  const normal = await generator.generateHtml(processedResult.ast, {
     ...generateOptions,
     includeHighlighting: false,
   });
@@ -447,7 +447,7 @@ export async function renderHtmlContent(
     return { normal };
   }
 
-  const highlight = await generator.generateHtml(processedResult.content, {
+  const highlight = await generator.generateHtml(processedResult.ast, {
     ...generateOptions,
     includeHighlighting: true,
   });
@@ -540,7 +540,7 @@ async function generateDocxFormats(
 
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -552,7 +552,7 @@ async function generateDocxFormats(
 
     const highlightHtml =
       cachedHtml?.highlight?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: true,
       }));
@@ -565,7 +565,7 @@ async function generateDocxFormats(
     const normalPath = path.join(options.outputDir, `${options.baseFilename}.docx`);
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -652,7 +652,7 @@ async function generatePdfFormats(
     // Get or generate HTML for normal version
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -664,7 +664,7 @@ async function generatePdfFormats(
     // Get or generate HTML for highlight version
     const highlightHtml =
       cachedHtml?.highlight?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: true,
       }));
@@ -679,7 +679,7 @@ async function generatePdfFormats(
     // Get or generate HTML
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));

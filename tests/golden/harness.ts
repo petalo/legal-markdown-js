@@ -8,6 +8,9 @@
  *   final newline are part of the expectation. Nothing is normalised.
  * - `expected-metadata.yaml`, when present, structurally. Dates are compared
  *   by value (ISO string), so changing a date in the file turns the test red.
+ * - `expected.html` (spec), against the `<body>` of the clean HTML, and
+ *   `expected.highlight.html`, when present, against the review variant. They are
+ *   compared as trees: the blanks that HTML ignores do not count.
  *
  * See `tests/golden/README.md` for the fixture layout and the rules that
  * separate spec fixtures (hand-written) from snapshots (characterisation).
@@ -16,8 +19,10 @@
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
+import * as cheerio from 'cheerio';
+import type { AnyNode } from 'domhandler';
 import yaml from 'js-yaml';
-import { CalendarDate, processLegalMarkdown } from '../../src/index';
+import { CalendarDate, generateHtml, processLegalMarkdown } from '../../src/index';
 import type { LegalMarkdownOptions } from '../../src/types';
 
 export type FixtureConfig = {
@@ -44,6 +49,8 @@ export type FixtureCase = {
   inputPath: string;
   expectedPath: string;
   expectedMetadataPath: string;
+  expectedHtmlPath: string;
+  expectedHighlightPath: string;
   config: FixtureConfig;
 };
 
@@ -212,6 +219,8 @@ export function discoverFixtures(root: string, requireExpected = true): FixtureC
         inputPath,
         expectedPath,
         expectedMetadataPath: path.join(fixtureDir, 'expected-metadata.yaml'),
+        expectedHtmlPath: path.join(fixtureDir, 'expected.html'),
+        expectedHighlightPath: path.join(fixtureDir, 'expected.highlight.html'),
         config: loadFixtureConfig(path.join(fixtureDir, 'config.yaml')),
       } satisfies FixtureCase;
     })
@@ -262,4 +271,59 @@ export async function readExpectedMetadata(fixture: FixtureCase): Promise<unknow
   }
   const raw = await fsp.readFile(fixture.expectedMetadataPath, 'utf8');
   return normalizeForYaml(yaml.load(raw) ?? {});
+}
+
+/** The content of the `<body>` that a fixture generates, as it is compared. */
+export async function runFixtureHtml(
+  fixture: FixtureCase,
+  includeHighlighting: boolean
+): Promise<string> {
+  const rawInput = await fsp.readFile(fixture.inputPath, 'utf8');
+  const input = applyMetadataOverride(rawInput, fixture.config.metadata);
+  const html = await generateHtml(input, {
+    ...(fixture.config.options ?? {}),
+    basePath: fixture.fixtureDir,
+    includeHighlighting,
+  });
+  return normalizeHtml(cheerio.load(html)('body').html() ?? '');
+}
+
+const BLOCKS = new Set(
+  'blockquote div h1 h2 h3 h4 h5 h6 hr li ol p pre table tbody td th thead tr ul br'.split(' ')
+);
+
+/**
+ * Writes HTML one element per line, without the blanks that a page does not show:
+ * runs of them are one, and there are none at the edges of a block.
+ */
+export function normalizeHtml(html: string): string {
+  const $ = cheerio.load(html, null, false);
+  const write = (node: AnyNode, inPre: boolean): string => {
+    if (node.type === 'text') return inPre ? $.html(node) : $.html(node).replace(/[ \t\r\n]+/g, ' ');
+    if (node.type !== 'tag' && node.type !== 'script' && node.type !== 'style') return $.html(node);
+    const attributes = Object.entries(node.attribs)
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([name, value]) => ` ${name}="${value}"`)
+      .join('');
+    const pre = inPre || node.name === 'pre';
+    const content = node.children.map(child => write(child, pre)).join('');
+    const element = `<${node.name}${attributes}>${content}</${node.name}>`;
+    return BLOCKS.has(node.name) ? `\n${element}\n` : element;
+  };
+  return $.root()
+    .contents()
+    .toArray()
+    .map(node => write(node, false))
+    .join('')
+    .split(/(<pre[^]*?<\/pre>)/)
+    .map((part, index) =>
+      index % 2 === 1
+        ? part
+        : part
+            .replace(/(<(?:blockquote|div|h\d|li|ol|p|t\w+|ul)\b[^>]*>)[ \n]*/g, '$1\n')
+            .replace(/[ \n]*(<\/(?:blockquote|div|h\d|li|ol|p|t\w+|ul)>)/g, '\n$1')
+            .replace(/ *\n[ \n]*/g, '\n')
+    )
+    .join('')
+    .trim();
 }

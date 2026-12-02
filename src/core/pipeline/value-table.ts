@@ -29,9 +29,9 @@ export interface ValueSpan {
 export type ValueEntry =
   /** A value. `markdown`: it has inline Markdown (`{{{field}}}`) */
   | { type: 'value'; text: string; markdown: boolean; span?: ValueSpan }
-  /** The start of a tracked stretch of the document, and its end */
+  /** The start of a tracked stretch of the document, and its end: both have the same span */
   | { type: 'start'; span: ValueSpan }
-  | { type: 'end' };
+  | { type: 'end'; span: ValueSpan };
 
 /** The values printed by one document. */
 export class ValueTable {

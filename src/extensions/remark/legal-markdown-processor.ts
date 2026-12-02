@@ -10,7 +10,7 @@
  * - Assembly: line endings, frontmatter and imports become one text - done in assemble-document.ts
  * - Phase 2: String transformations (literal text, clauses, templates) - done in string-transformations.ts
  * - Phase 3: AST processing (THIS MODULE - remark plugins)
- * - Phase 4: Format generation (HTML, PDF) - done in format-generator.ts
+ * - Phase 4: Format generation (HTML, PDF) from the tree - done in format-generator.ts
  *
  * Features:
  * - Complete remark pipeline with all Legal Markdown plugins
@@ -43,8 +43,6 @@
 import { withDocumentDates } from '../../core/dates/calendar-date.js';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkStringify from 'remark-stringify';
 import type { Root } from 'mdast';
 import {
   remarkCrossReferences,
@@ -70,7 +68,8 @@ import type { MarkdownString } from '../../types/content-formats.js';
 import { asMarkdown } from '../../types/content-formats.js';
 import type { YamlValue } from '../../types.js';
 import { applyStringTransformations } from '../../core/pipeline/string-transformations.js';
-import { markdownOptions } from '../../core/pipeline/markdown-options.js';
+import { stringifyMarkdown } from '../../core/pipeline/markdown-options.js';
+import { legalMarkdownSyntax, parseMarkdown } from '../../core/pipeline/markdown-syntax.js';
 import type { LiteralText } from '../../core/pipeline/literal-text.js';
 import type { ValueTable } from '../../core/pipeline/value-table.js';
 import {
@@ -162,8 +161,8 @@ export interface LegalMarkdownProcessorResult {
   /** Where each line of the assembled document (imports resolved) comes from */
   sourceMap: SourceMap;
 
-  /** Cached AST for Phase 3 format generation (optional) */
-  ast?: Root;
+  /** The document as a tree: what the HTML, PDF and DOCX outputs are made from */
+  ast: Root;
 
   /** Array of exported metadata files */
   exportedFiles?: string[];
@@ -216,6 +215,8 @@ interface DocumentState {
   literals: LiteralText;
   values: ValueTable;
   tracker: FieldTracker;
+  /** The tree that the Markdown is written from, once the plugins have run */
+  tree?: Root;
 }
 
 /**
@@ -246,9 +247,10 @@ interface DocumentState {
 function createLegalMarkdownProcessor(
   metadata: Record<string, YamlValue>,
   options: LegalMarkdownProcessorOptions,
-  { literals, values, tracker }: DocumentState
+  document: DocumentState
 ) {
-  const processor = unified().use(remarkParse).use(remarkGfm);
+  const { literals, values, tracker } = document;
+  const processor = unified().use(remarkParse).use(legalMarkdownSyntax);
 
   // Track plugin names for order validation
   const pluginOrder: string[] = [];
@@ -261,19 +263,14 @@ function createLegalMarkdownProcessor(
     });
   }
 
-  // Add signature lines plugin (wraps long underscore sequences with CSS class)
-  processor.use(remarkSignatureLines, {
-    minUnderscores: 10,
-    addCssClass: true,
-    cssClassName: 'signature-line',
-    debug: options.debug,
-  });
+  // Add signature lines plugin
+  processor.use(remarkSignatureLines);
 
   // Add cross-references plugin BEFORE headers (needs to extract |key| patterns before headers removes them)
   if (!options.disableCrossReferences && !options.noReferences) {
     processor.use(remarkCrossReferences, {
       metadata,
-      enableFieldTracking: options.enableFieldTracking,
+      values,
       fieldTracker: tracker,
       debug: options.debug,
     });
@@ -291,15 +288,18 @@ function createLegalMarkdownProcessor(
 
   // The values, once no other plugin reads the text. Before it, the code and the escapes
   // come back: until here, no step has seen them either.
-  const stringifyOptions = markdownOptions(literals.mark);
   processor.use(() => literals.restoreTree);
   processor.use(remarkValues, {
     values,
     enableFieldTracking: options.enableFieldTracking,
-    stringifyOptions,
   });
 
-  processor.use(remarkStringify, stringifyOptions);
+  processor.use(function () {
+    this.compiler = tree => {
+      document.tree = tree as Root;
+      return stringifyMarkdown(document.tree);
+    };
+  });
 
   // Build plugin order list for validation (must match actual processor.use() order above)
   // NOTE: Optional clauses (remarkClauses) are now processed in Phase 2 (string transformations)
@@ -453,6 +453,7 @@ export async function processLegalMarkdown(
         content: asMarkdown(contentWithoutYaml),
         metadata: mergeImported({ ...yamlMetadata, ...options.additionalMetadata }),
         sourceMap,
+        ast: parseMarkdown(contentWithoutYaml),
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
@@ -470,6 +471,7 @@ export async function processLegalMarkdown(
         content: asMarkdown(contentWithoutYaml),
         metadata: withDates(yamlMetadata),
         sourceMap,
+        ast: parseMarkdown(contentWithoutYaml),
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
@@ -550,11 +552,8 @@ export async function processLegalMarkdown(
     }
 
     // Create and configure processor
-    const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, {
-      literals,
-      values,
-      tracker,
-    });
+    const document: DocumentState = { literals, values, tracker };
+    const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);
 
     // Track which plugins are being used
     if (!updatedOptions.noMixins) pluginsUsed.push('remarkValues');
@@ -580,10 +579,6 @@ export async function processLegalMarkdown(
         )
       );
     }
-
-    // Cache the AST for Phase 3 format generation
-    // The AST is available in result.data (after processing)
-    const processedTree = result.value as unknown as Root;
 
     // Extract processing statistics
     const crossRefsValue = combinedMetadata['_cross_references'];
@@ -662,7 +657,7 @@ export async function processLegalMarkdown(
       content: asMarkdown(processedContent),
       metadata: combinedMetadata,
       sourceMap,
-      ast: processedTree, // Cached AST for Phase 3
+      ast: document.tree!,
       exportedFiles: exportedFiles.length > 0 ? exportedFiles : undefined,
       fieldReport,
       stats: {

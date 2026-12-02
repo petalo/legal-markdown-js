@@ -1,6 +1,13 @@
 import { describe, it, expect } from 'vitest';
 import type { ValueSpan } from '../../../../src/core/pipeline/value-table';
-import { fieldSpan } from '../../../../src/extensions/tracking/field-span';
+import {
+  escapeHtml,
+  FIELD_SPAN_END,
+  fieldSpanStart,
+} from '../../../../src/extensions/tracking/field-span';
+
+const fieldSpan = (field: string, text: string, kind: ValueSpan['kind']): string =>
+  fieldSpanStart({ field, kind }) + escapeHtml(text) + FIELD_SPAN_END;
 
 describe('fieldSpan', () => {
   it('renders imported field span with escaped content/attributes', () => {

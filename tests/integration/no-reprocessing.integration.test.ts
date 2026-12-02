@@ -93,7 +93,7 @@ This is a test with {{field1}} and {{field2}}.`;
 
       // Verify ALL calls used the SAME processed content (no markdown reprocessing)
       generateHtmlSpy.mock.calls.forEach(call => {
-        expect(call[0]).toBe(processedResult.content);
+        expect(call[0]).toBe(processedResult.ast);
       });
 
       generateHtmlSpy.mockRestore();

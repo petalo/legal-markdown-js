@@ -1,35 +1,9 @@
 import {
-  configureMarkedForLegal,
-  markdownToHtmlBody,
   formatHtml,
   wrapHtmlDocument,
 } from '@utils/html-format';
 
 describe('html-format utilities', () => {
-  describe('configureMarkedForLegal', () => {
-    it('is idempotent (safe to call multiple times)', () => {
-      expect(() => {
-        configureMarkedForLegal();
-        configureMarkedForLegal();
-      }).not.toThrow();
-    });
-  });
-
-  describe('markdownToHtmlBody', () => {
-    it('converts markdown to HTML', () => {
-      const html = markdownToHtmlBody('# Hello\n\nWorld');
-      expect(html).toContain('<h1>');
-      expect(html).toContain('Hello');
-      expect(html).toContain('World');
-    });
-
-    it('supports GFM tables', () => {
-      const md = '| A | B |\n|---|---|\n| 1 | 2 |';
-      const html = markdownToHtmlBody(md);
-      expect(html).toContain('<table>');
-    });
-  });
-
   describe('formatHtml', () => {
     it('formats HTML with consistent indentation', () => {
       const raw = '<div><p>Hello</p></div>';
@@ -45,6 +19,12 @@ describe('html-format utilities', () => {
       expect(doc).toContain('<title>Test</title>');
       expect(doc).toContain('body { margin: 0; }');
       expect(doc).toContain('<p>Body</p>');
+    });
+
+    it('the stylesheet cannot close its element', () => {
+      const doc = wrapHtmlDocument('', 'a::after { content: "</style><script>x</script>"; }', 'T');
+      expect(doc.match(/<\/style>/g)).toHaveLength(1);
+      expect(doc).toContain('<\\/style>');
     });
 
     it('escapes HTML in title', () => {

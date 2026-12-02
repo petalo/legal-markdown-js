@@ -27,7 +27,6 @@ const config: KnipConfig = {
     '@types/cheerio',
     '@types/eslint',
     '@types/handlebars',
-    '@types/marked',
     '@types/unist',
     // Type-only import (import type), installed transitively via remark packages
     'mdast-util-to-markdown',

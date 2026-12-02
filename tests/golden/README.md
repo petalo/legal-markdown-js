@@ -23,6 +23,10 @@ clock fixed at `2026-03-04T12:00:00Z`, and checks:
 - `expected.md` byte for byte. Line endings, trailing spaces and the final
   newline are part of the expectation; nothing is normalised. An output with a
   stray `\r` fails.
+- `expected.html` (spec), the `<body>` of the clean HTML, and
+  `expected.highlight.html`, when present, the one of the review variant. They
+  are compared as trees, whatever the blanks that HTML ignores and the order of
+  the attributes; everything else counts.
 - `expected-metadata.yaml`, when present, against `result.metadata`. Dates are
   compared by value (as ISO strings): change a date in the file and the test
   turns red.
@@ -37,13 +41,14 @@ their line endings (`124-crlf-input/input.md` is CRLF on purpose).
 tests/golden/spec/NN-category-name/
 ├── input.md                  # required
 ├── expected.md               # required
+├── expected.html             # required in spec/, unless an error is expected
+├── expected.highlight.html   # optional: the review variant
 ├── config.yaml               # optional
 ├── expected-metadata.yaml    # optional
 └── imports/                  # optional, for @import cases
 ```
 
-`snapshots/markdown/` uses the same layout. There is no `expected.html`: the
-HTML generated from the AST, and its hand-written expectations, arrive with T45.
+`snapshots/markdown/` uses the same layout, without HTML.
 
 Name fixtures `NN-category-name`, with a number not used by another fixture of
 the same directory. A snapshot that records today's output for a spec fixture
@@ -75,9 +80,10 @@ Unknown keys are an error.
 ## Adding or changing a spec fixture
 
 1. Create `spec/NN-category-name/` with `input.md`.
-2. Write `expected.md` by hand from the decisions in the plan, not from the
-   output. If the code does not produce it yet, add `expectedFailure` with the
-   task that will fix it, and add the fixture to the list below.
+2. Write `expected.md` and `expected.html` by hand from the decisions in the
+   plan, not from the output. If the code does not produce it yet, add
+   `expectedFailure` with the task that will fix it, and add the fixture to the
+   list below.
 3. Run `npx vitest run tests/golden/spec.test.ts`.
 4. When a change to the code changes a spec output, edit `expected.md` by hand
    in the same PR and say in the PR why the new output is the correct one.
@@ -102,14 +108,13 @@ Never point `UPDATE_GOLDEN` at `spec.test.ts`; it refuses to run.
 Each of these spec fixtures has a hand-written expectation the code does not
 meet yet. The task in the second column turns it green and removes the marker.
 
-| Fixture                          | Task | What is wrong today                                                                   |
-| -------------------------------- | ---- | ------------------------------------------------------------------------------------- |
-| `121-markdown-escapes-and-email` | T45  | `snake\_case` loses its escape; an email address becomes a link                       |
-| `36-headers-with-crossrefs`      | T47  | `l. \|key\| Title` is not a key definition (and breaks the header's level and format) |
-| `65-crossrefs-body-text`         | T47  | `l. \|key\| Title` is not a key definition                                            |
-| `66-mixed-features-combo`        | T47  | `l. \|key\| Title` is not a key definition                                            |
-| `99-integration-all-features`    | T47  | `l. \|key\| Title` is not a key definition (T40 resolved the imported frontmatter)    |
-| `105-crossref-misplaced-key`     | T47  | Key definition position, reference prefix and the in-document warning badge           |
+| Fixture                       | Task | What is wrong today                                                                   |
+| ----------------------------- | ---- | ------------------------------------------------------------------------------------- |
+| `36-headers-with-crossrefs`   | T47  | `l. \|key\| Title` is not a key definition (and breaks the header's level and format) |
+| `65-crossrefs-body-text`      | T47  | `l. \|key\| Title` is not a key definition                                            |
+| `66-mixed-features-combo`     | T47  | `l. \|key\| Title` is not a key definition                                            |
+| `99-integration-all-features` | T47  | `l. \|key\| Title` is not a key definition (T40 resolved the imported frontmatter)    |
+| `105-crossref-misplaced-key`  | T47  | Key definition position, reference prefix and the in-document warning badge           |
 
 ## Classification of the 34 fixtures that pinned defective output
 

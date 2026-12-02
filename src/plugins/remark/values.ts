@@ -13,21 +13,38 @@
  * @module plugins/remark/values
  */
 
-import type { Html, Node, Parent, Paragraph, PhrasingContent, Root, RootContent } from 'mdast';
-import remarkGfm from 'remark-gfm';
+import type {
+  ListItem,
+  Node,
+  Parent,
+  Paragraph,
+  PhrasingContent,
+  Root,
+  RootContent,
+  Text,
+} from 'mdast';
 import remarkParse from 'remark-parse';
-import remarkStringify, { type Options as StringifyOptions } from 'remark-stringify';
 import { unified, type Plugin, type Processor } from 'unified';
 import { visit } from 'unist-util-visit';
-import { SPAN_TAG, type ValueText } from '../../core/pipeline/markdown-options.js';
-import type { ValueEntry, ValueTable } from '../../core/pipeline/value-table.js';
+import { legalMarkdownSyntax } from '../../core/pipeline/markdown-syntax.js';
+import type { ValueEntry, ValueSpan, ValueTable } from '../../core/pipeline/value-table.js';
 import {
   escapeHtml,
   FIELD_SPAN_END,
   fieldSpanStart,
 } from '../../extensions/tracking/field-span.js';
 import { splitBlanks } from '../../utils/split-blanks.js';
-import { isMarkdownNode } from './markdown-node.js';
+import {
+  appendText,
+  escapesOf,
+  sliceText,
+  trackedSpan,
+  type EscapedText,
+  type LiteralLink,
+  type SpanBoundary,
+  type SpanData,
+  type TrackedHtml,
+} from './nodes.js';
 
 /** Options of the plugin. */
 export interface ValuesOptions {
@@ -35,8 +52,6 @@ export interface ValuesOptions {
   values: ValueTable;
   /** Wrap the values in tracking spans */
   enableFieldTracking?: boolean;
-  /** How the document is written, for the Markdown that other plugins wrote as a string */
-  stringifyOptions: StringifyOptions;
 }
 
 /** Where a text is. */
@@ -69,12 +84,15 @@ const NOT_INLINE = [
   'thematicBreak',
 ];
 
-const OPEN_TAG = /^<\/?[a-z](?:[^"'>]|"[^"]*"|'[^']*')*(?:"[^"]*|'[^']*)?$/i;
-const RAW_TEXT_ELEMENT = /<(script|style|title|textarea)\b/gi;
+const BLANK_LINES = /\n[ \t]*(?:\n[ \t]*)+/g;
+
+/** Elements whose content is not HTML. */
+const RAW_TEXT =
+  /^(?:script|style|title|textarea|xmp|iframe|noembed|noframes|noscript|plaintext)$/i;
 
 const inlineParser = unified()
   .use(remarkParse)
-  .use(remarkGfm)
+  .use(legalMarkdownSyntax)
   .use(function (this: Processor) {
     const data = this.data();
     data.micromarkExtensions = [
@@ -84,30 +102,29 @@ const inlineParser = unified()
   })
   .freeze();
 
-/** Puts the values in a Markdown tree. */
-const remarkValues: Plugin<[ValuesOptions], Root> = ({
-  values,
-  enableFieldTracking = false,
-  stringifyOptions,
-}) => {
-  const tracked = (entry: ValueEntry): boolean =>
-    enableFieldTracking && (entry.type !== 'value' || entry.span !== undefined);
-  const start = (entry: ValueEntry): string =>
-    tracked(entry) && entry.type !== 'end' ? fieldSpanStart(entry.span!) : '';
-  const end = (entry: ValueEntry): string =>
-    tracked(entry) && entry.type !== 'start' ? FIELD_SPAN_END : '';
+/** Text of a value: its underscores are literal, whatever is next to them. */
+interface ValueText extends Text {
+  data?: Text['data'] & { escapes?: number[]; isValue?: boolean };
+}
 
-  const writer = unified().use(remarkGfm).use(remarkStringify, stringifyOptions).freeze();
-  const toMarkdown = (nodes: PhrasingContent[]): string =>
-    nodes.length === 0
-      ? ''
-      : writer
-          .stringify({ type: 'root', children: [{ type: 'paragraph', children: nodes }] })
-          .replace(/\n$/, '');
+/** Where a value has a blank line: the limit of a paragraph. */
+const PARAGRAPH_LIMIT = 'paragraphLimit';
+
+/** Puts the values in a Markdown tree. */
+const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracking = false }) => {
+  const spanOf = (entry: ValueEntry): ValueSpan | undefined =>
+    enableFieldTracking ? entry.span : undefined;
+
+  const boundary = (entry: ValueEntry): SpanBoundary[] => {
+    const span = spanOf(entry);
+    if (!span || entry.type === 'value') return [];
+    return [{ type: entry.type === 'start' ? 'spanStart' : 'spanEnd', span }];
+  };
 
   /** The nodes of an entry. A span never covers a line break around its text. */
   const entryNodes = (entry: ValueEntry, place: Place): PhrasingContent[] => {
-    if (entry.type !== 'value') return spanTag(start(entry) + end(entry));
+    if (entry.type !== 'value') return boundary(entry) as unknown as PhrasingContent[];
+    const span = spanOf(entry);
     let text = entry.text.replace(/\r\n?/g, '\n');
     if (place.singleLine && text.includes('\n')) {
       const lines = text.split('\n').map(line => line.trim());
@@ -116,79 +133,88 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({
 
     // The odd pieces are blank lines, the limits of a paragraph
     return text.split(/(\n[ \t]*\n\s*)/).flatMap((piece, index): PhrasingContent[] => {
-      if (index % 2 === 1) return [valueText(piece)];
+      if (index % 2 === 1) return [{ type: PARAGRAPH_LIMIT } as unknown as PhrasingContent];
       const [before, content, after] = splitBlanks(piece);
       // The literal `{{field}}` of a missing value is not a value
       const missing = entry.span?.kind === 'missing';
       const plain = missing ? ({ type: 'text', value: content } as const) : valueText(content);
       const nodes = entry.markdown && !missing ? inlineNodes(content, place) : [plain];
-      const spanned = content ? [...spanTag(start(entry)), ...nodes, ...spanTag(end(entry))] : [];
+      const spanned = span && content ? [trackedSpan(span, joinTexts(nodes))] : nodes;
       return [valueText(before), ...spanned, valueText(after)];
     });
   };
 
-  const textNodes = (text: string, place: Place): PhrasingContent[] =>
-    joinTexts(
-      values
-        .split(text)
-        .flatMap(piece =>
-          typeof piece === 'string'
-            ? [{ type: 'text', value: piece } as PhrasingContent]
-            : entryNodes(piece, place)
-        )
-    );
+  const textNodes = (text: EscapedText, place: Place): PhrasingContent[] => {
+    let position = 0;
+    const nodes = values.split(text.value).flatMap((piece): PhrasingContent[] => {
+      if (typeof piece !== 'string') return entryNodes(piece, place);
+      const start = text.value.indexOf(piece, position);
+      position = start + piece.length;
+      return [sliceText(text, start, position)];
+    });
+    return joinTexts(nodes);
+  };
 
-  /** Puts the values in a string of Markdown or of HTML. */
-  const inString = (
-    text: string,
-    inText: (entry: ValueEntry) => string,
-    inDestination?: (value: string) => string
-  ): string => {
+  /** Puts the values in HTML of the document, with the spans that `isShown` accepts. */
+  const inHtml = (text: string, isShown: (entry: ValueEntry) => boolean): string => {
     let written = '';
     for (const piece of values.split(text)) {
       if (typeof piece === 'string') {
         written += piece;
         continue;
       }
-      const value = piece.type === 'value' ? piece.text : '';
-      if (insideComment(written)) {
-        written += value.replace(/--(!?)>/g, '--$1&gt;');
-      } else if (inDestination && /\]\([^()\s]*$/.test(written)) {
-        written += inDestination(value);
-      } else if (insideTag(written) || insideRawText(written)) {
+      const value = piece.type === 'value' ? piece.text.replace(/\r\n?/g, '\n') : '';
+      const place = placeInHtml(written);
+      if (place === 'comment') {
+        // Nothing that could be the end of the comment, nor of the HTML
+        written += value.replace(/(^|[-!])>/g, '$1&gt;').replace(BLANK_LINES, '\n');
+      } else if (place === 'raw') {
         written += escapeHtml(value);
+      } else if (place === 'tag') {
+        written += escapeUnquoted(value);
       } else {
-        written += inText(piece);
+        const span = place === 'text' && isShown(piece) ? spanOf(piece) : undefined;
+        if (span && piece.type !== 'end') written += fieldSpanStart(span);
+        // In Markdown, a blank line would be the end of the HTML
+        written += escapeHtml(value).replace(BLANK_LINES, lines => lines.replace(/\n/g, '&#10;'));
+        if (span && piece.type !== 'start') written += FIELD_SPAN_END;
       }
     }
     return written;
   };
 
-  const inHtml = (text: string): string =>
-    inString(text, entry =>
-      entry.type === 'value'
-        ? start(entry) + escapeHtml(entry.text) + end(entry)
-        : start(entry) + end(entry)
-    );
-  const inMarkdown = (text: string): string =>
-    inString(
-      text,
-      entry => toMarkdown(joinTexts(entryNodes(entry, { singleLine: true, inLink: false }))),
-      value => value.replace(/[\s()<>\\]/g, char => encodeURIComponent(char).replace(/[()]/g, hex))
-    );
+  const resolveHtml = (node: TrackedHtml): void => {
+    const { value } = node;
+    node.value = inHtml(value, () => true);
+    if (!enableFieldTracking || node.value === value) return;
+    const entries = entriesOf(value);
+    const isWhole = ({ type, span }: ValueEntry): boolean =>
+      type === 'value' || entries.filter(entry => entry.span === span).length === 2;
+    node.data = {
+      ...node.data,
+      untracked: inHtml(value, () => false),
+      highlighted: inHtml(value, isWhole),
+      boundaries: entries.filter(entry => !isWhole(entry)).flatMap(boundary),
+    };
+  };
+
+  const entriesOf = (text: string): ValueEntry[] =>
+    values.split(text).filter(piece => typeof piece !== 'string');
 
   const resolve = (node: Node, place: Place): void => {
-    if (node.type === 'html') {
-      const htmlNode = node as Html;
-      const write = isMarkdownNode(htmlNode) ? inMarkdown : inHtml;
-      htmlNode.value = write(htmlNode.value);
-      return;
-    }
+    if (node.type === 'html') return resolveHtml(node as TrackedHtml);
 
     // Destinations, titles, labels and code
     const fields = node as unknown as Record<string, unknown>;
     for (const [key, value] of Object.entries(fields)) {
-      if (key !== 'type' && typeof value === 'string') fields[key] = values.toText(value);
+      if (key === 'type' || typeof value !== 'string') continue;
+      const entries = entriesOf(value);
+      if (entries.length === 0) continue;
+      fields[key] = values.toText(value);
+      const boundaries = entries.flatMap(boundary);
+      if (boundaries.length > 0) ((node.data ??= {}) as SpanData).boundaries = boundaries;
+      // What it shows is no longer what the document wrote
+      if (node.type === 'link') delete (node as LiteralLink).data?.literal;
     }
 
     if (!('children' in node)) return;
@@ -199,85 +225,110 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({
     const parent = node as Parent;
     parent.children = parent.children.flatMap((child): RootContent[] => {
       if (child.type === 'text') {
-        return values.split(child.value).some(piece => typeof piece !== 'string')
-          ? textNodes(child.value, inside)
-          : [child];
+        return entriesOf(child.value).length > 0 ? textNodes(child, inside) : [child];
       }
       resolve(child, inside);
-      return [child];
+      const parts = child.type === 'paragraph' ? paragraphs(child) : [child];
+      // An item with several paragraphs is not compact
+      if (parts.length > 1 && node.type === 'listItem') (node as ListItem).spread = true;
+      return parts;
     });
   };
 
   return tree => resolve(tree, { singleLine: false, inLink: false });
 };
 
-/**
- * A tag of a tracking span. It is not an `html` node because `remark-stringify`
- * joins to the previous line the ones that start a line.
- */
-function spanTag(value: string): PhrasingContent[] {
-  return value ? [{ type: SPAN_TAG, value } as unknown as PhrasingContent] : [];
+/** The paragraphs of one whose values have blank lines. */
+function paragraphs(paragraph: Paragraph): Paragraph[] {
+  const isLimit = (node: Node): boolean => node.type === PARAGRAPH_LIMIT;
+  if (!paragraph.children.some(isLimit)) return [paragraph];
+  const parts: PhrasingContent[][] = [[]];
+  for (const child of paragraph.children) {
+    if (isLimit(child)) parts.push([]);
+    else parts[parts.length - 1].push(child);
+  }
+  return parts
+    .map((children, index) => {
+      const [first, last] = [children[0], children[children.length - 1]];
+      if (index > 0 && first?.type === 'text') trimText(first, /^\s+/);
+      if (index < parts.length - 1 && last?.type === 'text') trimText(last, /\s+$/);
+      return children.filter(node => node.type !== 'text' || node.value !== '');
+    })
+    .filter(children => children.length > 0)
+    .map(children => ({ type: 'paragraph', children }));
 }
 
-const hex = (char: string): string => `%${char.charCodeAt(0).toString(16)}`;
+function trimText(text: EscapedText, blanks: RegExp): void {
+  const match = blanks.exec(text.value);
+  if (!match) return;
+  const start = match.index === 0 ? match[0].length : 0;
+  const end = match.index === 0 ? text.value.length : match.index;
+  Object.assign(text, { data: undefined }, sliceText(text, start, end));
+}
 
-/** Text of a value: all its underscores are literal. */
+/** Text of a value. */
 function valueText(value: string): ValueText {
-  const literalUnderscores = [...value.matchAll(/_/g)].map(match => match.index);
-  return { type: 'text', value, data: { literalUnderscores } };
+  return { type: 'text', value, data: { isValue: true } };
 }
 
 /** The inline Markdown of a value. */
 function inlineNodes(text: string, place: Place): PhrasingContent[] {
   const tree = inlineParser.runSync(inlineParser.parse(text)) as Root;
-  visit(tree, 'text', (node: ValueText) => {
-    node.data = valueText(node.value).data;
+  visit(tree, 'text', (node: ValueText, _index, parent) => {
+    const isTop = parent!.type === 'paragraph';
+    node.data = isTop ? { isValue: true } : { escapes: underscoresOf(node.value) };
   });
-  if (place.inLink) {
+  visit(tree, 'link', (node: LiteralLink, index, parent) => {
+    delete node.data;
+    if (!place.inLink) return;
     // A link cannot have another one inside
-    visit(tree, 'link', (node, index, parent) => {
-      parent!.children.splice(index!, 1, ...node.children);
-      return index;
-    });
-  }
+    parent!.children.splice(index!, 1, ...node.children);
+    return index;
+  });
   return tree.children.flatMap(node => (node as Paragraph).children);
+}
+
+function underscoresOf(text: string): number[] {
+  return [...text.matchAll(/_/g)].map(match => match.index);
 }
 
 /**
  * Joins the texts that are together, so that what they form (`1` and `. Title`) is
- * escaped as a whole, and keeps only the literal underscores that Markdown could
- * read as emphasis: not `snake_case`, nor the ones of a signature line.
+ * escaped as a whole. Of the underscores of a value, the ones that Markdown could
+ * read as emphasis are escaped: not `snake_case`, nor the ones of a signature line.
  */
 function joinTexts(nodes: PhrasingContent[]): PhrasingContent[] {
   const joined: PhrasingContent[] = [];
+  const fromValues = new Map<PhrasingContent, Set<number>>();
   for (const node of nodes) {
-    const last = joined.at(-1);
     if (node.type === 'text' && node.value === '') continue;
+    let last = joined.at(-1);
     if (node.type !== 'text' || last?.type !== 'text') {
-      joined.push(node);
-      continue;
+      if (node.type !== 'text') {
+        joined.push(node);
+        continue;
+      }
+      last = { type: 'text', value: '' };
+      joined.push(last);
+      fromValues.set(last, new Set());
     }
-    const shifted = literalUnderscores(node as ValueText).map(at => at + last.value.length);
-    literalUnderscores(last as ValueText).push(...shifted);
-    last.value += node.value;
+    if ((node as ValueText).data?.isValue) {
+      const start = last.value.length;
+      for (const at of underscoresOf(node.value)) fromValues.get(last)?.add(start + at);
+    }
+    appendText(last, node as EscapedText);
   }
-  for (const node of joined) {
-    if (node.type !== 'text') continue;
-    const positions = literalUnderscores(node as ValueText);
-    if (positions.length === 0) continue;
-    const literal = new Set(positions);
-    (node as ValueText).data!.literalUnderscores = [...node.value.matchAll(/_+/g)]
-      .filter(run => mayBeEmphasis(node.value, run.index, run.index + run[0].length))
-      .flatMap(run => Array.from(run[0], (_, offset) => run.index + offset))
-      .filter(position => literal.has(position));
+  for (const [node, positions] of fromValues) {
+    const { value } = node as Text;
+    for (const run of value.matchAll(/_+/g)) {
+      const end = run.index + run[0].length;
+      if (!mayBeEmphasis(value, run.index, end)) continue;
+      for (let at = run.index; at < end; at++) {
+        if (positions.has(at)) escapesOf(node as EscapedText).push(at);
+      }
+    }
   }
   return joined;
-}
-
-/** The literal underscores of a text, to read or to add to. */
-function literalUnderscores(text: ValueText): number[] {
-  text.data ??= {};
-  return (text.data.literalUnderscores ??= []);
 }
 
 /** Whether Markdown could read a run of underscores as emphasis. */
@@ -291,19 +342,41 @@ function mayBeEmphasis(text: string, start: number, end: number): boolean {
   return !(isBlank(before) && (isBlank(after) || after === undefined));
 }
 
-function insideComment(written: string): boolean {
-  return written.lastIndexOf('<!--') > written.lastIndexOf('-->');
+/** What comes after some HTML: a quoted value, another part of a tag, raw text... */
+function placeInHtml(html: string): 'text' | 'comment' | 'tag' | 'quoted' | 'raw' {
+  let at = 0;
+  while ((at = html.indexOf('<', at)) >= 0) {
+    if (html.startsWith('<!--', at)) {
+      const end = /--!?>|^>|^->/.exec(html.slice(at + 4));
+      if (!end) return 'comment';
+      at += 4 + end.index + end[0].length;
+      continue;
+    }
+    const name = /^<(?:\/?([a-z][^\s/>]*)|[!?/])/i.exec(html.slice(at));
+    if (!name) {
+      at++;
+      continue;
+    }
+    const isOpening = html[at + 1] !== '/';
+    at += name[0].length;
+    for (; html[at] !== '>'; at++) {
+      if (at >= html.length) return 'tag';
+      if (!/["']/.test(html[at]) || !/=\s*$/.test(html.slice(0, at))) continue;
+      at = html.indexOf(html[at], at + 1);
+      if (at < 0) return 'quoted';
+    }
+    if (isOpening && RAW_TEXT.test(name[1] ?? '')) {
+      const end = html.slice(at).search(new RegExp(`</${name[1]}`, 'i'));
+      if (end < 0) return 'raw';
+      at += end;
+    }
+  }
+  return 'text';
 }
 
-function insideTag(written: string): boolean {
-  const open = written.lastIndexOf('<');
-  return open >= 0 && OPEN_TAG.test(written.slice(open));
-}
-
-/** Whether the text belongs to an element whose content is not HTML. */
-function insideRawText(written: string): boolean {
-  const element = [...written.matchAll(RAW_TEXT_ELEMENT)].at(-1)?.[1].toLowerCase();
-  return element !== undefined && !written.toLowerCase().includes(`</${element}`);
+/** Escapes a text for a part of a tag with no quotes, which a blank would end. */
+function escapeUnquoted(text: string): string {
+  return escapeHtml(text).replace(/[\s=`/]/g, char => `&#${char.charCodeAt(0)};`);
 }
 
 export default remarkValues;

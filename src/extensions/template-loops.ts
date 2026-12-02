@@ -586,7 +586,9 @@ class TemplateRun {
     all[TRACK_HELPER] = function (name: unknown, options: Handlebars.HelperOptions) {
       if (isMissing(name)) return options.fn(this);
       const span: ValueSpan = { field: String(name), kind: 'imported' };
-      return values.add({ type: 'start', span }) + options.fn(this) + values.add({ type: 'end' });
+      return (
+        values.add({ type: 'start', span }) + options.fn(this) + values.add({ type: 'end', span })
+      );
     };
     return Object.fromEntries(
       Object.entries(all).map(([name, helper]) => [name, this.locating(name, helper)])
@@ -707,7 +709,7 @@ class TemplateRun {
       attributes: { 'data-logic-helper': helper, 'data-logic-result': String(result) },
     };
     const wrap = (content: string): string =>
-      values.add({ type: 'start', span }) + content + values.add({ type: 'end' });
+      values.add({ type: 'start', span }) + content + values.add({ type: 'end', span });
 
     if (!STRUCTURE.test(text)) return before + wrap(text) + after;
 

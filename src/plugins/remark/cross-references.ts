@@ -12,7 +12,7 @@
  * 1. First pass: Extract cross-reference definitions from headers
  * 2. Generate section numbers based on legal numbering formats
  * 3. Second pass: Replace |key| references with section numbers
- * 4. Integrate with field tracker for highlighting support
+ * 4. Print them as values, which `remarkValues` writes and highlights
  *
  * @example
  * ```typescript
@@ -34,14 +34,14 @@ import { CalendarDate, toCalendarDate } from '../../core/dates/calendar-date.js'
 import { visit } from 'unist-util-visit';
 import { toString } from 'mdast-util-to-string';
 import type { Plugin } from 'unified';
-import type { Root, Heading, Text } from 'mdast';
+import type { Html, Root, Heading, Text } from 'mdast';
 import type { FieldTracker } from '../../extensions/tracking/field-tracker.js';
-import { fieldSpan } from '../../extensions/tracking/field-span.js';
+import type { ValueSpan, ValueTable } from '../../core/pipeline/value-table.js';
 import { getRomanNumeral, getAlphaLabel } from '../../utils/number-utilities.js';
 import type { YamlValue } from '../../types.js';
 import { logger } from '../../utils/logger.js';
-import { markdownNode } from './markdown-node.js';
 import { reportUnresolved, reportWarning, type PluginFile } from './diagnostics.js';
+import { appendText, sliceText, type EscapedText } from './nodes.js';
 
 /** What a cross-reference key looks like between its pipes. */
 const REFERENCE_KEY = /^[\w.-]+$/;
@@ -81,8 +81,8 @@ interface CrossReferenceOptions {
   metadata: Record<string, YamlValue>;
   /** Enable debug logging */
   debug?: boolean;
-  /** Enable field tracking with highlighting during AST processing */
-  enableFieldTracking?: boolean;
+  /** The values of the document: what a reference prints is one more */
+  values?: ValueTable;
   /** Records the references of the document */
   fieldTracker?: FieldTracker;
 }
@@ -412,15 +412,15 @@ function cleanHeaderDefinitionsInAST(
 }
 
 /**
- * Replace cross-reference usage in text nodes with optional field tracking
+ * Replace cross-reference usage in the text and in the HTML of the document
  */
 function replaceCrossReferencesInAST(
   root: Root,
   crossReferences: CrossReferenceDefinition[],
   metadata: Record<string, YamlValue>,
-  enableFieldTracking: boolean = false,
   file?: PluginFile,
-  fieldTracker?: FieldTracker
+  fieldTracker?: FieldTracker,
+  values?: ValueTable
 ): void {
   // Create lookup map for fast reference resolution
   const referenceMap = new Map<string, string>();
@@ -428,8 +428,40 @@ function replaceCrossReferencesInAST(
     referenceMap.set(ref.key, ref.sectionNumber);
   }
 
+  /** What a reference prints, or undefined when it stays as it is. */
+  const resolve = (match: string, key: string): string | undefined => {
+    const trimmedKey = key.trim();
+    const name = `crossref.${trimmedKey}`;
+    const track = (value: string, hasLogic: boolean): void =>
+      fieldTracker?.trackField(name, { value, originalValue: match, hasLogic });
+    const print = (text: string, kind: ValueSpan['kind']): string =>
+      values
+        ? values.add({ type: 'value', text, markdown: false, span: { field: name, kind } })
+        : text;
+
+    // First try internal section reference
+    const sectionNumber = referenceMap.get(trimmedKey);
+    if (sectionNumber) {
+      track(sectionNumber, true);
+      return print(sectionNumber, 'crossref');
+    }
+
+    // Fallback to metadata value (for backward compatibility)
+    const metadataValue = getNestedValue(metadata, trimmedKey);
+    if (metadataValue !== undefined) {
+      const text = formatMetadataValue(metadataValue, trimmedKey, metadata);
+      track(text, false);
+      return print(text, 'imported');
+    }
+
+    // A pipe pair around free text is prose, not a reference
+    if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
+    track('', false);
+    return undefined;
+  };
+
   // Visit all text nodes to replace |key| patterns
-  visit(root, 'text', (node: Text, index, parent) => {
+  visit(root, 'text', (node: EscapedText, index, parent) => {
     // Skip if this is inside a heading that defines a cross-reference
     if (parent && parent.type === 'heading') {
       const headingText = toString(parent);
@@ -438,169 +470,27 @@ function replaceCrossReferencesInAST(
       }
     }
 
-    const originalValue = node.value;
-    let modifiedValue = originalValue;
-    let hasReplacements = false;
-
-    // Replace all |key| patterns
-    modifiedValue = modifiedValue.replace(/\|([^|]+)\|/g, (match, key) => {
-      const trimmedKey = key.trim();
-
-      // First try internal section reference
-      const sectionNumber = referenceMap.get(trimmedKey);
-      if (sectionNumber) {
-        // Track the cross-reference as a field for statistics
-        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
-          value: sectionNumber,
-          originalValue: match,
-          hasLogic: true,
-        });
-
-        hasReplacements = true;
-        return formatCrossRefValue(sectionNumber, trimmedKey, enableFieldTracking, true);
-      }
-
-      // Fallback to metadata value (for backward compatibility)
-      const metadataValue = getNestedValue(metadata, trimmedKey);
-      if (metadataValue !== undefined) {
-        const resolvedValue = formatMetadataValue(metadataValue, trimmedKey, metadata);
-
-        // Track metadata-based cross-reference as a field
-        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
-          value: resolvedValue,
-          originalValue: match,
-          hasLogic: false,
-        });
-
-        hasReplacements = true;
-        return formatCrossRefValue(resolvedValue, trimmedKey, enableFieldTracking, false);
-      }
-
-      // A pipe pair around free text is prose, not a reference
-      if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
-
-      // Track unresolved reference as empty
-      fieldTracker?.trackField(`crossref.${trimmedKey}`, {
-        value: '',
-        originalValue: match,
-        hasLogic: false,
-      });
-
-      // Return formatted empty value if field tracking is enabled, otherwise original
-      return enableFieldTracking
-        ? formatCrossRefValue('', trimmedKey, enableFieldTracking, false)
-        : match;
-    });
-
-    // Update node value if replacements were made
-    if (hasReplacements) {
-      // If we have HTML in the replacement (field tracking spans), we need to convert to HTML node
-      if (enableFieldTracking && modifiedValue.includes('<span')) {
-        // Replace the text node with an HTML node to preserve HTML
-        if (parent && typeof index === 'number') {
-          const htmlNode = markdownNode(modifiedValue);
-          parent.children[index] = htmlNode as unknown as import('mdast').Content;
-        }
-      } else {
-        node.value = modifiedValue;
-      }
+    const replaced: EscapedText = { type: 'text', value: '' };
+    let position = 0;
+    for (const match of node.value.matchAll(/\|([^|]+)\|/g)) {
+      const text = resolve(match[0], match[1]);
+      if (text === undefined) continue;
+      appendText(replaced, sliceText(node, position, match.index));
+      replaced.value += text;
+      position = match.index + match[0].length;
     }
+    if (position === 0) return;
+    appendText(replaced, sliceText(node, position));
+    parent!.children[index!] = replaced;
   });
 
-  // Process HTML nodes that contain cross-references (after template field processing)
-  visit(root, 'html', (node: { value: string }) => {
-    if (!node.value || !node.value.includes('|')) {
-      return; // Skip HTML nodes without cross-references
-    }
-
-    let modifiedValue = node.value;
-    let hasReplacements = false;
-
-    // Replace all |key| patterns in HTML content
-    modifiedValue = modifiedValue.replace(/\|([^|]+)\|/g, (match: string, key: string) => {
-      const trimmedKey = key.trim();
-
-      // First try internal section reference
-      const sectionNumber = referenceMap.get(trimmedKey);
-      if (sectionNumber) {
-        // Track the cross-reference as a field for statistics
-        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
-          value: sectionNumber,
-          originalValue: match,
-          hasLogic: true,
-        });
-
-        hasReplacements = true;
-        // For HTML nodes, generate HTML span if field tracking is enabled
-        if (enableFieldTracking) {
-          return fieldSpan(`crossref.${trimmedKey}`, sectionNumber, 'crossref');
-        } else {
-          return sectionNumber;
-        }
-      }
-
-      // Fallback to metadata value (for backward compatibility)
-      const metadataValue = getNestedValue(metadata, trimmedKey);
-      if (metadataValue !== undefined) {
-        const resolvedValue = formatMetadataValue(metadataValue, trimmedKey, metadata);
-
-        // Track metadata-based cross-reference as a field
-        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
-          value: resolvedValue,
-          originalValue: match,
-          hasLogic: false,
-        });
-
-        hasReplacements = true;
-        // For HTML nodes, generate HTML span if field tracking is enabled
-        if (enableFieldTracking) {
-          return fieldSpan(`crossref.${trimmedKey}`, resolvedValue, 'imported');
-        } else {
-          return resolvedValue;
-        }
-      }
-
-      // A pipe pair around free text is prose, not a reference
-      if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
-
-      // Track unresolved reference as empty
-      fieldTracker?.trackField(`crossref.${trimmedKey}`, {
-        value: '',
-        originalValue: match,
-        hasLogic: false,
-      });
-
-      // For HTML nodes, generate HTML span for unresolved if field tracking is enabled
-      if (enableFieldTracking) {
-        return fieldSpan(`crossref.${trimmedKey}`, match, 'missing');
-      } else {
-        return match;
-      }
-    });
-
-    // Update HTML node value if replacements were made
-    if (hasReplacements) {
-      node.value = modifiedValue;
-    }
+  // The HTML of the document
+  visit(root, 'html', (node: Html) => {
+    node.value = node.value.replace(
+      /\|([^|]+)\|/g,
+      (match: string, key: string) => resolve(match, key) ?? match
+    );
   });
-}
-
-/**
- * Format cross-reference value with optional field tracking wrapper
- */
-function formatCrossRefValue(
-  value: string,
-  fieldName: string,
-  enableFieldTracking: boolean = false,
-  hasLogic: boolean = false
-): string {
-  if (!enableFieldTracking) {
-    return value;
-  }
-
-  const hasValue = value !== '';
-  const kind = !hasValue ? 'missing' : hasLogic ? 'crossref' : 'imported';
-  return fieldSpan(`crossref.${fieldName}`, value, kind);
 }
 
 /**
@@ -675,7 +565,7 @@ function formatMetadataValue(
  * Remark plugin for processing cross-references in Legal Markdown documents
  */
 const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> = options => {
-  const { metadata, debug = false, enableFieldTracking = false, fieldTracker } = options;
+  const { metadata, debug = false, values, fieldTracker } = options;
 
   return (tree: Root, file?: PluginFile) => {
     if (debug) {
@@ -711,14 +601,7 @@ const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> = options => 
     if (debug) {
       logger.debug('Starting cross-reference replacement in content...');
     }
-    replaceCrossReferencesInAST(
-      tree,
-      crossReferences,
-      metadata,
-      enableFieldTracking,
-      file,
-      fieldTracker
-    );
+    replaceCrossReferencesInAST(tree, crossReferences, metadata, file, fieldTracker, values);
 
     if (debug) {
       logger.debug('Cross-reference processing completed');
