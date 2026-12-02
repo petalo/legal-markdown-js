@@ -144,6 +144,7 @@ export function resolveOptions<T extends ProcessingOptions>({
     // field tracking brings along
     if (processing.astFieldTracking) options.astFieldTracking ??= true;
     if (processing.logicBranchHighlighting) options.logicBranchHighlighting ??= true;
+    if (processing.bracketedAsPending) options.bracketedAsPending ??= true;
     options.format ??= pdf.format;
     options.pdfConnector ??= pdf.connector;
     options.pdfMargin ??= pdf.margin;

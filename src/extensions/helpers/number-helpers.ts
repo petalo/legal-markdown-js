@@ -124,7 +124,8 @@ function parseNumericString(raw: string, format?: NumberInputFormat): number {
   return readWithSeparators(sign, `${intPart}.${fracPart}`, sep === ',' ? '.' : ',', '.');
 }
 
-function parseNumber(value: string | number, format?: NumberInputFormat): number {
+/** Reads a number as the helpers do; NaN when it is not one. */
+export function parseNumber(value: string | number, format?: NumberInputFormat): number {
   if (typeof value === 'number') return value;
   return parseNumericString(String(value), format);
 }

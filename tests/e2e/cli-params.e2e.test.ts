@@ -682,6 +682,26 @@ Hello {{name}}
 });
 
 // ------------------------------------------------------------------ //
+// --bracketed-as-pending
+// ------------------------------------------------------------------ //
+describe('--bracketed-as-pending', () => {
+  for (const target of TARGETS) {
+    it(`[${target.name}] leaves a value between brackets unresolved`, async () => {
+      const fixture = path.join(tmpDir, `${target.name}-bracketed-input.md`);
+      fs.writeFileSync(fixture, `---\nparty: "[To be defined]"\n---\n\nBy {{party}}.\n`);
+      const out = path.join(tmpDir, `${target.name}-bracketed.md`);
+
+      expect((await target.run(`"${fixture}" "${out}" --strict`)).exitCode).toBe(0);
+      expect(fs.readFileSync(out, 'utf8')).toContain('To be defined');
+
+      const pending = await target.run(`"${fixture}" "${out}" --strict --bracketed-as-pending`);
+      expect(pending.exitCode).toBe(7);
+      expect(fs.readFileSync(out, 'utf8')).toContain('By {{party}}.');
+    });
+  }
+});
+
+// ------------------------------------------------------------------ //
 // --logic-branch-highlighting
 // ------------------------------------------------------------------ //
 describe('--logic-branch-highlighting', () => {

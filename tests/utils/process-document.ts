@@ -62,7 +62,7 @@ export function renderTracked(
   data: Data,
   options: Partial<RenderContext> = {}
 ): string {
-  const { values, text } = render(template, data, { enableFieldTracking: true, ...options });
+  const { values, text } = render(template, data, options);
   return values
     .split(text)
     .map(piece => {

@@ -40,5 +40,6 @@ export interface ProcessingOptions extends LegalMarkdownOptions {
   enableFieldTrackingInMarkdown?: boolean;
   astFieldTracking?: boolean;
   logicBranchHighlighting?: boolean;
+  bracketedAsPending?: boolean;
   autoPopulateHeaders?: boolean;
 }

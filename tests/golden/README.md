@@ -154,7 +154,7 @@ name.
 | `99-integration-all-features`          | Headers on one line, unresolved imported field, warning badge (C88, C10, C81)                          | One header per line, `Service tier: Gold`, reference prints `Article 1.`                                                                                                                                                                  | T40, T47 | Twin, expected failure (input rewritten in both)                                                                                      |
 | `101-helpers-case-converters`          | Tracking spans inside code spans (C46)                                                                 | Code spans stay literal: `` `{{camelCase field_name}}` ``                                                                                                                                                                                 | T41      | Spec, green                                                                                                                           |
 | `105-crossref-misplaced-key`           | `Article 1.` reference text and the warning badge (C9, C81)                                            | Key at the start of the title; reference prints the header prefix; a `\|key\|` elsewhere in a title is a reference, left literal when undefined; no badge                                                                                 | T47      | Twin, expected failure (spec input uses the new syntax)                                                                               |
-| `106-loop-missing-value-placeholders`  | `[Other Party]` rendered as missing; empty loop items as `[[...]]` with `data-field="."` (C83, C85)    | `[Other Party]` is an ordinary value; an empty string prints nothing and counts as filled, in loops too. Tracking markup for it is T43/T44's to write                                                                                     | T44      | Snapshot only                                                                                                                         |
+| `106-loop-missing-value-placeholders`  | `[Other Party]` rendered as missing; empty loop items as `[[...]]` with `data-field="."` (C83, C85)    | `[Other Party]` is an ordinary value; an empty string prints nothing and counts as filled, in loops too                                                                                                                                   | T44      | Spec, green; markup written by hand                                                                                                   |
 
 Two more fixtures pin output that is wrong or undecided, outside the 34:
 
@@ -166,8 +166,9 @@ Two more fixtures pin output that is wrong or undecided, outside the 34:
 
 - The clock is fixed at noon, local time, on 2026-03-04. CI runs the suite with
   `TZ=UTC`, `America/Los_Angeles` and `Pacific/Auckland`.
-- Tracking markup (`<span class="legal-field ...">`) in `95`, `98`, `101` and
-  `107` is pinned as documented. T43 replaced the tracker and kept the markup.
+- Tracking markup (`<span class="legal-field ...">`) in `95`, `98`, `101`, `106`
+  and `107` is pinned as documented. T43 replaced the tracker and kept the
+  markup.
 - The C79 check (`grep` for `{{field}}`, `@import `, `cross-ref not extracted`
   and mid-line `ll.` in every `expected.md`) is due at the end of wave 4. Some
   spec fixtures contain `{{...}}` on purpose (`61`, `122`, `101`): an unresolved

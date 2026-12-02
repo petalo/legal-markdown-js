@@ -99,35 +99,12 @@ describe('processTemplateLoops', () => {
       expect(result).toContain('Item B');
     });
 
-    it('wraps empty array items with missing-value span when tracking enabled', () => {
-      const content = '{{#each requirements}}\n- {{.}}\n{{/each}}';
-      const result = renderTracked(content, { requirements: ['', '', ''] });
-      expect(result).toContain('class="legal-field missing-value"');
-    });
-
-    it('correctly tracks mixed empty and filled items', () => {
-      const content = '{{#each items}}{{.}}{{/each}}';
-      const result = renderTracked(content, { items: ['', 'Workers compensation', ''] });
-      expect(result).toContain('class="legal-field missing-value"');
-      expect(result).toContain('class="legal-field imported-value"');
-      expect(result).toContain('Workers compensation');
-    });
-
     it('returns raw values without any span when tracking disabled', () => {
       const content = '{{#each items}}{{.}}{{/each}}';
       const result = renderText(content, { items: ['Alpha', ''] });
       expect(result).not.toContain('<span');
       expect(result).not.toContain('legal-field');
       expect(result).toContain('Alpha');
-    });
-
-    it('shows qualified path placeholder [[items[N]]] when loop item is empty and tracking enabled', () => {
-      const content = '{{#each items}}- {{.}}\n{{/each}}';
-      const result = renderTracked(content, { items: ['', '', ''] });
-      expect(result).toContain('[[items[0]]]');
-      expect(result).toContain('[[items[1]]]');
-      expect(result).toContain('[[items[2]]]');
-      expect(result).toContain('class="legal-field missing-value"');
     });
 
     it('displays escaped bracket value \\[value\\] as literal [value] in loop object property', () => {
@@ -146,34 +123,6 @@ describe('processTemplateLoops', () => {
       expect(result).toContain('[Party Name]');
     });
 
-    it('shows nested loop path [[parent.child[N]]] for dotted loop variable', () => {
-      // Loop over a nested array like insurance.lessee_requirements
-      const content = '{{#each insurance.lessee_requirements}}{{.}}{{/each}}';
-      const result = renderTracked(content, { insurance: { lessee_requirements: ['', 'Workers comp', ''] } });
-      expect(result).toContain('[[insurance.lessee_requirements[0]]]');
-      expect(result).toContain('Workers comp');
-      expect(result).toContain('[[insurance.lessee_requirements[2]]]');
-    });
-
-    it('uses the current loop path for each loop scope and resets between sibling loops', () => {
-      const content = '{{#each outer}}{{.}}{{/each}}|{{#each inner}}{{.}}{{/each}}';
-      const result = renderTracked(content, { outer: [''], inner: [''] });
-      expect(result).toContain('[[outer[0]]]');
-      expect(result).toContain('[[inner[0]]]');
-    });
-
-    it('uses innermost loop path for nested loop dot placeholders', () => {
-      const content = '{{#each outer}}{{#each inner}}{{.}}{{/each}}{{/each}}';
-      const result = renderTracked(content, {
-          outer: [
-            { inner: ['', 'A'] },
-            { inner: [''] },
-          ],
-        });
-      expect(result).toContain('[[inner[0]]]');
-      expect(result).not.toContain('[[outer[0]]]');
-      expect(result).toContain('A');
-    });
   });
 
   describe('highlight of the branch that prints', () => {

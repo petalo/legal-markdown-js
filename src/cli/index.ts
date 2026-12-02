@@ -162,6 +162,7 @@ function cliOptionsFrom(options: Record<string, unknown> & { importRoot: string[
     enableFieldTrackingInMarkdown: flag('enableFieldTracking'),
     astFieldTracking: flag('astFieldTracking'),
     logicBranchHighlighting: flag('logicBranchHighlighting'),
+    bracketedAsPending: flag('bracketedAsPending'),
     disableFrontmatterMerge: flag('disableFrontmatterMerge'),
     importTracing: flag('importTracing'),
     logImportOperations: flag('logImportOperations'),
@@ -454,6 +455,10 @@ program
   .option(
     '--strict',
     'Exit with code 7 when fields are left unresolved (outputs are still written)'
+  )
+  .option(
+    '--bracketed-as-pending',
+    'Count a value such as "[To be defined]" as an unresolved field'
   )
   .option('-d, --debug', 'Enable debug mode (prints the stack trace of an error)')
   .option('--enable-field-tracking', 'Add field tracking spans to markdown output')

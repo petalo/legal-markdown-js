@@ -81,6 +81,9 @@ interface StringTransformationOptions {
   /** Do not substitute `{{fields}}`: fields, blocks, helpers and `{{{fields}}}` stay as written */
   noFields?: boolean;
 
+  /** A value such as `[To be defined]` is still pending */
+  bracketedAsPending?: boolean;
+
   /** Names the origin of a 1-based line of the content, for the errors */
   locate?: (line: number) => string;
 }
@@ -101,7 +104,7 @@ interface StringTransformationResult {
   /** The printed values, as markers in `content` */
   values: ValueTable;
 
-  /** Fields without a value, in order of appearance */
+  /** Fields and helper calls without a value, in order of appearance */
   unresolvedFields: string[];
 }
 
@@ -163,7 +166,7 @@ export async function applyStringTransformations(
       values,
       tracker: options.fieldTracker,
       onUnresolved: name => unresolved.add(name),
-      enableFieldTracking: options.enableFieldTracking,
+      valueRules: { bracketedAsPending: options.bracketedAsPending },
       highlightBranches: options.enableFieldTracking && options.logicBranchHighlighting,
     });
 

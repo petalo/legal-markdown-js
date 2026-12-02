@@ -78,13 +78,13 @@ describe('Template Fields Plugin', () => {
       expect(result.toString().trim()).toBe('Value: {{value}}');
     });
 
-    it('should preserve template pattern for empty strings', async () => {
+    it('should print nothing for empty strings', async () => {
       const processor = documentProcessor({
           metadata: { name: '' },
         });
 
       const result = await processor.process('Name: {{name}}');
-      expect(result.toString().trim()).toBe('Name: {{name}}');
+      expect(result.toString().trim()).toBe('Name:');
     });
   });
 

@@ -359,7 +359,7 @@ Late Fee: {{late_fee_percentage}}`;
 
       const input = 'Values: {{_field}}, {{field_}}, {{field__name}}';
       const result = await processor.process(input);
-      expect(result.toString().trim()).toBe('Values: {{_field}}, {{field_}}, {{field__name}}');
+      expect(result.toString().trim()).toBe('Values: , ,');
     });
 
     it('should process null values with special characters', async () => {

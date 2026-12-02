@@ -116,6 +116,7 @@ processing:
 | `processing.enableFieldTracking`     | `boolean`         | `true` `false`               | `false`       | Add tracking spans in markdown output                |
 | `processing.astFieldTracking`        | `boolean`         | `true` `false`               | `false`       | AST-first tracking route (Phase 2 tokens -> Phase 3) |
 | `processing.logicBranchHighlighting` | `boolean`         | `true` `false`               | `false`       | Winner-branch annotations for conditionals           |
+| `processing.bracketedAsPending`      | `boolean`         | `true` `false`               | `false`       | Count values such as `[To be defined]` as unresolved |
 | `processing.validationMode`          | `string` (enum)   | `strict` `permissive` `auto` | `auto`        | YAML validation strictness                           |
 | `processing.locale`                  | `string` (BCP 47) | -                            | system locale | Locale for number and date formatting                |
 
