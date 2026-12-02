@@ -1,514 +1,103 @@
 # Development Guide
 
-This document describes all the tools and processes configured to improve the
-development experience in Legal Markdown JS.
+This page covers working on the code once the repository is set up: running
+the CLI from source, the generated sources, the environment variables the
+tools read, what each CI job does, and the problems people hit most often.
+Setup, the checks to run before a pull request and the commit rules are in
+[CONTRIBUTING.md](../../CONTRIBUTING.md). The list of every npm script is in
+[scripts-reference.md](scripts-reference.md).
 
-## Table of Contents
+## Run from source
 
-- [Development Guide](#development-guide)
-  - [Table of Contents](#table-of-contents)
-  - [Getting Started](#getting-started)
-    - [Prerequisites](#prerequisites)
-    - [Quick Setup](#quick-setup)
-  - [Development Workflow](#development-workflow)
-    - [Daily Development Commands](#daily-development-commands)
-    - [File Structure](#file-structure)
-  - [Code Quality Tools](#code-quality-tools)
-    - [TypeScript Configuration](#typescript-configuration)
-    - [ESLint Setup](#eslint-setup)
-    - [Prettier Formatting](#prettier-formatting)
-    - [EditorConfig](#editorconfig)
-  - [Testing Strategy](#testing-strategy)
-    - [Test Organization](#test-organization)
-    - [Testing Commands](#testing-commands)
-    - [Test Configuration](#test-configuration)
-  - [Git Workflow](#git-workflow)
-    - [Conventional Commits](#conventional-commits)
-    - [Commitizen Integration](#commitizen-integration)
-    - [Pre-commit Hooks (Husky)](#pre-commit-hooks-husky)
-    - [Branch Strategy](#branch-strategy)
-  - [CI/CD Pipeline](#cicd-pipeline)
-    - [GitHub Actions Workflows](#github-actions-workflows)
-      - [CI Workflow (`.github/workflows/ci.yml`)](#ci-workflow-githubworkflowsciyml)
-      - [Release Workflow (`.github/workflows/release.yml`)](#release-workflow-githubworkflowsreleaseyml)
-    - [Quality Gates](#quality-gates)
-  - [Release Process](#release-process)
-    - [Automated Releases](#automated-releases)
-    - [Manual Release Testing](#manual-release-testing)
-  - [IDE Setup](#ide-setup)
-    - [VS Code (Recommended)](#vs-code-recommended)
-      - [1. Automatic Setup](#1-automatic-setup)
-      - [2. Recommended Extensions](#2-recommended-extensions)
-      - [3. IDE Features](#3-ide-features)
-    - [Other IDEs](#other-ides)
-  - [Path Aliases](#path-aliases)
-  - [Monitoring and Analytics](#monitoring-and-analytics)
-    - [1. Dependency Management](#1-dependency-management)
-    - [2. Code Coverage](#2-code-coverage)
-    - [3. Security Monitoring](#3-security-monitoring)
-  - [Troubleshooting](#troubleshooting)
-    - [Common Issues](#common-issues)
-      - [1. Pre-commit Hook Failures](#1-pre-commit-hook-failures)
-      - [2. Test Failures](#2-test-failures)
-      - [3. Build Issues](#3-build-issues)
-      - [4. Import Resolution Issues](#4-import-resolution-issues)
-    - [Getting Help](#getting-help)
-  - [Best Practices](#best-practices)
-    - [1. Development](#1-development)
-    - [2. Code Style](#2-code-style)
-    - [3. Testing](#3-testing)
-    - [4. Git](#4-git)
-  - [Additional Resources](#additional-resources)
-  - [Keeping This Guide Updated](#keeping-this-guide-updated)
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js >= 24
-- npm >= 7.0.0
-- Git
-
-### Quick Setup
-
-```bash
-# Clone and setup
-git clone <repository-url>
-cd legal-markdown-js
-npm install
-
-# Verify setup
-npm run validate
+```sh
+npm run cli -- input.md output.html    # the legal-md CLI, through tsx
+npm run cli -- --help
+npm run cli:ui                         # the interactive terminal UI
+npm run dev:web:server                 # the browser playground on port 5174
 ```
 
-## Development Workflow
+Everything after `--` goes to the CLI. `npm run cli` needs the generated
+sources described below; `npm run build` creates them as well.
 
-### Daily Development Commands
+## Generated sources
 
-```bash
-# Start development with hot reload
-npm run dev
+`src/generated/` is git-ignored. `scripts/ensure-generated.cjs` creates it: the
+bundled `llms.txt`, the default stylesheets and the package version, and an
+empty stub for the embedded playground assets. The `prelint` and `pretypecheck`
+hooks run the script, and so does the build. On a fresh clone, run it once
+before `npm run cli` or `npm run cli:ui`:
 
-# Run in watch mode during development
-npm run build:watch    # TypeScript compilation
-npm run test:watch     # Tests with file watching
-
-# Quick validation before committing
-npm run validate       # Runs typecheck + lint + test
+```sh
+node scripts/ensure-generated.cjs
 ```
 
-### File Structure
-
-```text
-src/
-├── cli/           # CLI interface and service layer
-├── core/          # Core LegalMarkdown functionality
-├── extensions/    # Additional features
-├── lib/           # Shared utilities
-├── constants/     # Global constants
-├── errors/        # Custom error classes
-└── types.ts       # Type definitions
-
-examples/          # Example files and templates
-docs/             # Project documentation
-tests/            # Test files organized by type
-```
-
-## Code Quality Tools
-
-### TypeScript Configuration
-
-- **Strict mode** enabled for maximum type safety
-- **Path aliases** configured for clean imports:
-
-  ```typescript
-  import { LegalMarkdownError } from '@errors';
-  import { processHeaders } from '@core/processors/header-processor';
-  ```
-
-### ESLint Setup
-
-**Configuration**: `.eslintrc.js`
-
-```bash
-# Lint all files
-npm run lint
-
-# Auto-fix issues
-npm run lint:fix
-```
-
-**Rules configured**:
-
-- TypeScript-specific rules
-- No unused variables (with underscore exception)
-- Explicit function return types (warning)
-- Max line length: 100 characters
-- Single quotes, semicolons required
-
-### Prettier Formatting
-
-**Configuration**: `.prettierrc`
-
-```bash
-# Check formatting
-npm run format:check
-
-# Auto-format all files
-npm run format
-```
-
-**Settings**:
-
-- 100 character line width
-- Single quotes
-- Semicolons required
-- 2-space indentation
-- Different rules for different file types
-
-### EditorConfig
-
-**File**: `.editorconfig`
-
-- Consistent formatting across all editors
-- UTF-8 encoding
-- LF line endings
-- Trim trailing whitespace
-
-## Testing Strategy
-
-### Test Organization
-
-```text
-tests/
-├── unit/          # Unit tests for individual functions
-├── integration/   # Integration tests for modules
-├── e2e/          # End-to-end CLI tests
-└── setup.ts      # Test configuration
-```
-
-### Testing Commands
-
-```bash
-# Run all tests
-npm test
-
-# Run specific test types
-npm run test:unit
-npm run test:integration
-npm run test:e2e
-
-# Coverage report
-npm run test:coverage
-
-# Watch mode for development
-npm run test:watch
-```
-
-### Test Configuration
-
-- **Framework**: Jest with ts-jest
-- **Coverage**: LCOV reports in `coverage/`
-- **Path aliases** configured for imports
-- **Timeout**: 10 seconds for long-running tests
-
-## Git Workflow
-
-### Conventional Commits
-
-We use [Conventional Commits](https://www.conventionalcommits.org/) for
-consistent commit messages.
-
-**Format**: `type(scope): description`
-
-**Types**:
-
-- `feat`: New feature
-- `fix`: Bug fix
-- `docs`: Documentation changes
-- `style`: Code formatting
-- `refactor`: Code refactoring
-- `test`: Test additions/modifications
-- `chore`: Maintenance tasks
-
-### Commitizen Integration
-
-```bash
-# Interactive commit creation
-npm run commit
-```
-
-This launches an interactive prompt that helps you create properly formatted
-commits.
-
-### Pre-commit Hooks (Husky)
-
-**Automatically runs on every commit**:
-
-- ESLint with auto-fix
-- Prettier formatting
-- Only on staged files (fast!)
-
-**Automatically runs on commit message**:
-
-- Validates conventional commit format
-
-### Branch Strategy
-
-```bash
-# Feature development
-git checkout -b feat/new-feature
-git checkout -b fix/bug-description
-git checkout -b docs/update-readme
-
-# Hotfixes
-git checkout -b hotfix/critical-fix
-```
-
-## CI/CD Pipeline
-
-### GitHub Actions Workflows
-
-#### CI Workflow (`.github/workflows/ci.yml`)
-
-**Triggers**: Push to `main`/`develop`, Pull Requests
-
-**Jobs**:
-
-- **Multi-Node Testing**: Tests on Node 24 and 26
-- **Quality Gates**: TypeScript, ESLint, Prettier, Build
-- **Test Coverage**: Jest with coverage upload to Codecov
-- **Security Audit**: `npm audit --audit-level high --omit=dev` (fails the job)
-
-#### Release Workflow (`.github/workflows/release.yml`)
-
-**Triggers**: Push to `main` branch
-
-**Process**:
-
-- Automated versioning with semantic-release
-- Changelog generation
-- NPM package publishing
-- GitHub release creation
-
-### Quality Gates
-
-All PRs must pass:
-
-- ✅ TypeScript compilation
-- ✅ ESLint checks
-- ✅ Prettier formatting
-- ✅ All tests passing
-- ✅ Build successful
-- ✅ No high/critical security vulnerabilities
-
-## Release Process
-
-### Automated Releases
-
-Releases are **fully automated** using semantic-release:
-
-1. **Commit** with conventional format
-2. **Push** to main branch
-3. **CI** validates everything
-4. **Semantic-release** analyzes commits:
-   - `fix:` → Patch version (0.1.1)
-   - `feat:` → Minor version (0.2.0)
-   - `BREAKING CHANGE:` → Major version (1.0.0)
-5. **Changelog** generated automatically
-6. **NPM** package published
-7. **GitHub** release created
-
-### Manual Release Testing
-
-```bash
-# Test what the next release would be
-npm run release:dry
-
-# Pre-release validation
-npm run prerelease
-```
-
-## IDE Setup
-
-### VS Code (Recommended)
-
-#### 1. Automatic Setup
-
-The project includes VS Code configuration:
-
-- **Settings**: `.vscode/settings.json`
-- **Extensions**: `.vscode/extensions.json`
-
-#### 2. Recommended Extensions
-
-**Automatically suggested when opening the project**:
-
-- Prettier - Code formatter
-- ESLint - Linting
-- TypeScript - Language support
-- Jest - Test runner
-- YAML - YAML file support
-- Code Spell Checker - Spelling
-
-#### 3. IDE Features
-
-- **Format on Save**: Prettier runs automatically
-- **Auto Fix**: ESLint fixes on save
-- **Import Management**: Auto-import and organize
-- **Type Checking**: Real-time TypeScript errors
-- **Test Integration**: Run tests from editor
-
-### Other IDEs
-
-For other editors, ensure:
-
-- TypeScript language server enabled
-- ESLint and Prettier plugins installed
-- EditorConfig support enabled
-
-## Path Aliases
-
-Configured in `tsconfig.json` and Vitest:
-
-```typescript
-// Instead of relative imports
-import { LegalMarkdownError } from '../../errors';
-
-// Use clean aliases
-import { LegalMarkdownError } from '@errors';
-import { PATHS } from '@constants';
-import { logger } from '@utils/logger';
-```
-
-**Available aliases**:
-
-- `@core/*` → `src/core/*`
-- `@types` → `src/types.ts`
-- `@extensions/*` → `src/extensions/*`
-- `@cli/*` → `src/cli/*`
-- `@constants` → `src/constants/index.ts`
-- `@errors` → `src/errors/index.ts`
-- `@utils/*` → `src/utils/*`
-- `@plugins/*` → `src/plugins/*`
-
-## Monitoring and Analytics
-
-### 1. Dependency Management
-
-**Dependabot** (`.github/dependabot.yml`):
-
-- Weekly dependency updates
-- Security vulnerability patches
-- GitHub Actions updates
-- Automatic PR creation
-
-### 2. Code Coverage
-
-- **Target**: Maintain > 80% coverage
-- **Reports**: Available in `coverage/` after running tests
-- **CI Integration**: Coverage uploaded to Codecov
-
-### 3. Security Monitoring
-
-- **npm audit**: `npm audit --audit-level high --omit=dev` runs in CI and fails
-  on any high or critical advisory in production dependencies
-- **Dependabot**: Security updates
+`npm run build:llms-module` is the same script under another name.
+
+## Environment variables
+
+| Variable                | Read by                                                                | Effect                                                                                                                                                |
+| ----------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LEGAL_MD_NO_SANDBOX=1` | PDF generation (`src/extensions/generators/pdf-connectors/sandbox.ts`) | Starts Chrome without its sandbox. The default keeps the sandbox on. Use it only where the sandbox cannot start, such as a container running as root. |
+| `PUPPETEER_CACHE_DIR`   | Puppeteer and `scripts/check-pdf-backends.cjs`                         | Where `npx puppeteer browsers install chrome` puts Chrome. CI uses `~/.cache/puppeteer-global`.                                                       |
+| `TZ`                    | Node and the tests                                                     | Time zone the date tests run in. CI uses `UTC`, `America/Los_Angeles` and `Pacific/Auckland`.                                                         |
+| `VITEST_TEST_TIMEOUT`   | `vitest.config.ts`                                                     | Per-test timeout in milliseconds. CI sets 45000.                                                                                                      |
+| `LEGAL_MD_BINARY`       | Binary e2e tests                                                       | Path of the compiled binary to run them against.                                                                                                      |
+
+## CI
+
+Two workflows matter. Both are in `.github/workflows/`.
+
+`ci.yml` runs on pushes and pull requests to `main`, `develop` and
+`integration/5.0`. It has five jobs, and their names are the check names that
+branch protection requires:
+
+| Check                                                                         | What it runs                                                                                                                                                                                                           |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CI / Test (Node 24) (pull_request)` and `CI / Test (Node 26) (pull_request)` | Typecheck, lint, format check, build, `test:settings`, `publint` and `attw`, then the coverage run with `TZ=UTC`. On Node 24 the suite runs again with the two other time zones. Installs WeasyPrint and Chrome first. |
+| `CI / Package (installed tarball)`                                            | Builds, packs the package and runs `scripts/verify-tarball.mjs` against the installed tarball outside the repository.                                                                                                  |
+| `CI / Binary (macOS)`                                                         | Runs `npm run build:binaries` on `macos-latest`, the DOCX smoke test and the binary e2e tests.                                                                                                                         |
+| `CI / Security Audit (pull_request)`                                          | `npm audit --audit-level high --omit=dev`.                                                                                                                                                                             |
+
+Every job installs with `npm ci`, or with `npm ci --ignore-scripts` and
+`PUPPETEER_SKIP_DOWNLOAD=1` where no browser is needed. Chrome is installed
+only in the test job, by an explicit `npx puppeteer browsers install chrome`.
+
+`release.yml` runs on pushes to `main`. It publishes the release. See
+[releasing.md](releasing.md).
 
 ## Troubleshooting
 
-### Common Issues
+**`npm run cli` fails with `Cannot find module .../src/generated/...`.** The
+generated sources do not exist yet. Run `node scripts/ensure-generated.cjs` (see
+above).
 
-#### 1. Pre-commit Hook Failures
+**PDF output fails with a Chrome launch error.** Install Chrome with
+`npx puppeteer browsers install chrome`. If Chrome starts but its sandbox does
+not, and you understand what that means, set `LEGAL_MD_NO_SANDBOX=1` for that
+run. Do not set it on a workstation where it is not needed.
 
-```bash
-# If hooks fail, check:
-npm run lint:fix  # Fix linting issues
-npm run format    # Fix formatting issues
-npm run typecheck # Check TypeScript errors
-```
+**`npm run test:pdf:backends` exits with 1.** It reports which PDF backend is
+missing and exits with 1 when one is. WeasyPrint must be on the `PATH`
+(`brew install weasyprint` on macOS, `apt-get install weasyprint` on Ubuntu).
 
-#### 2. Test Failures
+**`git commit` does not run the checks.** The hooks are installed by
+`npm ci` through `prepare`. Check `git config core.hooksPath`: it should point
+at `.husky/_`. Run `npx husky` to install them again.
 
-```bash
-# Run specific tests
-npm run test:unit -- --verbose
-npm run test:integration -- --verbose
+**The commit is rejected by commitlint.** The header does not follow
+`type(scope)!: subject` with one of the allowed types. See
+[CONTRIBUTING.md](../../CONTRIBUTING.md#commits).
 
-# Update snapshots if needed
-npm test -- --updateSnapshot
-```
+**A test passes on your machine and fails in CI.** Run it with the time zone
+CI uses, and check whether it needs WeasyPrint or Chrome. CI has both, your
+machine may not.
 
-#### 3. Build Issues
+## Where to go next
 
-```bash
-# Clean build
-npm run clean
-npm run build
-
-# Check TypeScript errors
-npm run typecheck
-```
-
-#### 4. Import Resolution Issues
-
-- Verify path aliases in `tsconfig.json`
-- Check Jest moduleNameMapping in `jest.config.js`
-- Restart TypeScript language server in IDE
-
-### Getting Help
-
-1. **Check this documentation** first
-2. **Run diagnostics**: `npm run validate`
-3. **Check CI logs** for detailed error information
-4. **Review test output** for specific failures
-
-## Best Practices
-
-### 1. Development
-
-- Use `npm run dev` for development with hot reload
-- Run `npm run validate` before committing
-- Write tests for new features
-- Use descriptive commit messages
-
-### 2. Code Style
-
-- Follow TypeScript strict mode
-- Use path aliases for imports
-- Write self-documenting code
-- Add JSDoc for public APIs
-
-### 3. Testing
-
-- Write unit tests for utilities
-- Write integration tests for processors
-- Write e2e tests for CLI functionality
-- Maintain good test coverage
-
-### 4. Git
-
-- Use conventional commit format
-- Keep commits atomic and focused
-- Use descriptive branch names
-- Rebase feature branches before merging
-
-## Additional Resources
-
-- [Conventional Commits](https://www.conventionalcommits.org/)
-- [Semantic Versioning](https://semver.org/)
-- [TypeScript Handbook](https://www.typescriptlang.org/docs/)
-- [Jest Documentation](https://jestjs.io/docs/getting-started)
-- [ESLint Rules](https://eslint.org/docs/rules/)
-- [Prettier Configuration](https://prettier.io/docs/en/configuration.html)
-
----
-
-## Keeping This Guide Updated
-
-This document should be updated when:
-
-- New tools are added to the development stack
-- Workflow processes change
-- New scripts are added to package.json
-- CI/CD pipeline is modified
+- [testing-guide.md](testing-guide.md): the test layers, fixtures and golden rules.
+- [development-guidelines.md](development-guidelines.md): code standards.
+- [bundling.md](bundling.md): what the npm package, the browser bundle and the
+  binary are built from.
+- [releasing.md](releasing.md): how a release is cut, and what is still set up
+  by hand.
+- [../architecture/01_overview.md](../architecture/01_overview.md): the design.

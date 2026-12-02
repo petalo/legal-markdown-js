@@ -64,11 +64,11 @@ navigate through all available documentation.
 ### 👩‍💻 Development
 
 - [Development Overview](development/README.md) - Contributing to the project
-- [Contributing Guide](development/contributing.md) - How to contribute
+- [Contributing Guide](../CONTRIBUTING.md) - How to contribute
 - [Development Setup](development/development-guide.md) - Setting up dev
   environment
 - [Testing Guide](development/testing-guide.md) - Running tests
-- [Release Process](development/release-process.md) - Release procedures
+- [Releasing](development/releasing.md) - Release pipeline and checks
 - [Bundling Guide](development/bundling.md) - How the distribution targets are
   built
 
