@@ -2,7 +2,7 @@
  * @fileoverview F9 / U4: warnings reach the user on stderr by default.
  *
  * - a missing import is reported on stderr, with and without LOG_LEVEL=warn
- * - a missing explicit stylesheet is reported on stderr
+ * - a missing explicit stylesheet is an error on stderr (exit 3), never on stdout
  * - nothing is written to stdout besides the document, so `--stdout` stays clean
  * - `LOG_LEVEL=error` and `logging.level` are honoured when a warning is written
  */
@@ -53,8 +53,9 @@ describe('E2E: warnings reach stderr (F9)', () => {
 
   it('reports a missing explicit stylesheet on stderr (C50)', () => {
     const r = run(['x.md', '--html', '--css', 'nope.css', '--stdout']);
-    expect(r.stderr).toMatch(/\[WARN\].*nope\.css/);
-    expect(r.stdout).not.toMatch(/\[WARN\]/);
+    expect(r.status).toBe(3);
+    expect(r.stderr).toMatch(/\[error\] INPUT_READ_ERROR: .*nope\.css/);
+    expect(r.stdout).toBe('');
   });
 
   it('stays silent when LOG_LEVEL=error (level is read at write time)', () => {

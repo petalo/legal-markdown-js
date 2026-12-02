@@ -55,6 +55,7 @@ import {
   remarkDates,
   remarkSignatureLines,
 } from '../../plugins/remark/index.js';
+import { getUnresolved } from '../../plugins/remark/diagnostics.js';
 import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator.js';
 import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
 import { fieldTracker, FieldStatus } from '../tracking/field-tracker.js';
@@ -71,6 +72,7 @@ import {
   applyForceCommands,
 } from '../../core/parsers/force-commands-parser.js';
 import { logger } from '../../utils/logger.js';
+import { LegalMarkdownError, ProcessingError } from '../../errors/index.js';
 
 /**
  * Unsafe patterns for markdown serialization, excluding underscore patterns.
@@ -379,8 +381,14 @@ export interface LegalMarkdownProcessorResult {
     fieldsTracked: number;
   };
 
-  /** Any warnings or non-fatal errors encountered */
+  /**
+   * Non-fatal problems, in order: what the plugins reported, then one entry per
+   * unresolved field. Fatal problems are thrown instead.
+   */
   warnings: string[];
+
+  /** Fields (`a.b`) and cross-references (`|key|`) that stay literal in the output */
+  unresolvedFields: string[];
 }
 
 function resolveTrackingOptions(options: {
@@ -614,7 +622,8 @@ function createLegalMarkdownProcessor(
  *
  * @param content - Raw Legal Markdown content to process
  * @param options - Processing options and configuration
- * @returns Promise resolving to processed content, metadata, and statistics
+ * @returns Promise resolving to processed content, metadata, statistics and warnings
+ * @throws {LegalMarkdownError} Always a typed error: its subclass and `code` say what failed
  *
  * @example
  * ```typescript
@@ -633,7 +642,6 @@ export async function processLegalMarkdown(
   options: LegalMarkdownProcessorOptions = {}
 ): Promise<LegalMarkdownProcessorResult> {
   const startTime = Date.now();
-  const warnings: string[] = [];
   const pluginsUsed: string[] = ['remarkParse', 'remarkStringify'];
 
   try {
@@ -697,6 +705,7 @@ export async function processLegalMarkdown(
           fieldsTracked: 0,
         },
         warnings: [],
+        unresolvedFields: [],
       };
     }
 
@@ -712,6 +721,7 @@ export async function processLegalMarkdown(
           fieldsTracked: 0,
         },
         warnings: [],
+        unresolvedFields: [],
       };
     }
 
@@ -870,28 +880,25 @@ export async function processLegalMarkdown(
     // Handle metadata export if requested
     let exportedFiles: string[] = [];
     if (updatedOptions.exportMetadata) {
-      try {
-        const exportResult = exportMetadata(
-          finalMetadata,
-          updatedOptions.exportFormat,
-          updatedOptions.exportPath
-        );
-        exportedFiles = exportResult.exportedFiles;
+      const exportResult = exportMetadata(
+        finalMetadata,
+        updatedOptions.exportFormat,
+        updatedOptions.exportPath
+      );
+      exportedFiles = exportResult.exportedFiles;
 
-        if (updatedOptions.debug) {
-          logger.debug(`Exported metadata files: ${exportedFiles.join(', ')}`);
-        }
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        warnings.push(`Failed to export metadata: ${errorMessage}`);
-        if (updatedOptions.debug) {
-          logger.warn(
-            'Metadata export failed',
-            error instanceof Error ? error.message : String(error)
-          );
-        }
+      if (updatedOptions.debug) {
+        logger.debug(`Exported metadata files: ${exportedFiles.join(', ')}`);
       }
     }
+
+    const unresolvedFields = getUnresolved(result);
+    const warnings = [
+      ...result.messages.map(message => message.reason),
+      ...unresolvedFields.map(name =>
+        name.startsWith('|') ? `Unresolved reference: ${name}` : `Unresolved field: {{${name}}}`
+      ),
+    ];
 
     if (updatedOptions.debug) {
       logger.debug(`Processing completed in ${Date.now() - startTime}ms`);
@@ -912,6 +919,7 @@ export async function processLegalMarkdown(
         fieldsTracked,
       },
       warnings,
+      unresolvedFields,
     };
   } catch (error) {
     if (options.debug) {
@@ -921,13 +929,14 @@ export async function processLegalMarkdown(
       );
     }
 
-    // Re-throw with additional context
-    const enhancedError = new Error(
-      `Legal Markdown processing failed: ${error instanceof Error ? error.message : String(error)}`
+    // Typed errors reach the caller as they are; only unknown ones are wrapped
+    if (error instanceof LegalMarkdownError) throw error;
+    throw new ProcessingError(
+      `Legal Markdown processing failed: ${error instanceof Error ? error.message : String(error)}`,
+      undefined,
+      undefined,
+      { cause: error }
     );
-    // Store the original error for debugging (avoiding .cause for compatibility)
-    (enhancedError as unknown as Record<string, unknown>).originalError = error;
-    throw enhancedError;
   }
 }
 

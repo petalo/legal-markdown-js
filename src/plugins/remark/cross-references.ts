@@ -39,6 +39,10 @@ import { fieldSpan } from '../../extensions/tracking/field-span.js';
 import { getRomanNumeral, getAlphaLabel } from '../../utils/number-utilities.js';
 import type { YamlValue } from '../../types.js';
 import { logger } from '../../utils/logger.js';
+import { reportUnresolved, reportWarning, type PluginFile } from './diagnostics.js';
+
+/** What a cross-reference key looks like between its pipes. */
+const REFERENCE_KEY = /^[\w.-]+$/;
 
 /**
  * Cross-reference definition extracted from headers
@@ -275,7 +279,8 @@ function appendMisplacedKeyBadge(node: Heading): void {
 function extractCrossReferencesFromAST(
   root: Root,
   metadata: Record<string, YamlValue>,
-  _debug: boolean = false
+  _debug: boolean = false,
+  file?: PluginFile
 ): CrossReferenceDefinition[] {
   const crossReferences: CrossReferenceDefinition[] = [];
   const sectionCounters: SectionCounters = {
@@ -338,10 +343,14 @@ function extractCrossReferencesFromAST(
       const misplacedMatch = headingText.match(/^(?:l+\.\s+)?(.+?)\s+\|([^|]+)\|\s+\S/);
       if (misplacedMatch) {
         const key = misplacedMatch[2].trim();
-        logger.warn(`|${key}| found in heading but not at end - definition will not be extracted`, {
-          key,
-          line: node.position?.start.line,
-        });
+        reportWarning(
+          file,
+          `|${key}| found in heading but not at end - definition will not be extracted`,
+          {
+            key,
+            line: node.position?.start.line,
+          }
+        );
         appendMisplacedKeyBadge(node);
       }
     }
@@ -405,7 +414,8 @@ function replaceCrossReferencesInAST(
   root: Root,
   crossReferences: CrossReferenceDefinition[],
   metadata: Record<string, YamlValue>,
-  enableFieldTracking: boolean = false
+  enableFieldTracking: boolean = false,
+  file?: PluginFile
 ): void {
   // Create lookup map for fast reference resolution
   const referenceMap = new Map<string, string>();
@@ -460,6 +470,9 @@ function replaceCrossReferencesInAST(
         hasReplacements = true;
         return formatCrossRefValue(resolvedValue, trimmedKey, enableFieldTracking, false);
       }
+
+      // A pipe pair around free text is prose, not a reference
+      if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
 
       // Track unresolved reference as empty
       fieldTracker.trackField(`crossref.${trimmedKey}`, {
@@ -544,6 +557,9 @@ function replaceCrossReferencesInAST(
           return resolvedValue;
         }
       }
+
+      // A pipe pair around free text is prose, not a reference
+      if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
 
       // Track unresolved reference as empty
       fieldTracker.trackField(`crossref.${trimmedKey}`, {
@@ -655,13 +671,13 @@ function formatMetadataValue(
 const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> = options => {
   const { metadata, debug = false, enableFieldTracking = false } = options;
 
-  return (tree: Root) => {
+  return (tree: Root, file?: PluginFile) => {
     if (debug) {
       logger.debug('Processing cross-references with remark plugin');
     }
 
     // First pass: Extract cross-reference definitions from headers
-    const crossReferences = extractCrossReferencesFromAST(tree, metadata, debug);
+    const crossReferences = extractCrossReferencesFromAST(tree, metadata, debug, file);
 
     if (debug) {
       logger.debug(
@@ -689,7 +705,7 @@ const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> = options => 
     if (debug) {
       logger.debug('Starting cross-reference replacement in content...');
     }
-    replaceCrossReferencesInAST(tree, crossReferences, metadata, enableFieldTracking);
+    replaceCrossReferencesInAST(tree, crossReferences, metadata, enableFieldTracking, file);
 
     if (debug) {
       logger.debug('Cross-reference processing completed');

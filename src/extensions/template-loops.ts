@@ -1,4 +1,4 @@
-import { ProcessingError } from '../errors/index.js';
+import { TemplateError } from '../errors/index.js';
 import { fieldTracker } from './tracking/field-tracker.js';
 import { fieldSpan } from './tracking/field-span.js';
 import {
@@ -114,13 +114,11 @@ function processWithHandlebars(
       depth += 1;
 
       if (depth > MAX_NESTING_DEPTH) {
-        throw new ProcessingError(
-          `Maximum template nesting depth exceeded (${MAX_NESTING_DEPTH}).`
-        );
+        throw new TemplateError(`Maximum template nesting depth exceeded (${MAX_NESTING_DEPTH}).`);
       }
 
       if (depth > MAX_LOOP_ITERATIONS) {
-        throw new ProcessingError(
+        throw new TemplateError(
           `Maximum loop iteration guard exceeded (${MAX_LOOP_ITERATIONS}) while resolving context depth.`
         );
       }
@@ -529,7 +527,7 @@ function preprocessSimpleVariableMixins(content: string): string {
     iterationCount += 1;
 
     if (iterationCount > MAX_LOOP_ITERATIONS) {
-      throw new ProcessingError(
+      throw new TemplateError(
         `Maximum template preprocessing iterations exceeded (${MAX_LOOP_ITERATIONS}).`
       );
     }
@@ -591,7 +589,7 @@ export function processTemplateLoops(
   logicBranchHighlighting: boolean = false
 ): string {
   if (hasLegacySyntax(content)) {
-    throw new ProcessingError(
+    throw new TemplateError(
       'Legacy template syntax detected. Please migrate to Handlebars syntax.\n' +
         '  {{helper(arg1, arg2)}} → {{helper arg1 arg2}}\n' +
         '  {{price * quantity}} → {{multiply price quantity}}\n' +

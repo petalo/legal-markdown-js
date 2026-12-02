@@ -334,7 +334,9 @@ force_commands: >
 
       const generateHtmlSpy = vi.spyOn(HtmlGeneratorModule.HtmlGenerator.prototype, 'generateHtml');
 
-      const customCssPath = '/path/to/custom.css';
+      const customCssPath = path.join(outputDir, 'custom.css');
+      fs.mkdirSync(outputDir, { recursive: true });
+      fs.writeFileSync(customCssPath, 'body { color: black; }');
       const highlightCssPath = path.join(__dirname, '../../src/styles/highlight.css');
 
       const context = await buildProcessingContext(content, {}, __dirname);

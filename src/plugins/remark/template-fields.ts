@@ -48,6 +48,7 @@ import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
 import type { Root } from 'mdast';
 import { logger } from '../../utils/logger.js';
+import { reportUnresolved, type PluginFile } from './diagnostics.js';
 import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
 import { fieldSpan } from '../../extensions/tracking/field-span.js';
 import { extensionHelpers as helpers } from '../../extensions/helpers/index.js';
@@ -996,7 +997,8 @@ function processTemplateFieldsInAST(
   fieldPatterns: string[],
   enableFieldTracking: boolean = false,
   astFieldTracking: boolean = false,
-  debug: boolean = false
+  debug: boolean = false,
+  file?: PluginFile
 ): void {
   function toFieldMappingsMap(value: unknown): Map<string, string> {
     if (value instanceof Map) {
@@ -1153,6 +1155,7 @@ function processTemplateFieldsInAST(
       let processedText = normalizedValue;
 
       // Process fields in reverse order to maintain string indices
+      const unresolvedInNode: string[] = [];
       for (const field of templateFields) {
         const resolved = resolveFieldValue(field.fieldName, metadata);
         const { value, hasLogic, mixinType } = resolved;
@@ -1160,6 +1163,9 @@ function processTemplateFieldsInAST(
         const isEmptyCondition = resolved.isEmptyCondition;
         const isEmptyField =
           isEmptyCondition !== undefined ? isEmptyCondition : isEmptyValue(value);
+
+        // Empty values stay as the literal field in the output
+        if (isEmptyValue(value)) unresolvedInNode.unshift(field.fieldName);
 
         // Format value with field tracking applied during AST processing
         const formattedValue = formatFieldValue(
@@ -1194,6 +1200,8 @@ function processTemplateFieldsInAST(
         }
       }
 
+      unresolvedInNode.forEach(name => reportUnresolved(file, name));
+
       // Update the node value
       // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mutating mdast node value in-place
       (node as any).value = stripGeneratedTrackingMarkers(processedText);
@@ -1224,7 +1232,7 @@ const remarkTemplateFields: Plugin<[TemplateFieldOptions], Root> = options => {
     astFieldTracking,
   } = options;
 
-  return (tree: Root) => {
+  return (tree: Root, file?: PluginFile) => {
     if (debug) {
       logger.debug('Processing template fields with remark plugin');
       logger.debug('Metadata:', metadata);
@@ -1242,7 +1250,8 @@ const remarkTemplateFields: Plugin<[TemplateFieldOptions], Root> = options => {
       fieldPatterns,
       enableFieldTracking,
       astFieldTracking ?? false,
-      debug
+      debug,
+      file
     );
 
     if (debug) {

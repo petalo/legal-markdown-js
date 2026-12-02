@@ -16,7 +16,7 @@ export async function selectOutputFormats(): Promise<OutputFormat> {
       { name: '📄 PDF', value: 'pdf', checked: true }, // Default selected
       { name: '🧾 DOCX', value: 'docx' },
       { name: '📝 Markdown', value: 'markdown' },
-      { name: '📊 Export metadata (YAML/JSON)', value: 'metadata' },
+      { name: '📊 Export metadata (YAML)', value: 'metadata' },
     ],
     required: true, // This ensures at least one option is selected
   });

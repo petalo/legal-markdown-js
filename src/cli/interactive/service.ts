@@ -11,6 +11,8 @@ import { LegalMarkdownOptions } from '../../types.js';
 import { RESOLVED_PATHS } from '../../constants/index.js';
 import { InteractiveConfig, ProcessingResult } from './types.js';
 import { ArchiveManager } from '../../utils/archive-manager.js';
+import { describeUnresolvedFields, LegalMarkdownError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 import { readFileSync } from '../../utils/index.js';
 import { isSameFile } from '../../utils/output-guard.js';
 import {
@@ -165,6 +167,10 @@ export class InteractiveService {
       // Add all generated files to output
       outputFiles.push(...formatResult.generatedFiles);
 
+      if (processedResult.unresolvedFields?.length) {
+        logger.warn(describeUnresolvedFields(processedResult.unresolvedFields));
+      }
+
       // Handle archiving separately after all processing is complete
       let archiveResult;
       if (archiveOptions.enabled) {
@@ -205,6 +211,7 @@ export class InteractiveService {
         archiveResult,
       };
     } catch (error) {
+      if (error instanceof LegalMarkdownError) throw error;
       throw new Error(
         `Processing failed: ${error instanceof Error ? error.message : String(error)}`
       );

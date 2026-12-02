@@ -16,6 +16,7 @@ export const TESTED_FLAGS = new Set([
   '-o',
   // processing control
   '--debug',
+  '--strict',
   '--yaml',
   '--headers',
   '--no-headers',

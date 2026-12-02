@@ -12,6 +12,7 @@ import * as fs from 'fs';
 import chalk from 'chalk';
 import { confirm, input as promptInput, select } from '@inquirer/prompts';
 import { clearConfigCache, getConfig, loadConfig, validateConfig } from '../config/index.js';
+import { exitCodeFor, formatCliError, UsageError } from './exit-codes.js';
 
 export interface InitOptions {
   /** Write to the global config file. */
@@ -38,10 +39,11 @@ export interface InitResult {
 
 export async function runInit(options: InitOptions, deps: InitDeps): Promise<InitResult> {
   if (!deps.isTTY && !options.yes) {
-    console.error(
-      chalk.red('Error: init needs a terminal to ask questions; use --yes to write the defaults.')
+    const error = new UsageError(
+      'init needs a terminal to ask questions; use --yes to write the defaults.'
     );
-    return { written: false, exitCode: 2 };
+    console.error(chalk.red(formatCliError(error)));
+    return { written: false, exitCode: exitCodeFor(error) };
   }
 
   await loadConfig();

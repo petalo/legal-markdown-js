@@ -45,7 +45,7 @@ export async function handleBrowseFolder(): Promise<string> {
   });
 
   const resolvedPath = path.resolve(folderPath);
-  console.log(chalk.cyan(`🔍 Searching for files in: ${resolvedPath}\\n`));
+  console.log(chalk.cyan(`🔍 Searching for files in: ${resolvedPath}\n`));
 
   const files = scanDirectory(resolvedPath, resolvedPath);
 

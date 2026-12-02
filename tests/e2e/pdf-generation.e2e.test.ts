@@ -435,22 +435,19 @@ Missing field: \{\{nonexistent\}\}`;
      * Tests graceful degradation when CSS files are missing or inaccessible.
      * System should still generate usable documents with default styling.
      */
-    it('should handle missing CSS file gracefully', async () => {
+    it('should fail on a missing CSS file', async () => {
       const content = `---
 title: Test
 ---
 
 # \{\{title\}\}`;
 
-      const html = await generateHtml(content, {
-        cssPath: '/nonexistent/file.css',
-        includeHighlighting: true,
+      await expect(
+        generateHtml(content, { cssPath: '/nonexistent/file.css', includeHighlighting: true })
+      ).rejects.toMatchObject({
+        code: 'INPUT_READ_ERROR',
+        message: expect.stringContaining('/nonexistent/file.css'),
       });
-
-      expect(html).toContain('<!DOCTYPE html>');
-      expect(html).toContain('Test');
-      // Should not include default styles when custom CSS is specified
-      expect(html).not.toContain('font-family:');
     });
 
     /**

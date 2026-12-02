@@ -26,7 +26,7 @@ export async function resolvePdfConnector(
     }
 
     throw new PdfDependencyError(
-      `Requested PDF connector "${preference}" is not available on this system.`
+      `Requested PDF connector "${preference}" is not available on this system. Install it, or use --pdf-connector auto.`
     );
   }
 

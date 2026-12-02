@@ -45,7 +45,12 @@ import { htmlGenerator, HtmlGeneratorOptions } from './html-generator.js';
 import { PdfTemplates } from './pdf-templates.js';
 import { createPrivateTempDir, type PrivateTempDir } from '../../utils/private-temp-dir.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
-import { PdfDependencyError } from '../../errors/index.js';
+import {
+  LegalMarkdownError,
+  OutputWriteError,
+  PdfDependencyError,
+  PipelineError,
+} from '../../errors/index.js';
 import { resolveNoSandbox, SANDBOX_HINT } from './pdf-connectors/sandbox.js';
 import type * as Puppeteer from 'puppeteer';
 
@@ -865,12 +870,12 @@ Original error: ${original}
       logger.debug('Generating PDF with options', { pdfOptions });
       const pdfBuffer = await page.pdf(pdfOptions);
 
-      // Ensure output directory exists
-      const outputDir = path.dirname(outputPath);
-      await fs.mkdir(outputDir, { recursive: true });
-
-      // Write PDF file
-      await fs.writeFile(outputPath, pdfBuffer);
+      try {
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
+        await fs.writeFile(outputPath, pdfBuffer);
+      } catch (error) {
+        throw new OutputWriteError(outputPath, error);
+      }
 
       logger.info('PDF generated successfully', {
         outputPath,
@@ -879,9 +884,12 @@ Original error: ${original}
 
       return Buffer.from(pdfBuffer);
     } catch (error) {
-      logger.error('Error generating PDF', { error });
-      throw new Error(
-        `Failed to generate PDF: ${error instanceof Error ? error.message : String(error)}`
+      logger.debug('Error generating PDF', { error });
+      if (error instanceof LegalMarkdownError) throw error;
+      throw new PipelineError(
+        `Failed to generate PDF: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        { cause: error }
       );
     } finally {
       // Cleanup
@@ -1079,9 +1087,12 @@ Original error: ${original}
 
       return Buffer.from(pdfBuffer);
     } catch (error) {
-      logger.error('Error generating PDF from HTML', { error });
-      throw new Error(
-        `Failed to generate PDF from HTML: ${error instanceof Error ? error.message : String(error)}`
+      logger.debug('Error generating PDF from HTML', { error });
+      if (error instanceof LegalMarkdownError) throw error;
+      throw new PipelineError(
+        `Failed to generate PDF from HTML: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        { cause: error }
       );
     } finally {
       // Cleanup

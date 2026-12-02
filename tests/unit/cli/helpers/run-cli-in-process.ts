@@ -47,9 +47,11 @@ export async function runCli(
       .join(' ') + '\n';
 
   const originalArgv = process.argv;
+  const originalExitCode = process.exitCode;
   const originalHome = process.env.HOME;
   const stdinDescriptor = Object.getOwnPropertyDescriptor(process, 'stdin');
 
+  process.exitCode = undefined;
   process.argv = ['node', 'legal-md', ...args];
   process.env.HOME = options.dir;
   // Worker threads get a copy of process.env, so os.homedir() would still point
@@ -107,6 +109,7 @@ export async function runCli(
       await import('../../../../src/cli/interactive/index.js');
     }
     await pending;
+    exitCode = Number(process.exitCode ?? 0);
   } catch (error) {
     if (error instanceof CliExit) {
       exitCode = error.code;
@@ -118,6 +121,7 @@ export async function runCli(
     vi.doUnmock('os');
     vi.doUnmock('node:os');
     process.argv = originalArgv;
+    process.exitCode = originalExitCode;
     if (originalHome === undefined) delete process.env.HOME;
     else process.env.HOME = originalHome;
     if (stdinDescriptor) Object.defineProperty(process, 'stdin', stdinDescriptor);

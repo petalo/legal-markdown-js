@@ -149,7 +149,7 @@ describe('--docx + --stdout interaction', () => {
       const { stderr, exitCode } = await target.run(
         `--docx --stdout "${path.join(FIXTURES, 'minimal.md')}"`
       );
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('--docx cannot be used with --stdout');
     });
   }
@@ -196,9 +196,9 @@ describe('--llms-txt', () => {
 // ------------------------------------------------------------------ //
 describe('no input file', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 and mentions Input file is required`, async () => {
+    it(`[${target.name}] exits 2 and mentions Input file is required`, async () => {
       const { stderr, exitCode } = await target.run('');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('Input file is required');
     });
   }
@@ -206,9 +206,9 @@ describe('no input file', () => {
 
 describe('nonexistent input', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 and mentions not found`, async () => {
+    it(`[${target.name}] exits 3 and mentions not found`, async () => {
       const { stderr, exitCode } = await target.run('"/no/such/file.md"');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(3);
       expect(stderr).toMatch(/not found/i);
     });
   }
@@ -383,11 +383,11 @@ describe('--no-indent', () => {
 // ------------------------------------------------------------------ //
 describe('--throwOnYamlError', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 on invalid YAML`, async () => {
+    it(`[${target.name}] exits 5 on invalid YAML`, async () => {
       const { exitCode } = await target.run(
         `--throwOnYamlError "${path.join(FIXTURES, 'invalid-yaml.md')}"`
       );
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(5);
     });
 
     it(`[${target.name}] exits 0 on valid YAML`, async () => {
@@ -452,7 +452,7 @@ describe('--stdin with binary formats', () => {
         '--stdin --docx --stdout'
       );
 
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('--docx cannot be used with --stdout');
     });
 
@@ -465,7 +465,7 @@ describe('--stdin with binary formats', () => {
         '--stdin --pdf --stdout'
       );
 
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('binary formats cannot be used with --stdout');
     });
   }
@@ -761,11 +761,11 @@ describe('--pdf', () => {
 
 describe('--pdf-connector invalid', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 for unknown connector value`, async () => {
+    it(`[${target.name}] exits 2 for unknown connector value`, async () => {
       const { exitCode } = await target.run(
         `--pdf-connector badvalue "${path.join(FIXTURES, 'minimal.md')}"`
       );
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
     });
   }
 });
@@ -831,14 +831,14 @@ describe('config subcommand', () => {
       expect(exitCode).toBe(0);
     });
 
-    it(`[${target.name}] config get nonexistent.key exits 1`, async () => {
+    it(`[${target.name}] config get nonexistent.key exits 2`, async () => {
       const { exitCode } = await target.run('config get nonexistent.key.xyz');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
     });
 
-    it(`[${target.name}] config bogus action exits 1`, async () => {
+    it(`[${target.name}] config bogus action exits 2`, async () => {
       const { exitCode } = await target.run('config bogus');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
     });
   }
 });
@@ -900,6 +900,33 @@ describe('Edge cases', () => {
       );
       expect(exitCode).toBe(0);
       expect(fs.existsSync(nestedOut)).toBe(true);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// --strict
+// ---------------------------------------------------------------------------
+describe('--strict', () => {
+  for (const target of TARGETS) {
+    it(`[${target.name}] writes the document and exits 7 with unresolved fields`, async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-strict-'));
+      try {
+        const input = path.join(dir, 'in.md');
+        const out = path.join(dir, 'out.md');
+        fs.writeFileSync(input, 'Signed by {{client}}.\n');
+
+        const strict = await target.run(`"${input}" "${out}" --strict`);
+        expect(strict.exitCode, strict.stderr).toBe(7);
+        expect(strict.stderr).toContain('1 unresolved field: client');
+        expect(fs.readFileSync(out, 'utf8')).toContain('{{client}}');
+
+        const relaxed = await target.run(`"${input}" "${out}"`);
+        expect(relaxed.exitCode, relaxed.stderr).toBe(0);
+        expect(relaxed.stderr).toContain('1 unresolved field: client');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
   }
 });

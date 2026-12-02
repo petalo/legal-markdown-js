@@ -45,7 +45,9 @@ import * as yaml from 'js-yaml';
 import type { LegalMarkdownOptions } from '../types.js';
 import { CliService } from './service.js';
 import { runInit } from './init-command.js';
-import { FileNotFoundError, OutputCollisionError, PdfDependencyError } from '../errors/index.js';
+import { FileNotFoundError, LegalMarkdownError } from '../errors/index.js';
+import { writeFileSync } from '../utils/index.js';
+import { ExitCode, exitCodeFor, formatCliError, UsageError } from './exit-codes.js';
 import { RESOLVED_PATHS } from '../constants/index.js';
 import { getPackageVersion } from '../utils/package-resources.js';
 import { createPrivateTempDir } from '../utils/private-temp-dir.js';
@@ -182,7 +184,7 @@ function parsePdfConnectorPreference(value: unknown): PdfConnectorPreference | u
     return value as PdfConnectorPreference;
   }
 
-  throw new Error(
+  throw new UsageError(
     `Invalid --pdf-connector value: ${value}. Expected one of: ${PDF_CONNECTOR_CHOICES.join(', ')}`
   );
 }
@@ -224,8 +226,48 @@ function writeConfigFile(configPath: string, config: Record<string, unknown>): v
   fs.writeFileSync(configPath, yaml.dump(config, { lineWidth: 120 }), 'utf8');
 }
 
+/**
+ * Reports an error as one line on stderr and ends the process with its code.
+ * The stack trace is printed only with `--debug`.
+ */
+function fail(error: unknown, debug = false): void {
+  console.error(chalk.red(formatCliError(error)));
+  if (debug) console.error(error);
+
+  const code = exitCodeFor(error);
+  if (code === ExitCode.UNRESOLVED) {
+    // The document may still be draining to a pipe: let the process end on its own
+    process.exitCode = code;
+    return;
+  }
+  process.exit(code);
+}
+
+/** Says where a relative input was looked for when `paths.input` moved it out of the cwd. */
+function withInputDirHint(error: unknown, input: unknown): unknown {
+  const inputDir = path.resolve(RESOLVED_PATHS.DEFAULT_INPUT_DIR);
+  if (
+    !(error instanceof FileNotFoundError) ||
+    typeof input !== 'string' ||
+    path.isAbsolute(input) ||
+    inputDir === process.cwd()
+  ) {
+    return error;
+  }
+  return new LegalMarkdownError(
+    `${error.message} (relative inputs are looked up in paths.input: ${inputDir})`,
+    error.code,
+    error.context,
+    { cause: error }
+  );
+}
+
 // Create program
 const program = new Command();
+
+// Commander reports its own usage errors and exits 1; here they are usage errors (2).
+// Set before the subcommands are added, which inherit it.
+program.exitOverride(error => process.exit(error.exitCode === 0 ? ExitCode.OK : ExitCode.USAGE));
 
 // Setup CLI information
 program
@@ -320,14 +362,12 @@ program
 
     if (action === 'get') {
       if (!key) {
-        console.error(chalk.red('Error: key is required for config get'));
-        process.exit(1);
+        return fail(new UsageError('key is required for config get'));
       }
 
       const result = getByPath(getConfig() as unknown as Record<string, unknown>, key); // see cast rationale above
       if (result === undefined) {
-        console.error(chalk.red(`Error: key not found: ${key}`));
-        process.exit(1);
+        return fail(new UsageError(`key not found: ${key}`));
       }
 
       if (typeof result === 'object') {
@@ -340,8 +380,7 @@ program
 
     if (action === 'set') {
       if (!key || value === undefined) {
-        console.error(chalk.red('Error: key and value are required for config set'));
-        process.exit(1);
+        return fail(new UsageError('key and value are required for config set'));
       }
 
       const targetPath = options.global ? getGlobalConfigPath() : getProjectConfigPath();
@@ -363,8 +402,7 @@ program
       return;
     }
 
-    console.error(chalk.red(`Error: unsupported action '${action}'. Use show, get, or set.`));
-    process.exit(1);
+    fail(new UsageError(`unsupported action '${action}'. Use show, get, or set.`));
   });
 
 // Main command
@@ -412,7 +450,11 @@ program
   )
   .option('--archive-source [dir]', 'Archive source file after successful processing')
   .optionsGroup('Review and debugging:')
-  .option('-d, --debug', 'Enable debug mode')
+  .option(
+    '--strict',
+    'Exit with code 7 when fields are left unresolved (outputs are still written)'
+  )
+  .option('-d, --debug', 'Enable debug mode (prints the stack trace of an error)')
   .option('--enable-field-tracking', 'Add field tracking spans to markdown output')
   .option('--ast-field-tracking', 'Use AST-first field tracking route (Phase 2 tokens -> Phase 3)')
   .option('--logic-branch-highlighting', 'Annotate winner branches for conditional blocks')
@@ -441,11 +483,9 @@ program
       await loadConfig();
 
       if (options.docx && options.stdout) {
-        console.error(chalk.red('Error: --docx cannot be used with --stdout.'));
-        console.error(
-          chalk.yellow('DOCX output is a binary format. Provide an output file path instead.')
+        throw new UsageError(
+          '--docx cannot be used with --stdout: DOCX is a binary format. Give an output file path instead.'
         );
-        process.exit(1);
       }
 
       // Handle stdin input
@@ -461,6 +501,7 @@ program
           css?: string;
           title?: string;
           archiveSource?: string | boolean;
+          strict?: boolean;
           stdout?: boolean;
         } = {
           debug: options.debug,
@@ -496,19 +537,16 @@ program
           css: options.css,
           title: options.title,
           archiveSource: options.archiveSource,
+          strict: options.strict,
           stdout: options.stdout,
         };
 
         // With --stdin the single positional is the OUTPUT path. Two positionals look like
         // "input output" and the first would be silently overwritten: refuse instead.
         if (input && output) {
-          console.error(chalk.red('Error: --stdin takes a single output path, not two arguments.'));
-          console.error(
-            chalk.yellow(
-              `"${input}" would be overwritten as the output. Use: ... | legal-md --stdin <output>`
-            )
+          throw new UsageError(
+            `--stdin takes a single output path, not two arguments: "${input}" would be overwritten as the output. Use: ... | legal-md --stdin <output>`
           );
-          process.exit(2);
         }
 
         const cliService = new CliService(cliOptions);
@@ -518,19 +556,15 @@ program
         const isBinaryOutputRequested = Boolean(options.pdf || options.docx);
 
         if (isBinaryOutputRequested && options.stdout) {
-          console.error(chalk.red('Error: binary formats cannot be used with --stdout.'));
-          console.error(
-            chalk.yellow('Use an explicit output file path when using --stdin with PDF/DOCX.')
+          throw new UsageError(
+            'binary formats cannot be used with --stdout. Give an output file path when using --stdin with PDF/DOCX.'
           );
-          process.exit(1);
         }
 
         if (isFormattedOutputRequested && !options.stdout && !outputFile) {
-          console.error(
-            chalk.red('Error: Output file is required for formatted output when using --stdin.')
+          throw new UsageError(
+            'Output file is required for formatted output when using --stdin. Give an output path, or use --stdout with --html.'
           );
-          console.error(chalk.yellow('Provide an output path, or use --stdout with --html.'));
-          process.exit(1);
         }
 
         if (isFormattedOutputRequested) {
@@ -554,41 +588,18 @@ program
         if (options.stdout || !outputFile) {
           console.log(result);
         } else {
-          fs.writeFileSync(outputFile, result);
+          writeFileSync(outputFile, result);
           console.error(`✅ Output written to: ${outputFile}`);
         }
+        cliService.reportUnresolvedFields();
         return;
       }
 
       // Handle input file
       if (!input) {
-        console.error(chalk.red('Error: Input file is required\n'));
-        console.error(chalk.yellow('Usage examples:'));
-        console.error(
-          chalk.cyan('  legal-md document.md output.md           ') + '# Process file to file'
+        throw new UsageError(
+          'Input file is required. Use: legal-md <input> [output], or: ... | legal-md --stdin. See legal-md --help.'
         );
-        console.error(
-          chalk.cyan('  legal-md document.md --stdout            ') + '# Process file to stdout'
-        );
-        console.error(chalk.cyan('  legal-md document.md --pdf --title "Doc" ') + '# Generate PDF');
-        console.error(
-          chalk.cyan('  legal-md document.md --html --highlight  ') +
-            '# Generate HTML with highlighting'
-        );
-        console.error(
-          chalk.cyan('  legal-md document.md --docx               ') + '# Generate DOCX'
-        );
-        console.error(
-          chalk.cyan('  legal-md doc.md --disable-frontmatter-merge') +
-            '# Disable imported frontmatter merging'
-        );
-        console.error(
-          chalk.cyan('  cat document.md | legal-md --stdin       ') + '# Process from stdin'
-        );
-        console.error(
-          chalk.cyan('  legal-md --help                          ') + '# Show all options\n'
-        );
-        process.exit(1);
       }
 
       const cliOptions: LegalMarkdownOptions & {
@@ -601,6 +612,7 @@ program
         css?: string;
         title?: string;
         archiveSource?: string | boolean;
+        strict?: boolean;
         stdout?: boolean;
       } = {
         debug: options.debug,
@@ -636,6 +648,7 @@ program
         css: options.css,
         title: options.title,
         archiveSource: options.archiveSource,
+        strict: options.strict,
         stdout: options.stdout,
       };
 
@@ -648,40 +661,7 @@ program
         await cliService.processFile(input, output);
       }
     } catch (error) {
-      if (error instanceof FileNotFoundError) {
-        const resolvedPath = path.isAbsolute(input)
-          ? input
-          : path.resolve(RESOLVED_PATHS.DEFAULT_INPUT_DIR, input);
-        const configuredInputDir =
-          path.relative(process.cwd(), RESOLVED_PATHS.DEFAULT_INPUT_DIR) || '.';
-        console.error(chalk.red(`\n❌ File not found: ${input}`));
-        console.error(chalk.dim(`   Looked in:         ${resolvedPath}`));
-        console.error(
-          chalk.yellow(`   Tip: Use an absolute path, or run from the input directory.`)
-        );
-        console.error(
-          chalk.dim(`   Configured input dir: ${configuredInputDir}/`) +
-            chalk.gray(`  (change with: legal-md config set paths.input .)`)
-        );
-        console.error(
-          chalk.dim(`   Check all defined paths with: `) + chalk.cyan(`legal-md config show`)
-        );
-        console.error('');
-        process.exit(1);
-      }
-
-      if (error instanceof OutputCollisionError) {
-        // CliService already printed the message that names the collision
-        process.exit(4);
-      }
-
-      if (error instanceof PdfDependencyError) {
-        process.exit(1);
-      }
-
-      console.error(chalk.red('Error processing document:'));
-      console.error(error);
-      process.exit(1);
+      fail(withInputDirHint(error, input), options.debug);
     }
   });
 
@@ -695,6 +675,20 @@ Examples:
   cat contract.md | legal-md --stdin --stdout
   legal-md --export-json contract.md -o metadata.json
   legal-md --llms-txt
+`
+);
+
+program.addHelpText(
+  'after',
+  `Exit codes:
+  0  success (there may be warnings)
+  1  general error
+  2  invalid arguments or options
+  3  input not found or unreadable (document or --css)
+  4  output or metadata export cannot be written, or would overwrite the input
+  5  invalid YAML in the frontmatter
+  6  template error
+  7  --strict and fields left unresolved (the document is generated)
 `
 );
 

@@ -16,10 +16,10 @@
 
 import * as path from 'path';
 import * as fs from 'fs';
-import { writeFileSync } from '../../utils/index.js';
+import { assertWritable, writeFileSync } from '../../utils/index.js';
 import type { ProcessingOptions } from '../../types.js';
 import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
-import { ProcessingError } from '../../errors/index.js';
+import { OutputWriteError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
 import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors/index.js';
@@ -263,11 +263,11 @@ export async function generateAllFormats(
       fs.mkdirSync(options.outputDir, { recursive: true });
     }
   } catch (error) {
-    // If we can't create the directory, throw a more helpful error
-    throw new ProcessingError(
-      `Failed to create output directory "${options.outputDir}": ${error instanceof Error ? error.message : String(error)}`
-    );
+    throw new OutputWriteError(options.outputDir, error);
   }
+
+  // Fail before rendering, and before any file is written, when one of them cannot be
+  plannedOutputPaths(options).forEach(assertWritable);
 
   // Orchestration logic: If HTML plus PDF and/or DOCX are requested,
   // execute sequentially to reuse HTML content.
