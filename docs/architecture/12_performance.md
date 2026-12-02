@@ -1,68 +1,49 @@
-# Performance Considerations <!-- omit in toc -->
-
-- [Overview](#overview)
-- [Three-Phase Pipeline Impact](#three-phase-pipeline-impact)
-- [Plugin Efficiency](#plugin-efficiency)
-- [Format Generation Costs](#format-generation-costs)
-- [Benchmarking & Monitoring](#benchmarking--monitoring)
-- [Optimisation Guidelines](#optimisation-guidelines)
+# Performance Considerations
 
 ## Overview
 
-Performance work focuses on minimising repeated parsing/traversal and keeping
-I/O predictable. The shift to the three-phase pipeline (Issue #122) delivers the
-largest gains by caching the remark AST and eliminating redundant work.
+The pipeline is built so that the expensive work happens once per document: the document is parsed once, the template runs once, the tree is built once, and every output is written from that tree.
 
-## Three-Phase Pipeline Impact
+## Where the Time Goes
 
-- **Single remark run** - regardless of the number of requested formats, remark
-  executes once per document. Previously HTML + PDF + Markdown meant three or
-  four runs; now the cached AST feeds every output.
-- **Measured improvements** - integration benchmarks show ~50-75 % faster
-  processing for multi-format runs compared to the legacy approach; numbers are
-  captured in `tests/integration/pipeline-3-phase.integration.test.ts`.
-- **Context reuse** - `ProcessingContext` avoids repeated YAML parsing and
-  force-command evaluation when the same document is processed with different
-  options inside the same workflow.
+| Stage                    | Cost                                                                     |
+| ------------------------ | ------------------------------------------------------------------------ |
+| Front matter and imports | Reading files; each imported file is read once, even when imported twice |
+| Masking and clauses      | One scan of the text each; the clause scanner is linear                  |
+| Template pass            | One Handlebars compile and render                                        |
+| remark                   | One parse, then the plugins walk the tree                                |
+| Markdown                 | One write of the tree                                                    |
+| HTML                     | One conversion of a clone of the tree, plus a cheerio pass               |
+| PDF                      | Starting a browser and printing: by far the largest cost                 |
+| DOCX                     | Conversion of the HTML to DOCX blocks                                    |
 
-## Plugin Efficiency
+## One Run for Every Format
 
-- Plugins run in a deterministic order validated by `PluginOrderValidator`,
-  preventing accidental quadratic behaviour from mis-ordered dependencies.
-- Expensive plugins (`remarkImports`, `remarkTemplateFields`) limit repeated
-  traversals by caching metadata inside their visitor state.
-- AST transformations favour pure functions and limit allocations to keep GC
-  pressure low during large document runs.
+`generateAllFormats` receives a `LegalMarkdownProcessorResult` and writes every format from its tree. Asking for Markdown, HTML, PDF and DOCX does not process the document four times. When HTML is requested with PDF or DOCX, the HTML is rendered once and handed to them. The normal and the review variants of a format both come from the same tree; the review spans are added to a clone and removed from another.
 
-## Format Generation Costs
+`renderHtmlBody` clones the tree first, so rendering never changes the result, and a caller can render it again with different options.
 
-- HTML/PDF generation still represents the bulk of processing time once the AST
-  is cached. Optimisations include:
-  - Rendering highlight + non-highlight variants in parallel
-  - Streaming writes via `writeFileSync` guarded by directory existence checks
-  - Reusing generated HTML for PDF conversion (no extra remark calls)
-- Markdown export simply writes the processed content, contributing negligible
-  overhead compared to HTML/PDF.
+## Concurrency
 
-## Benchmarking & Monitoring
+All state of a run belongs to the call: the value table, the field tracker, the diagnostics (on the file being processed) and the processor itself. Nothing is global, so the library can process documents concurrently. PDF renders each use their own temporary directory.
 
-- `tests/integration/pipeline-3-phase.integration.test.ts` includes timing
-  asserts to catch regressions
-- CLI debug mode (`--debug`) logs per-phase timing to the console, helping spot
-  slowdowns in user environments
-- Perf investigations log start/stop timestamps in the new pipeline modules for
-  deeper analysis when needed
+## Costs to Know
 
-## Optimisation Guidelines
+- the value table grows with the number of printed values; a loop over a large list prints one marker per value
+- `{{#each}}` loops stop at `MAX_LOOP_ITERATIONS` (100000 in `src/extensions/template-loops.ts`)
+- an imported file chain stops at 10 levels (`MAX_IMPORT_DEPTH`)
+- front matter over 1 MB, 20 levels deep or with more than 100 alias references is rejected
 
-1. **Avoid extra remark runs** - build pipeline extensions on top of the cached
-   `LegalMarkdownProcessorResult`
-2. **Batch filesystem writes** - create output directories once and reuse them
-   to prevent redundant I/O checks
-3. **Profile before changing** - use Node's `--inspect` profiler or Vitest's
-   benchmark utilities when investigating plugin hotspots
-4. **Guard plugin metadata** - ensure new plugins declare dependencies so the
-   validator maintains optimal execution order
+## Measuring
 
-These practices keep processing fast even as new features (imports/mixins, field
-tracking, PDF generation) evolve.
+- `LOG_LEVEL=debug legal-md --debug ...` logs each step of a run and ends with its time
+- `result.stats.processingTime` gives the milliseconds of a call
+- `tests/integration/pipeline-3-phase.integration.test.ts` generates several formats from one processed result (it runs when a PDF backend is available)
+- for a hotspot, profile with Node's `--cpu-prof` on `npx tsx src/cli/index.ts`
+
+## Guidelines
+
+1. Build on the result: never reprocess a document to get another format
+2. Do not read text that a template produced; use the value table (it is also what keeps values from being reinterpreted)
+3. Keep scans linear: no regular expression over the whole document that can backtrack
+4. Measure before changing: the PDF backend dominates a run that asks for one

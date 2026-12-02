@@ -1,122 +1,92 @@
-# CLI Architecture <!-- omit in toc -->
-
-- [Overview](#overview)
-- [Component Diagram](#component-diagram)
-- [Batch CLI Flow](#batch-cli-flow)
-- [Interactive CLI Flow](#interactive-cli-flow)
-- [Service Layer Responsibilities](#service-layer-responsibilities)
-- [Command-Line Surface](#command-line-surface)
+# CLI Architecture
 
 ## Overview
 
-The CLI provides two entry points over the three-phase pipeline:
+`legal-md` has one entry binary, `dist/cli/main.js` (`src/cli/main.ts`), that routes by its first argument:
 
-1. **Batch mode** (`legal-md <input> [options]`) for scripted usage
-2. **Interactive mode** (`legal-md --interactive`) for guided workflows
+| First argument    | Goes to                        | What it is                                            |
+| ----------------- | ------------------------------ | ----------------------------------------------------- |
+| `ui`              | `src/cli/interactive/index.ts` | The interactive terminal UI                           |
+| `playground`      | `src/cli/playground/index.ts`  | A local server for the web playground                 |
+| `install-browser` | `src/cli/install-browser.ts`   | Downloads Chrome for PDF output                       |
+| anything else     | `src/cli/index.ts`             | The processing CLI, with `init` and `config` commands |
 
-Both modes delegate work to the shared `CliService` and `InteractiveService`,
-which in turn call the pipeline helpers (`buildProcessingContext`,
-`processLegalMarkdownWithRemark`, `generateAllFormats`).
+The package also installs `legal-markdown-js` (the same entry), `legal-md-ui` and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
+
+The CLI does no processing of its own. It parses arguments, hands one set of decisions to `CliService`, and turns errors into exit codes.
 
 ## Component Diagram
 
 ```mermaid
-graph TB
-    ENTRY[cli/index.ts]
-    SERVICE[CliService]
-    INTERACTIVE[InteractiveService]
-    PIPELINE[Three-Phase Pipeline]
-    ARCHIVER[ArchiveManager]
-    LOGGER[Logger]
-
-    ENTRY --> SERVICE
-    ENTRY --> INTERACTIVE
-
-    SERVICE --> PIPELINE
-    SERVICE --> ARCHIVER
-    SERVICE --> LOGGER
-
-    INTERACTIVE --> SERVICE
-    INTERACTIVE --> PIPELINE
-    INTERACTIVE --> ARCHIVER
+flowchart TD
+    MAIN[main.ts] -->|default| IDX[cli/index.ts: commander]
+    MAIN -->|ui| UI[cli/interactive/index.ts: prompts]
+    MAIN -->|playground| PG[cli/playground/index.ts]
+    IDX --> SVC[CliService]
+    UI --> ISVC[InteractiveService]
+    ISVC -->|CliOptions| SVC
+    SVC --> RO[resolveOptions]
+    SVC --> PROC[processLegalMarkdown]
+    SVC --> FG[generateAllFormats]
+    FG --> GEN[HTML, PDF, DOCX generators]
+    IDX --> CFG[loadConfig]
 ```
 
-## Batch CLI Flow
+## The Batch CLI Flow
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant CLI as cli/index.ts
-    participant Service as CliService
-    participant Pipeline
+`src/cli/index.ts` defines the options with commander, groups them in the help (`legal-md --help`), loads the configuration, and builds a `CliOptions` from the flags (`cliOptionsFrom`). Then:
 
-    User->>CLI: legal-md input.md --pdf --html --highlight
-    CLI->>Service: processFile(inputPath, options)
-    Service->>Pipeline: buildProcessingContext()
-    Pipeline->>Pipeline: processLegalMarkdownWithRemark()
-    Pipeline->>Pipeline: generateAllFormats()
-    Pipeline-->>Service: { files, reports }
-    Service->>User: log results & paths
-```
+1. `assertStdinArguments` checks that `--stdin` is not combined with an input file.
+2. `CliService.processFile` (or `processStdin`) reads the document. A path with an unsupported extension (`.tex`, `.rst`) is rejected.
+3. `prepare` takes every decision of the run and writes nothing: it reads the front matter, reads `force_commands` when honoured, and calls `resolveOptions` with the flags, the configuration and the commands. It then decides the output directory and the names, and checks that the flags make sense together (for example, `--headers` cannot be combined with output formats).
+4. `execute` first asserts that no output, nor the metadata export, is the source. Then:
+   - with `--headers`, it writes the source with its front matter filled in with header patterns, and stops
+   - without an HTML, PDF or DOCX output, it runs `processLegalMarkdown` and delivers the Markdown to a file, to standard output, or both
+   - with one, it runs `processLegalMarkdown` once and hands the result to `generateAllFormats`; with `--html --stdout` the HTML is rendered in memory so no file appears in the output directory
+5. It reports the unresolved fields as a warning. With `--strict` they become `UnresolvedFieldsError`, exit code 7, after the outputs are written.
+6. With `--archive-source`, the source file moves to the archive directory.
 
-Highlights:
+The formatted branch calls `buildProcessingContext` (`src/core/pipeline/context-builder.ts`) before `processLegalMarkdown`; it parses the front matter, resolves options and returns the context that carries `rawContent`, `metadata` and `options`.
 
-- Force-commands are resolved during context building
-- Remark runs once with `noIndent: true` to serve HTML/PDF
-- Generated files (and highlight variants) are reported back to the user
-- Archive manager optionally saves original/processed copies after completion
+### Errors and exit codes
 
-## Interactive CLI Flow
+Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/index.ts` prints one line, `formatCliError(error)`, and exits with `exitCodeFor(error)` (`src/cli/exit-codes.ts`):
 
-```mermaid
-sequenceDiagram
-    participant User
-    participant CLI as legal-md --interactive
-    participant Interactive
-    participant Pipeline
+| Code | Meaning                                                                                                       |
+| ---- | ------------------------------------------------------------------------------------------------------------- |
+| 0    | Success (there may be warnings)                                                                               |
+| 1    | General error                                                                                                 |
+| 2    | Invalid arguments or options                                                                                  |
+| 3    | Input not found, unreadable, unsupported, or outside the allowed directories                                  |
+| 4    | Output or metadata export cannot be written, is outside the allowed directories, or would overwrite the input |
+| 5    | Invalid YAML in the front matter                                                                              |
+| 6    | Template error                                                                                                |
+| 7    | `--strict` and fields left unresolved (the document is generated)                                             |
 
-    User->>CLI: start
-    CLI->>Interactive: collect configuration
-    Interactive->>User: prompt for files, formats, CSS, archive options
-    Interactive->>Pipeline: buildProcessingContext(content, options)
-    Pipeline->>Pipeline: processLegalMarkdownWithRemark()
-    Pipeline->>Pipeline: generateAllFormats()
-    Pipeline-->>Interactive: { files, reports }
-    Interactive->>User: display summary + archive results
-```
+`--debug` also prints the stack trace.
 
-Interactive mode reuses the same pipeline methods but wraps them in guided
-prompts, file discovery helpers and diagnostic messaging tailored for non-shell
-users.
+## The Interactive Flow
 
-## Service Layer Responsibilities
+`legal-md ui` (`src/cli/interactive/index.ts`) asks, with `@inquirer/prompts` (`src/cli/interactive/prompts/`), for the input file, the output formats, the processing options, the stylesheet and the archive. If the document has `force_commands`, it offers to use them. `InteractiveService` maps the answers to a `CliOptions` and calls `CliService` exactly as the command line does, so the interactive UI and the CLI cannot differ in what a run does. What the user did not answer is `undefined`, which `resolveOptions` fills from the document, the configuration or the defaults.
 
-`CliService` (`src/cli/service.ts`) handles:
+## Service Layer
 
-- Option normalisation (enable field tracking when highlight is requested,
-  resolve CSS paths, set `noIndent` for format generation)
-- Context building and the single remark execution
-- Coordinating `generateAllFormats` and displaying generated artefacts
-- Archiving processed/original files when requested
-- Error handling + debug logging through the shared logger
+| Component                  | Responsibility                                                                   |
+| -------------------------- | -------------------------------------------------------------------------------- |
+| `CliService`               | Decide a run (`prepare`), execute it, report it, archive the source              |
+| `InteractiveService`       | Translate the answers of the UI into `CliOptions`                                |
+| `resolveOptions`           | The options of a run, in one function (see `02_core_system.md`)                  |
+| `plannedOutputPaths`       | Every file a run is about to write; `CliService.plan` shows them without writing |
+| `assertOutputsAreNotInput` | Stops an output from overwriting its input                                       |
 
-`InteractiveService` extends the flow by:
+## The Playground Server
 
-- Translating prompt answers into CLI options
-- Choosing output directories and archive destinations
-- Reusing processed content when archiving to avoid additional pipeline runs
+`legal-md playground` serves the built playground (`dist/web`, or the assets embedded in the binary) from a static HTTP server on `127.0.0.1`, port 7891 or the next free one, and opens a browser. It looks for the files next to the module, next to the binary, and in the working directory, in that order.
+
+## Configuration
+
+`loadConfig` (`src/config/index.ts`) merges, lowest priority first: the defaults, the global file (`~/.config/legal-md/config.yaml`), the project file (found with cosmiconfig: `package.json`, `.legalmdrc`, `.legalmdrc.yaml`, `.legalmdrc.json`, `legalmd.config.js`, `legalmd.config.ts`), and the environment. Relative paths in a project file are relative to that file. `legal-md init` writes a project file, and `legal-md config show|get|set` reads and edits it.
 
 ## Command-Line Surface
 
-Key options (full list available via `legal-md --help`):
-
-- `--html`, `--pdf`, `--highlight`, `--css <path>` - format generation controls
-- `--output <path>` / `--output-dir <path>` - output routing
-- `--export-yaml`, `--export-json` - metadata exports
-- `--debug`, `--validate-plugin-order` - diagnostics
-- `--archive`, `--archive-dir` - archiving behaviour
-- `--interactive` - launch interactive workflow
-
-All options ultimately map to the `LegalMarkdownOptions` interface consumed by
-`buildProcessingContext`, keeping feature behaviour consistent between batch and
-interactive modes.
+The options are listed by `legal-md --help`, and described with examples in `docs/cli_reference.md`. This page does not repeat them: a list kept in two places drifts, and `tests/unit/docs/docs-examples.test.ts` checks the documented options against the real help.
