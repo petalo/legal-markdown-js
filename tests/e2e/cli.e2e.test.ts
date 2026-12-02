@@ -186,8 +186,8 @@ Regular content should remain unchanged.`;
     });
   });
 
-  describe('--headers flag to process only headers', () => {
-    it('should process only headers when headers flag is used', async () => {
+  describe('--headers flag to fill in the header patterns', () => {
+    it('should write the source with its front matter filled in, unprocessed', async () => {
       const inputContent = `---
 title: Headers Only Test
 level-1: "Article %n."
@@ -208,9 +208,10 @@ ll. This subheader should be processed
       await execAsync(`node ${cliPath} --headers --no-mixins "${inputPath}" "${outputPath}"`);
 
       const outputContent = fs.readFileSync(outputPath, 'utf8');
-      expect(outputContent).toContain('Article 1. This header should be processed');
-      expect(outputContent).toContain('  Section 1. This subheader should be processed');
-      expect(outputContent).toContain('should not be processed.');
+      expect(outputContent).toContain('# Structured Headers');
+      expect(outputContent).toContain('level-1: "Article %n."');
+      expect(outputContent).toContain('l. This header should be processed');
+      expect(outputContent).toContain('[Optional clause]{condition} should not be processed.');
       expect(outputContent).toContain('|reference|');
     });
   });

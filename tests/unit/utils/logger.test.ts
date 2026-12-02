@@ -30,8 +30,14 @@ describe('logger', () => {
       expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[DEBUG] with data'));
     });
 
+    it('writes at the debug level (F40: logging.level debug changes the output)', () => {
+      logger.debug('by level');
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[DEBUG] by level'));
+    });
+
     it('does not write when debug disabled', () => {
       logger.setDebugEnabled(false);
+      logger.setLogLevel('info');
       logger.debug('silent');
       const allCalls = stderrSpy.mock.calls.map(c => c[0]);
       expect(allCalls.join('')).not.toContain('[DEBUG]');

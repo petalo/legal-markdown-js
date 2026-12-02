@@ -14,11 +14,7 @@ describe('CliService PDF dependency handling', () => {
   it('throws PdfDependencyError when PDF is requested without Puppeteer', async () => {
     const service = new CliService({ pdf: true });
 
-    await expect(
-      (service as any).generateFormattedOutputWithOptions('# Test', 'input.md', 'output.pdf', {
-        pdf: true,
-      })
-    ).rejects.toBeInstanceOf(PdfDependencyError);
+    await expect(service.processStdin('# Test', 'output.pdf')).rejects.toBeInstanceOf(PdfDependencyError);
   });
 
   it('reports the cause of the error on one line', () => {

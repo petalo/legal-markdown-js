@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema.js';
 import { getRuntimeConfig, setRuntimeConfig } from './runtime.js';
+import { logger } from '../utils/logger.js';
 
 type ConfigPrimitive = string | number | boolean | null | undefined;
 type PartialDeep<T> = {
@@ -23,6 +24,16 @@ export const SEARCH_PLACES = [
   'legalmd.config.js',
   'legalmd.config.ts',
 ];
+
+/** Places that run code when they are read. */
+const EXECUTABLE_PLACES = ['legalmd.config.js', 'legalmd.config.ts'];
+const DATA_PLACES = SEARCH_PLACES.filter(place => !EXECUTABLE_PLACES.includes(place));
+
+/** A project configuration as found on disk. */
+export interface ProjectConfigFile {
+  filepath: string;
+  config: Record<string, unknown>;
+}
 
 let cachedConfig: LegalMdConfig | null = null;
 
@@ -109,6 +120,70 @@ function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfi
     : config;
 }
 
+/** The parent directories of `start`, up to the home directory or the root. */
+function parentDirs(start: string): string[] {
+  const home = os.homedir();
+  const dirs: string[] = [];
+  let dir = start;
+  while (dir !== home && path.dirname(dir) !== dir) {
+    dir = path.dirname(dir);
+    dirs.push(dir);
+  }
+  return dirs;
+}
+
+/**
+ * Finds the project configuration: in the current directory or, failing that,
+ * in the nearest parent that has one, up to the home directory.
+ *
+ * Configuration files that are code (`legalmd.config.js`/`.ts`) only count in
+ * the current directory: being somewhere below a file is not a reason to run it.
+ *
+ * @throws When a configuration file cannot be parsed
+ */
+export async function findProjectConfig(): Promise<ProjectConfigFile | null> {
+  const cwd = process.cwd();
+  const here = await cosmiconfig(MODULE_NAME, { searchPlaces: SEARCH_PLACES }).search(cwd);
+  if (here) return here as ProjectConfigFile;
+
+  const explorer = cosmiconfig(MODULE_NAME, { searchPlaces: DATA_PLACES });
+  for (const dir of parentDirs(cwd)) {
+    const found = await explorer.search(dir);
+    if (found) return found as ProjectConfigFile;
+
+    const code = EXECUTABLE_PLACES.map(place => path.join(dir, place)).find(f => fs.existsSync(f));
+    if (code) {
+      logger.warn(
+        `Ignored ${code}: a configuration that runs code is only read from its directory`
+      );
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Relative paths in a configuration found in a parent directory are relative to
+ * that file. `.` keeps meaning the current directory, as in the defaults;
+ * `paths.imports` has no such default and is always relative to the file.
+ */
+function rebasePaths(config: PartialDeep<LegalMdConfig>, dir: string): PartialDeep<LegalMdConfig> {
+  if (!isObject(config.paths) || dir === process.cwd()) return config;
+
+  const paths = Object.fromEntries(
+    Object.entries(config.paths).map(([key, value]: [string, unknown]) => {
+      if (typeof value === 'string' && path.resolve(dir, value) !== dir) {
+        return [key, path.resolve(dir, value)];
+      }
+      if (Array.isArray(value)) {
+        return [key, value.map(v => (typeof v === 'string' ? path.resolve(dir, v) : v))];
+      }
+      return [key, value];
+    })
+  );
+  return { ...config, paths };
+}
+
 /**
  * Load and cache Legal Markdown configuration.
  *
@@ -134,22 +209,23 @@ export async function loadConfig(): Promise<LegalMdConfig> {
     return getRuntimeConfig();
   }
 
-  const explorer = cosmiconfig(MODULE_NAME, {
-    searchPlaces: SEARCH_PLACES,
-  });
-
   const globalConfigPath = path.join(os.homedir(), '.config', 'legal-md', 'config.yaml');
 
   let globalConfig: PartialDeep<LegalMdConfig> = {};
   let projectConfig: PartialDeep<LegalMdConfig> = {};
 
   if (fs.existsSync(globalConfigPath)) {
-    const globalResult = await explorer.load(globalConfigPath);
+    const globalResult = await cosmiconfig(MODULE_NAME).load(globalConfigPath);
     globalConfig = (globalResult?.config ?? {}) as PartialDeep<LegalMdConfig>;
   }
 
-  const projectResult = await explorer.search(process.cwd());
-  projectConfig = (projectResult?.config ?? {}) as PartialDeep<LegalMdConfig>;
+  const projectFile = await findProjectConfig();
+  if (projectFile) {
+    projectConfig = rebasePaths(
+      projectFile.config as PartialDeep<LegalMdConfig>,
+      path.dirname(projectFile.filepath)
+    );
+  }
 
   // DEFAULT_CONFIG is ReadonlyDeep; globalConfig/projectConfig are PartialDeep.
   // Both are structurally compatible with Partial<LegalMdConfig> but TypeScript

@@ -17,6 +17,9 @@ import * as PdfGeneratorModule from '../../src/extensions/generators/pdf-generat
 import * as path from 'path';
 import * as fs from 'fs';
 
+/** The library ignores `force_commands` unless the caller asks for them (T35). */
+const HONOR = { honorForceCommands: true };
+
 describe('Force-Commands with 3-Phase Pipeline', () => {
   // PDF+HTML generation in this suite can be slow when many files run in parallel.
   // Keep a higher per-test timeout to reduce flaky failures under CI/pre-commit load.
@@ -50,7 +53,7 @@ This is {{field1}}.`;
       const metadata = { field1: 'test value' };
 
       // Phase 1: Build context with force-commands
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
 
       // ASSERTION: Force-commands should enable highlight
       expect(context.options.highlight).toBe(true);
@@ -90,7 +93,7 @@ force_commands: >
 # Test`;
 
       // Phase 1 with empty CLI options
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
 
       // ASSERTION: Force-commands should enable pdf and html
       expect(context.options.pdf).toBe(true);
@@ -125,7 +128,7 @@ force_commands: >
       const cliOptions = { highlight: false };
 
       // Phase 1
-      const context = await buildProcessingContext(content, cliOptions, __dirname);
+      const context = await buildProcessingContext(content, { ...cliOptions, ...HONOR }, __dirname);
 
       // ASSERTION: Force-commands should override CLI
       expect(context.options.highlight).toBe(true);
@@ -153,7 +156,7 @@ Missing: {{field2}}`;
       );
 
       // Phase 1
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
       expect(context.options.highlight).toBe(true);
       expect(context.options.pdf).toBe(true);
 
@@ -205,7 +208,7 @@ force_commands: >
       const highlightCssPath = path.join(__dirname, '../../src/styles/highlight.css');
 
       // Full pipeline
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
       const processedResult = await processLegalMarkdown(context.content, context.options);
 
       await generateAllFormats(processedResult, {
@@ -249,7 +252,7 @@ force_commands: >
       );
 
       // Phase 1
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
 
       // Phase 2 - Called ONCE
       const processedResult = await processLegalMarkdown(context.content, {
@@ -283,7 +286,7 @@ force_commands: >
 
       const generateHtmlSpy = vi.spyOn(HtmlGeneratorModule.HtmlGenerator.prototype, 'generateHtml');
 
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
       const processedResult = await processLegalMarkdown(context.content, context.options);
 
       await generateAllFormats(processedResult, {
@@ -317,11 +320,11 @@ force_commands: >
 
 # Test`;
 
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
 
       // ASSERTION: CSS path should be set from force-commands
-      expect(context.options.cssPath).toBeDefined();
-      expect(context.options.cssPath).toContain('custom.css');
+      expect(context.options.documentCss).toBeDefined();
+      expect(context.options.documentCss).toContain('custom.css');
     });
 
     it('should use highlightCssPath for PDF HIGHLIGHT regardless of custom CSS', async () => {
@@ -339,7 +342,7 @@ force_commands: >
       fs.writeFileSync(customCssPath, 'body { color: black; }');
       const highlightCssPath = path.join(__dirname, '../../src/styles/highlight.css');
 
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
       const processedResult = await processLegalMarkdown(context.content, context.options);
 
       await generateAllFormats(processedResult, {
@@ -379,7 +382,7 @@ force_commands: ""
 
 # Test`;
 
-      const context = await buildProcessingContext(content, {}, __dirname);
+      const context = await buildProcessingContext(content, HONOR, __dirname);
       const processedResult = await processLegalMarkdown(context.content, context.options);
 
       const result = await generateAllFormats(processedResult, {
@@ -427,7 +430,7 @@ force_commands: >
       // CLI explicitly disables highlight
       const cliOptions = { highlight: false, pdf: true };
 
-      const context = await buildProcessingContext(content, cliOptions, __dirname);
+      const context = await buildProcessingContext(content, { ...cliOptions, ...HONOR }, __dirname);
 
       // ASSERTION: Force-commands should win
       expect(context.options.highlight).toBe(true);

@@ -99,7 +99,7 @@ describe('Path Validation Integration Tests', () => {
       await fs.writeFile(testFile, '# Test\n\nContent');
 
       // Should handle missing base path gracefully
-      await expect(cliService.processFile(testFile)).resolves.toBeUndefined();
+      await expect(cliService.processFile(testFile)).resolves.toMatchObject({ files: [] });
     });
 
     it('should create output directory if it does not exist', async () => {

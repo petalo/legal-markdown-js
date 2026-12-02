@@ -42,23 +42,16 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import type { LegalMarkdownOptions } from '../types.js';
-import { CliService } from './service.js';
+import { CliService, type CliOptions } from './service.js';
+import { parsePageFormat } from '../core/parsers/force-commands-parser.js';
 import { runInit } from './init-command.js';
 import { FileNotFoundError, LegalMarkdownError } from '../errors/index.js';
-import { writeFileSync } from '../utils/index.js';
 import { ExitCode, exitCodeFor, formatCliError, UsageError } from './exit-codes.js';
 import { RESOLVED_PATHS } from '../constants/index.js';
 import { getPackageVersion } from '../utils/package-resources.js';
-import { createPrivateTempDir } from '../utils/private-temp-dir.js';
-import {
-  clearConfigCache,
-  DEFAULT_CONFIG,
-  getConfig,
-  loadConfig,
-  SEARCH_PLACES,
-  validateConfig,
-} from '../config/index.js';
+import { DEFAULT_CONFIG, findProjectConfig, getConfig, loadConfig } from '../config/index.js';
+import { getByPath, setConfigValue } from './config-set.js';
+import { logger } from '../utils/logger.js';
 import type { PdfConnectorPreference } from '../extensions/generators/pdf-connectors/index.js';
 import { NO_SANDBOX_ENV } from '../extensions/generators/pdf-connectors/sandbox.js';
 import { LLMS_TXT } from '../generated/llms-txt.js';
@@ -97,77 +90,6 @@ async function readStdin(): Promise<string> {
   });
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function deepMerge<T extends Record<string, unknown>>(...objects: Array<Partial<T>>): T {
-  const result: Record<string, unknown> = {};
-
-  for (const obj of objects) {
-    if (!obj || !isRecord(obj)) continue;
-
-    for (const [key, value] of Object.entries(obj)) {
-      const existing = result[key];
-      if (isRecord(existing) && isRecord(value)) {
-        result[key] = deepMerge(existing, value);
-      } else if (value !== undefined) {
-        result[key] = value;
-      }
-    }
-  }
-
-  return result as T;
-}
-
-function parseConfigValue(rawValue: string): unknown {
-  if (rawValue === 'true') return true;
-  if (rawValue === 'false') return false;
-  if (rawValue === 'null') return null;
-
-  const asNumber = Number(rawValue);
-  if (!Number.isNaN(asNumber) && rawValue.trim() !== '') {
-    return asNumber;
-  }
-
-  try {
-    return JSON.parse(rawValue);
-  } catch {
-    return rawValue;
-  }
-}
-
-function getByPath(source: Record<string, unknown>, keyPath: string): unknown {
-  const segments = keyPath.split('.').filter(Boolean);
-  let current: unknown = source;
-
-  for (const segment of segments) {
-    if (!isRecord(current) || !(segment in current)) {
-      return undefined;
-    }
-    current = current[segment];
-  }
-
-  return current;
-}
-
-function setByPath(source: Record<string, unknown>, keyPath: string, value: unknown): void {
-  const segments = keyPath.split('.').filter(Boolean);
-  if (segments.length === 0) return;
-
-  let current: Record<string, unknown> = source;
-
-  for (const segment of segments.slice(0, -1)) {
-    const next = current[segment];
-    if (!isRecord(next)) {
-      current[segment] = {};
-    }
-    current = current[segment] as Record<string, unknown>;
-  }
-
-  current[segments[segments.length - 1]] = value;
-}
-
 const PDF_CONNECTOR_CHOICES: PdfConnectorPreference[] = [
   'auto',
   'puppeteer',
@@ -189,30 +111,106 @@ function parsePdfConnectorPreference(value: unknown): PdfConnectorPreference | u
   );
 }
 
+function parsePageFormatOption(value: unknown): 'A4' | 'Letter' | undefined {
+  if (typeof value !== 'string') return undefined;
+  const format = parsePageFormat(value);
+  if (format) return format;
+  throw new UsageError(`Invalid --format value: ${value}. Expected one of: A4, Letter`);
+}
+
+/**
+ * What the command line gives, for both the file and the stdin branch. What it
+ * does not give is left out: the configuration and the document come after, in
+ * `resolveOptions`.
+ */
+function cliOptionsFrom(options: Record<string, unknown> & { importRoot: string[] }): CliOptions {
+  const flag = (name: string) => (options[name] === true ? true : undefined);
+  const text = (name: string) =>
+    typeof options[name] === 'string' ? (options[name] as string) : undefined;
+  const off = (name: string) => options[name] === false;
+
+  return {
+    basePath: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
+    importRoots: [...RESOLVED_PATHS.IMPORT_ROOTS, ...options.importRoot],
+    debug: flag('debug'),
+    verbose: flag('debug'),
+    strict: flag('strict'),
+    yamlOnly: flag('yaml'),
+    autoPopulateHeaders: options.headers === true,
+    noHeaders: off('headers'),
+    noClauses: off('clauses'),
+    noReferences: off('references'),
+    noImports: off('imports'),
+    noMixins: off('mixins'),
+    noReset: off('reset'),
+    noIndent: off('indent'),
+    throwOnYamlError: flag('throwOnYamlError'),
+    toMarkdown: flag('toMarkdown'),
+    stdout: flag('stdout'),
+    exportMetadata: flag('exportYaml') ?? flag('exportJson'),
+    exportFormat: options.exportYaml ? 'yaml' : 'json',
+    exportPath: text('outputPath'),
+    html: flag('html'),
+    pdf: flag('pdf'),
+    docx: flag('docx'),
+    highlight: flag('highlight'),
+    format: parsePageFormatOption(options.format),
+    pdfConnector: parsePdfConnectorPreference(options.pdfConnector),
+    css: text('css'),
+    title: text('title'),
+    archiveSource: text('archiveSource') ?? flag('archiveSource'),
+    enableFieldTracking: flag('enableFieldTracking'),
+    enableFieldTrackingInMarkdown: flag('enableFieldTracking'),
+    astFieldTracking: flag('astFieldTracking'),
+    logicBranchHighlighting: flag('logicBranchHighlighting'),
+    disableFrontmatterMerge: flag('disableFrontmatterMerge'),
+    importTracing: flag('importTracing'),
+    validateImportTypes: flag('validateImportTypes'),
+    logImportOperations: flag('logImportOperations'),
+  };
+}
+
+/** What cannot work when the document comes from stdin. */
+function assertStdinArguments(
+  output: string | undefined,
+  extra: string | undefined,
+  options: Record<string, unknown>
+): void {
+  // Two positionals look like "input output" and the first would be silently
+  // overwritten: refuse instead.
+  if (output && extra) {
+    throw new UsageError(
+      `--stdin takes a single output path, not two arguments: "${output}" would be overwritten as the output. Use: ... | legal-md --stdin <output>`
+    );
+  }
+  if ((options.pdf || options.docx) && options.stdout) {
+    throw new UsageError(
+      'binary formats cannot be used with --stdout. Give an output file path when using --stdin with PDF/DOCX.'
+    );
+  }
+  if ((options.html || options.pdf || options.docx) && !options.stdout && !output) {
+    throw new UsageError(
+      'Output file is required for formatted output when using --stdin. Give an output path, or use --stdout with --html.'
+    );
+  }
+  if (options.toMarkdown && (options.stdout || !output)) {
+    throw new UsageError(
+      '--to-markdown needs an output path when using --stdin: the document has no name to derive one from.'
+    );
+  }
+  if (options.archiveSource) {
+    throw new UsageError(
+      '--archive-source needs an input file: with --stdin there is none to move.'
+    );
+  }
+}
+
 function getProjectConfigPath(): string {
   return path.join(process.cwd(), '.legalmdrc.yaml');
 }
 
 function getGlobalConfigPath(): string {
   return path.join(os.homedir(), '.config', 'legal-md', 'config.yaml');
-}
-
-function readConfigFile(configPath: string): Record<string, unknown> {
-  if (!fs.existsSync(configPath)) {
-    return {};
-  }
-
-  const content = fs.readFileSync(configPath, 'utf8');
-  if (!content.trim()) {
-    return {};
-  }
-
-  if (configPath.endsWith('.json')) {
-    return JSON.parse(content) as Record<string, unknown>;
-  }
-
-  const parsed = yaml.load(content);
-  return (parsed ?? {}) as Record<string, unknown>;
 }
 
 function writeConfigFile(configPath: string, config: Record<string, unknown>): void {
@@ -304,15 +302,38 @@ program
   .argument('[value]', 'value for set action')
   .option('-g, --global', 'Read/write the global configuration file')
   .action(async (action, key, value, options) => {
-    await loadConfig();
+    if (action === 'set') {
+      if (!key || value === undefined) {
+        return fail(new UsageError('key and value are required for config set'));
+      }
+      try {
+        const { file, effective } = await setConfigValue(key, value, {
+          globalPath: options.global ? getGlobalConfigPath() : undefined,
+          defaultPath: getProjectConfigPath(),
+        });
+        console.log(chalk.green(`✅ Updated ${key} in ${file}`));
+        if (!effective) {
+          logger.warn(
+            `${key} has another value in effect: the environment or another configuration file wins`
+          );
+        }
+      } catch (error) {
+        fail(error);
+      }
+      return;
+    }
+
+    let projectFile: string | undefined;
+    try {
+      await loadConfig();
+      projectFile = (await findProjectConfig())?.filepath;
+    } catch (error) {
+      return fail(error);
+    }
 
     if (action === 'show') {
       const globalPath = getGlobalConfigPath();
       const globalExists = fs.existsSync(globalPath);
-
-      const projectFile = SEARCH_PLACES.filter(f => f !== 'package.json')
-        .map(f => path.join(process.cwd(), f))
-        .find(f => fs.existsSync(f));
 
       const globalLabel = globalExists
         ? chalk.green(globalPath.replace(os.homedir(), '~'))
@@ -378,30 +399,6 @@ program
       return;
     }
 
-    if (action === 'set') {
-      if (!key || value === undefined) {
-        return fail(new UsageError('key and value are required for config set'));
-      }
-
-      const targetPath = options.global ? getGlobalConfigPath() : getProjectConfigPath();
-      const fileConfig = readConfigFile(targetPath);
-
-      setByPath(fileConfig, key, parseConfigValue(value));
-
-      validateConfig(
-        deepMerge(
-          DEFAULT_CONFIG as unknown as Record<string, unknown>, // see cast rationale above
-          fileConfig as unknown as Record<string, unknown>
-        )
-      );
-
-      writeConfigFile(targetPath, fileConfig);
-      clearConfigCache();
-      await loadConfig();
-      console.log(chalk.green(`✅ Updated ${key} in ${targetPath}`));
-      return;
-    }
-
     fail(new UsageError(`unsupported action '${action}'. Use show, get, or set.`));
   });
 
@@ -418,18 +415,21 @@ program
   .helpOption('-h, --help', 'Show help')
   .optionsGroup('Processing:')
   .option('-y, --yaml', 'Process only YAML front matter')
-  .option('--headers', 'Auto-populate YAML front matter with header patterns and properties')
+  .option(
+    '--headers',
+    'Write the source with its YAML front matter filled in with header patterns, and stop'
+  )
   .option('--no-headers', 'Skip header processing')
   .option('--no-clauses', 'Skip optional clause processing')
   .option('--no-references', 'Skip cross-reference processing')
   .option('--no-imports', 'Skip import processing')
   .option('--no-mixins', 'Skip mixin processing')
   .option('--no-reset', 'Disable header numbering reset (continuous numbering)')
-  .option('--no-indent', 'Disable header indentation (flat formatting)')
+  .option('--no-indent', 'Disable header indentation in Markdown output (flat formatting)')
   .option('--throwOnYamlError', 'Throw error on invalid YAML')
   .option(
     '--to-markdown',
-    'Also write the processed Markdown (as <name>.processed.md when no output name is given)'
+    'Write the processed Markdown to a file (<name>.processed.md when no output name is given)'
   )
   .optionsGroup('Metadata export:')
   .option('--export-yaml', 'Export metadata as YAML')
@@ -448,7 +448,11 @@ program
     '--no-sandbox',
     'Launch Chrome without its sandbox for PDF output (also LEGAL_MD_NO_SANDBOX=1). Needed in Docker as root; turns off a security layer'
   )
-  .option('--archive-source [dir]', 'Archive source file after successful processing')
+  .option('--format <size>', 'Page size of PDF/DOCX output: A4 | Letter (default: pdf.format, A4)')
+  .option(
+    '--archive-source [dir]',
+    'Move the source file to an archive directory after processing (default: paths.archive, ./processed)'
+  )
   .optionsGroup('Review and debugging:')
   .option(
     '--strict',
@@ -494,114 +498,13 @@ program
         );
       }
 
-      // Handle stdin input
       if (options.stdin) {
-        const stdinContent = await readStdin();
-        const cliOptions: LegalMarkdownOptions & {
-          verbose?: boolean;
-          pdf?: boolean;
-          pdfConnector?: PdfConnectorPreference;
-          html?: boolean;
-          docx?: boolean;
-          highlight?: boolean;
-          css?: string;
-          title?: string;
-          archiveSource?: string | boolean;
-          strict?: boolean;
-          stdout?: boolean;
-        } = {
-          debug: options.debug,
-          yamlOnly: options.yaml,
-          autoPopulateHeaders: options.headers === true,
-          noHeaders: options.headers === false,
-          noClauses: options.clauses === false,
-          noReferences: options.references === false,
-          noImports: options.imports === false,
-          noMixins: options.mixins === false,
-          noReset: options.reset === false,
-          noIndent: options.indent === false,
-          throwOnYamlError: options.throwOnYamlError,
-          toMarkdown: options.toMarkdown,
-          exportMetadata: options.exportYaml || options.exportJson,
-          exportFormat: options.exportYaml ? 'yaml' : 'json',
-          exportPath: options.outputPath,
-          basePath: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
-          importRoots: [...RESOLVED_PATHS.IMPORT_ROOTS, ...options.importRoot],
-          verbose: options.debug,
-          pdf: options.pdf,
-          pdfConnector: parsePdfConnectorPreference(options.pdfConnector),
-          html: options.html,
-          docx: options.docx,
-          highlight: options.highlight,
-          enableFieldTracking: options.enableFieldTracking,
-          enableFieldTrackingInMarkdown: options.enableFieldTracking,
-          astFieldTracking: options.astFieldTracking || options.enableFieldTracking,
-          logicBranchHighlighting: options.logicBranchHighlighting || options.enableFieldTracking,
-          disableFrontmatterMerge: options.disableFrontmatterMerge,
-          importTracing: options.importTracing,
-          validateImportTypes: options.validateImportTypes,
-          logImportOperations: options.logImportOperations,
-          css: options.css,
-          title: options.title,
-          archiveSource: options.archiveSource,
-          strict: options.strict,
-          stdout: options.stdout,
-        };
-
-        // With --stdin the single positional is the OUTPUT path. Two positionals look like
-        // "input output" and the first would be silently overwritten: refuse instead.
-        if (input && output) {
-          throw new UsageError(
-            `--stdin takes a single output path, not two arguments: "${input}" would be overwritten as the output. Use: ... | legal-md --stdin <output>`
-          );
-        }
-
-        const cliService = new CliService({
-          ...cliOptions,
-          documentDir: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
-        });
-        // When using stdin, first argument is the output file
-        const outputFile = input;
-        const isFormattedOutputRequested = Boolean(options.html || options.pdf || options.docx);
-        const isBinaryOutputRequested = Boolean(options.pdf || options.docx);
-
-        if (isBinaryOutputRequested && options.stdout) {
-          throw new UsageError(
-            'binary formats cannot be used with --stdout. Give an output file path when using --stdin with PDF/DOCX.'
-          );
-        }
-
-        if (isFormattedOutputRequested && !options.stdout && !outputFile) {
-          throw new UsageError(
-            'Output file is required for formatted output when using --stdin. Give an output path, or use --stdout with --html.'
-          );
-        }
-
-        if (isFormattedOutputRequested) {
-          // The piped document is staged in a directory only this run can read
-          const tempDir = await createPrivateTempDir();
-          try {
-            const tempInputPath = await tempDir.writeFile('stdin.md', stdinContent);
-            if (options.stdout) {
-              await cliService.processFile(tempInputPath);
-            } else {
-              await cliService.processFile(tempInputPath, outputFile);
-            }
-          } finally {
-            await tempDir.dispose();
-          }
-          return;
-        }
-
-        const result = await cliService.processContent(stdinContent);
-
-        if (options.stdout || !outputFile) {
-          console.log(result);
-        } else {
-          writeFileSync(outputFile, result);
-          console.error(`✅ Output written to: ${outputFile}`);
-        }
-        cliService.reportUnresolvedFields();
+        assertStdinArguments(input, output, options);
+        // With --stdin the single positional is the output
+        await new CliService(cliOptionsFrom(options)).processStdin(
+          await readStdin(),
+          options.stdout ? undefined : input
+        );
         return;
       }
 
@@ -612,65 +515,10 @@ program
         );
       }
 
-      const cliOptions: LegalMarkdownOptions & {
-        verbose?: boolean;
-        pdf?: boolean;
-        pdfConnector?: PdfConnectorPreference;
-        html?: boolean;
-        docx?: boolean;
-        highlight?: boolean;
-        css?: string;
-        title?: string;
-        archiveSource?: string | boolean;
-        strict?: boolean;
-        stdout?: boolean;
-      } = {
-        debug: options.debug,
-        yamlOnly: options.yaml,
-        autoPopulateHeaders: options.headers === true,
-        noHeaders: options.headers === false,
-        noClauses: options.clauses === false,
-        noReferences: options.references === false,
-        noImports: options.imports === false,
-        noMixins: options.mixins === false,
-        noReset: options.reset === false,
-        noIndent: options.indent === false,
-        throwOnYamlError: options.throwOnYamlError,
-        toMarkdown: options.toMarkdown,
-        exportMetadata: options.exportYaml || options.exportJson,
-        exportFormat: options.exportYaml ? 'yaml' : 'json',
-        exportPath: options.outputPath,
-        basePath: RESOLVED_PATHS.DEFAULT_INPUT_DIR,
-        importRoots: [...RESOLVED_PATHS.IMPORT_ROOTS, ...options.importRoot],
-        verbose: options.debug,
-        pdf: options.pdf,
-        pdfConnector: parsePdfConnectorPreference(options.pdfConnector),
-        html: options.html,
-        docx: options.docx,
-        highlight: options.highlight,
-        enableFieldTracking: options.enableFieldTracking,
-        enableFieldTrackingInMarkdown: options.enableFieldTracking,
-        astFieldTracking: options.astFieldTracking || options.enableFieldTracking,
-        logicBranchHighlighting: options.logicBranchHighlighting || options.enableFieldTracking,
-        disableFrontmatterMerge: options.disableFrontmatterMerge,
-        importTracing: options.importTracing,
-        validateImportTypes: options.validateImportTypes,
-        logImportOperations: options.logImportOperations,
-        css: options.css,
-        title: options.title,
-        archiveSource: options.archiveSource,
-        strict: options.strict,
-        stdout: options.stdout,
-      };
-
-      const cliService = new CliService(cliOptions);
-
-      // Force stdout if --stdout flag is used
-      if (options.stdout) {
-        await cliService.processFile(input);
-      } else {
-        await cliService.processFile(input, output);
-      }
+      await new CliService(cliOptionsFrom(options)).processFile(
+        input,
+        options.stdout ? undefined : output
+      );
     } catch (error) {
       fail(withInputDirHint(error, input), options.debug);
     }
@@ -695,7 +543,8 @@ program.addHelpText(
   0  success (there may be warnings)
   1  general error
   2  invalid arguments or options
-  3  input not found, unreadable or outside the allowed directories (document, import, image, stylesheet)
+  3  input not found, unreadable, unsupported (.tex, .rst) or outside the allowed directories
+     (document, import, image, stylesheet)
   4  output or metadata export cannot be written, is outside the allowed directories, or would
      overwrite the input
   5  invalid YAML in the frontmatter

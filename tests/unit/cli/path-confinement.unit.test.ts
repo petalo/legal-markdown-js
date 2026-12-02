@@ -377,6 +377,7 @@ describe('stylesheet of force_commands', () => {
       outputFormats: { html: true, pdf: false, docx: false, markdown: false, metadata: false },
       processingOptions: { debug: false, fieldTracking: false, highlight: false },
       archiveOptions: { enabled: false },
+      useDocumentCommands: true,
     } as ConstructorParameters<typeof InteractiveService>[0]);
 
     await expect(service.processFile(at('in/doc.md'))).rejects.toMatchObject({

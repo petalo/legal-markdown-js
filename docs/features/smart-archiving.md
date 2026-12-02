@@ -1,9 +1,18 @@
 # Smart Archiving
 
-Legal Markdown JS features an intelligent archiving system that automatically
-organizes processed files based on content analysis. The system compares
-original and processed content to determine the optimal archiving strategy,
-ensuring both templates and results are preserved appropriately.
+`--archive-source` **moves** the source file out of its place, into an archive
+directory, after processing it. The next run will not find it there. A loop over
+`templates/*.md` empties the directory.
+
+- The archive directory is the one you give, or `paths.archive`
+  (`ARCHIVE_DIR`), or `./processed`.
+- It cannot be the directory of the source: the command exits with code 2 before
+  it writes anything.
+- When processing changes the text, the source is archived as `name.ORIGINAL.md`
+  and a processed copy as `name.PROCESSED.md`. Frontmatter counts: it is not part
+  of the processed text.
+- Only the source and that copy go to the archive. The outputs of the run (PDF,
+  HTML, DOCX, metadata) go where they always do.
 
 ## Table of Contents
 
@@ -30,7 +39,7 @@ intelligent approach ensures:
 ### Key Benefits
 
 - **Automatic Decision Making**: No manual choices needed
-- **Template Safety**: Original templates are never lost
+- **Template Safety**: The original text is kept in the archive
 - **Audit Trail**: Complete record of processing results
 - **Storage Optimization**: Eliminates redundant file storage
 
@@ -95,30 +104,29 @@ function areContentsIdentical(content1: string, content2: string): boolean {
 
 ## Archive Scenarios
 
-### Scenario 1: Static Documents
+### Scenario 1: Document with Frontmatter
 
-For documents where processing doesn't change the content (e.g., documents with
-only frontmatter):
-
-```yaml
+```markdown
 ---
 title: Legal Notice
 client: Acme Corp
 date: 2024-01-01
 ---
+
 # Legal Notice
 
 This is a static legal notice.
 ```
 
-**Archive Result**:
-
 ```bash
-archive/legal-notice.md  # Single file - template is preserved
+$ legal-md legal-notice.md --archive-source ./archive
+$ ls archive
+legal-notice.ORIGINAL.md
+legal-notice.PROCESSED.md
 ```
 
-The document contains no template variables, imports, or conditional content, so
-processing produces identical output.
+A document without frontmatter that processing leaves as it was is archived as
+one file, `archive/legal-notice.md`.
 
 ### Scenario 2: Template Documents
 
@@ -458,8 +466,6 @@ Result:
 ```text
 archive/contract.ORIGINAL.md
 archive/contract.PROCESSED.md
-archive/contract.yaml
-archive/contract.json
 ```
 
 ### With PDF Generation
@@ -469,7 +475,7 @@ archive/contract.json
 legal-md template.md --pdf --archive-source ./archive
 ```
 
-PDF files are also archived alongside markdown files.
+The PDF is written to the output directory, not to the archive.
 
 ### With Force Commands
 

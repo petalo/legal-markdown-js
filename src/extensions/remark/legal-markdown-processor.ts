@@ -69,9 +69,10 @@ import type { YamlValue } from '../../types.js';
 import { applyStringTransformations } from '../../core/pipeline/string-transformations.js';
 import { detectSyntaxType } from '../template-loops.js';
 import {
-  parseForceCommands,
-  applyForceCommands,
+  describeIgnoredCommands,
+  readForceCommands,
 } from '../../core/parsers/force-commands-parser.js';
+import { resolveOptions } from '../../core/options/resolve-options.js';
 import { logger } from '../../utils/logger.js';
 import { LegalMarkdownError, ProcessingError } from '../../errors/index.js';
 
@@ -301,6 +302,9 @@ export interface LegalMarkdownProcessorOptions {
 
   /** The document, to name file and line when a path is rejected. Default: the content */
   source?: DocumentSource;
+
+  /** Apply the `force_commands` of the document. Default: they are ignored */
+  honorForceCommands?: boolean;
 
   /** Enable field tracking and highlighting */
   enableFieldTracking?: boolean;
@@ -740,22 +744,19 @@ export async function processLegalMarkdown(
       ...options.additionalMetadata,
     };
 
-    // Process force commands and metadata options
-
     let updatedOptions = {
       ...options,
       source: options.source ?? { name: 'document', text: content },
     };
 
-    // Parse force_commands from metadata if present (higher precedence)
-    if (combinedMetadata.force_commands && typeof combinedMetadata.force_commands === 'string') {
-      const forceCommands = parseForceCommands(combinedMetadata.force_commands, combinedMetadata);
-      if (forceCommands) {
-        updatedOptions = {
-          ...updatedOptions,
-          ...applyForceCommands(updatedOptions, forceCommands),
-        };
-      }
+    const forceCommands = options.honorForceCommands ? readForceCommands(combinedMetadata) : null;
+    if (forceCommands) {
+      updatedOptions = resolveOptions({
+        given: updatedOptions,
+        commands: forceCommands.commands,
+      }).options;
+      const ignored = describeIgnoredCommands(forceCommands.ignored);
+      if (ignored) logger.warn(ignored);
     }
 
     if (updatedOptions.debug) {

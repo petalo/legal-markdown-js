@@ -13,6 +13,7 @@ const script = vi.hoisted(() => ({
   formats: { html: false, pdf: false, docx: false, markdown: true, metadata: false },
   filename: 'result',
   confirmed: true,
+  useDocument: true,
   archive: { enableArchiving: false, archiveDirectory: undefined as string | undefined },
   failWith: undefined as Error | undefined,
 }));
@@ -38,8 +39,12 @@ vi.mock('../../../../src/cli/interactive/prompts/filename.js', () => ({
 vi.mock('../../../../src/cli/interactive/prompts/archive-options.js', () => ({
   promptArchiveOptions: async () => script.archive,
 }));
-vi.mock('../../../../src/cli/interactive/prompts/confirmation.js', () => ({
-  confirmConfiguration: async () => script.confirmed,
+// The text shown before each question is real; only the answers are scripted
+vi.mock('@inquirer/prompts', () => ({
+  confirm: async ({ message }: { message: string }) => {
+    console.log(`? ${message}`);
+    return message.startsWith('Use the configuration') ? script.useDocument : script.confirmed;
+  },
 }));
 
 let dir: string;
@@ -53,6 +58,7 @@ beforeEach(() => {
   script.formats = { html: false, pdf: false, docx: false, markdown: true, metadata: false };
   script.filename = 'result';
   script.confirmed = true;
+  script.useDocument = true;
   script.archive = { enableArchiving: false, archiveDirectory: undefined };
   script.failWith = undefined;
 });
@@ -122,15 +128,129 @@ describe('legal-md-ui', () => {
     expect(result.stdout).toContain('Error: disk exploded');
   });
 
-  it('runs a document with force_commands without asking the remaining questions', async () => {
-    fs.writeFileSync(
-      script.inputFile,
-      '---\nforce_commands: --html --output-name forced\n---\n\nHello forced.\n'
-    );
+  it('does not move the outputs into the archive directory, and says what it will do (U13)', async () => {
+    script.formats = { html: true, pdf: false, docx: false, markdown: true, metadata: false };
+    script.archive = { enableArchiving: true, archiveDirectory: path.join(dir, 'archive') };
+    fs.writeFileSync(path.join(dir, 'result.html'), 'old');
     const result = await run();
 
     expect(result.exitCode).toBe(0);
-    expect(result.stdout).toContain('Found force commands in document');
-    expect(filesInDir().some(f => f.endsWith('.html'))).toBe(true);
+    expect(fs.readdirSync(path.join(dir, 'archive')).sort()).toEqual([
+      'contract.ORIGINAL.md',
+      'contract.PROCESSED.md',
+    ]);
+    expect(fs.readdirSync(dir).sort()).toEqual(['archive', 'result.html', 'result.md']);
+
+    const summary = result.stdout.slice(0, result.stdout.indexOf('? Proceed'));
+    expect(summary).toContain(`${path.join(dir, 'result.html')} (exists, will be overwritten)`);
+    expect(summary).toContain(`${path.join(dir, 'result.md')}\n`);
+    expect(summary).toContain(`Enabled → ${path.join(dir, 'archive')}`);
+    expect(summary).toContain('will be MOVED');
+  });
+
+  it('refuses to archive into the directory of the source before asking', async () => {
+    script.archive = { enableArchiving: true, archiveDirectory: dir };
+    const result = await run();
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stdout).not.toContain('? Proceed');
+    expect(fs.readdirSync(dir)).toEqual(['contract.md']);
+  });
+
+  it('writes outputs and metadata by the rules of the CLI, paths.output included', async () => {
+    script.formats = { html: false, pdf: false, docx: false, markdown: false, metadata: true };
+    fs.writeFileSync(path.join(dir, '.legalmdrc.yaml'), 'paths:\n  output: out\n');
+    const result = await run();
+
+    expect(result.exitCode).toBe(0);
+    expect(fs.readdirSync(path.join(dir, 'out'))).toEqual(['result-metadata.yaml']);
+    expect(fs.existsSync(path.join(dir, 'metadata.yaml'))).toBe(false);
+  });
+});
+
+describe('legal-md-ui and force_commands (F82)', () => {
+  const force = (text: string) =>
+    fs.writeFileSync(
+      script.inputFile,
+      `---\nclient: Acme\nforce_commands: ${text}\n---\n\nHello {{client}}.\n`
+    );
+
+  it('shows what the document asks for and the files before any confirmation', async () => {
+    force('--html --output-name Deal_{{client}} --export-json');
+    const result = await run();
+
+    expect(result.exitCode).toBe(0);
+    const asked = result.stdout.indexOf('? Use the configuration');
+    const proceed = result.stdout.indexOf('? Proceed');
+    expect(result.stdout.slice(0, asked)).toContain('--html\n');
+    expect(result.stdout.slice(0, asked)).toContain('--output-name "Deal_Acme"');
+    expect(result.stdout.slice(0, asked)).toContain('Not applied: "--export-json"');
+    expect(result.stdout.slice(asked, proceed)).toContain(path.join(dir, 'Deal_Acme.html'));
+    expect(fs.readdirSync(dir).sort()).toEqual(['Deal_Acme.html', 'contract.md']);
+    expect(result.stdout.slice(proceed)).toContain(path.join(dir, 'Deal_Acme.html'));
+    expect(result.stderr.match(/Ignored in force_commands/g)).toHaveLength(1);
+  });
+
+  it('writes nothing when the user does not proceed', async () => {
+    force('--html');
+    script.confirmed = false;
+    const result = await run();
+
+    expect(result.stdout).toContain('Operation cancelled');
+    expect(fs.readdirSync(dir)).toEqual(['contract.md']);
+  });
+
+  it('asks the usual questions, without the commands, when the user rejects them', async () => {
+    force('--html --output-name forced');
+    script.useDocument = false;
+    const result = await run();
+
+    expect(result.exitCode).toBe(0);
+    expect(fs.readdirSync(dir).sort()).toEqual(['contract.md', 'result.md']);
+  });
+
+  it('never writes Markdown into a .pdf: without a format it asks for one (U14)', async () => {
+    force('--highlight --title Deal');
+    script.formats = { html: true, pdf: false, docx: false, markdown: true, metadata: false };
+    const result = await run();
+
+    expect(result.exitCode).toBe(0);
+    expect(fs.readdirSync(dir).sort()).toEqual([
+      'contract.md',
+      'result.HIGHLIGHT.html',
+      'result.html',
+      'result.md',
+    ]);
+    expect(fs.readFileSync(path.join(dir, 'result.html'), 'utf8')).toContain('<title>Deal</title>');
+    expect(result.stdout).toContain('From the document: --highlight, --title');
+  });
+
+  it('does not ask about a document with nothing to apply', async () => {
+    force('--export-json');
+    const result = await run();
+
+    expect(result.stdout).not.toContain('? Use the configuration');
+    expect(fs.readdirSync(dir).sort()).toEqual(['contract.md', 'result.md']);
+  });
+
+  it.each(['../Deal', '/Deal', '.', 'sub/../../Deal'])(
+    '--output-name %s cannot leave the output directory',
+    async name => {
+      force(`--html --output-name ${name}`);
+      const result = await run();
+
+      expect(result.exitCode).toBe(4);
+      expect(result.stdout).not.toContain('? Proceed');
+      expect(fs.readdirSync(dir)).toEqual(['contract.md']);
+    }
+  );
+
+  it('reports a failure as a failure, not as "no force commands"', async () => {
+    force('--html --css nope.css');
+    const result = await run();
+
+    expect(result.exitCode).toBe(3);
+    expect(result.stdout).toContain('nope.css');
+    expect(result.stdout).not.toContain('Files generated');
   });
 });

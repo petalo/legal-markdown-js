@@ -26,7 +26,7 @@ level-2: "Section 1."
 l. Introduction
 ll. Terms and Conditions`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article 1."');
@@ -48,7 +48,7 @@ ll. Terms and Conditions`;
 ll. Terms and Conditions
 lll. Payment Terms`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');
@@ -75,7 +75,7 @@ custom-property: "custom value"
 
 l. Main Content`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article %n."');
@@ -101,7 +101,7 @@ level-5: "(%A)"
 
 Content here`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       // Should infer missing levels 2, 3, 4, 6, 7, 8, 9
       expect(result).toContain('level-1: "Article (1)"');
@@ -130,7 +130,7 @@ level-3: 1.
 
 l. Introduction`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       expect(result).toMatch(/# Structured Headers\s*\n/);
       expect(result).toContain('level-1: "Article 1."');
@@ -163,7 +163,7 @@ no-indent: "l., ll., lll., llll., lllll., lllll., lllllll., llllllll., lllllllll
 
 l. Content`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article (1)"');
@@ -192,7 +192,7 @@ l. Introduction
 Client: {{client_name}}
 Today: @today`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       // Content should remain unprocessed (no template/date processing)
       expect(result).toContain('Client: {{client_name}}');
@@ -218,7 +218,7 @@ lll. Liability
 
 Content continues here.`;
 
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
 
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');
@@ -245,7 +245,7 @@ invalid: yaml: content
 l. Content`;
 
       // Should not throw and should attempt to enhance
-      const result = await service.processContent(input);
+      const result = (await service.processStdin(input)).content;
       expect(typeof result).toBe('string');
       expect(result.length).toBeGreaterThan(0);
     });
@@ -256,7 +256,7 @@ l. Content`;
         debug: false,
       });
 
-      const result = await service.processContent('');
+      const result = (await service.processStdin('')).content;
 
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');

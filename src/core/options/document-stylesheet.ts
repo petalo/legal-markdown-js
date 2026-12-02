@@ -5,9 +5,9 @@
  */
 
 import * as path from 'path';
-import { PATHS, RESOLVED_PATHS } from '../constants/index.js';
-import { DEFAULT_CONFIG } from '../config/schema.js';
-import { resolveDocumentInput, type DocumentScope } from '../utils/path-confinement.js';
+import { PATHS, RESOLVED_PATHS } from '../../constants/index.js';
+import { DEFAULT_CONFIG } from '../../config/schema.js';
+import { resolveDocumentInput, type DocumentScope } from '../../utils/path-confinement.js';
 
 /**
  * Resolves the stylesheet named by a document. A configured `paths.styles` is

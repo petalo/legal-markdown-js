@@ -38,6 +38,7 @@ export const TESTED_FLAGS = new Set([
   // html/pdf
   '--pdf',
   '--pdf-connector',
+  '--format',
   '--no-sandbox',
   '--html',
   '--docx',

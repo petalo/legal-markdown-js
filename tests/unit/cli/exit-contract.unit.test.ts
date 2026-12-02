@@ -158,13 +158,11 @@ describe('unresolved fields and --strict (F7)', () => {
 
   it('warns at the end and exits 0 by default', async () => {
     write('m.md', MISSING);
-    const logged: string[] = [];
-    vi.spyOn(process.stderr, 'write').mockImplementation(chunk => logged.push(String(chunk)) > 0);
     const result = await run(['m.md', './out.md']);
 
     expect(result.exitCode).toBe(0);
     expect(errorLines(result.stderr)).toEqual([]);
-    expect(logged).toEqual([`[WARN] ${SUMMARY}\n`]);
+    expect(result.stderr.match(/^\[WARN\].*$/gm)).toEqual([`[WARN] ${SUMMARY}`]);
   });
 
   it.each([

@@ -34,7 +34,7 @@ export async function promptArchiveOptions(): Promise<ArchivePromptResult> {
 
   // Ask if user wants to enable archiving
   const enableArchiving = await confirm({
-    message: 'Archive source file after successful processing?',
+    message: 'Move the source file to an archive directory after processing?',
     default: false,
   });
 

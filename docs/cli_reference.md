@@ -49,62 +49,62 @@ legal-md --version
 
 ### Help and Version
 
-| Option            | Description                 |
-| ----------------- | --------------------------- |
-| `--help`, `-h`    | Display help information    |
-| `--version`, `-v` | Display version information |
+| Option            | Description                          |
+| ----------------- | ------------------------------------ |
+| `--help`, `-h`    | Show help                            |
+| `--version`, `-V` | Output the version number            |
+| `--llms-txt`      | Print bundled llms.txt for AI agents |
 
 ### Processing Control
 
-| Option                        | Description                                               |
-| ----------------------------- | --------------------------------------------------------- |
-| `--debug`, `-d`               | Enable debug mode with detailed output                    |
-| `--yaml`, `-y`                | Process only YAML front matter                            |
-| `--headers`                   | Auto-populate YAML front matter with header patterns      |
-| `--no-headers`                | Skip header processing                                    |
-| `--no-clauses`                | Skip optional clause processing                           |
-| `--no-references`             | Skip cross-reference processing                           |
-| `--no-imports`                | Skip import processing                                    |
-| `--no-mixins`                 | Skip mixin processing                                     |
-| `--enable-field-tracking`     | Add field tracking spans to markdown output               |
-| `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                   |
-| `--logic-branch-highlighting` | Winner-branch logic annotations                           |
-| `--disable-frontmatter-merge` | Disable automatic frontmatter merging from imported files |
-| `--import-tracing`            | Add HTML comments showing imported content boundaries     |
-| `--validate-import-types`     | Validate type compatibility during frontmatter merging    |
-| `--log-import-operations`     | Log detailed frontmatter merge operations                 |
+| Option                        | Description                                                                    |
+| ----------------------------- | ------------------------------------------------------------------------------ |
+| `--debug`, `-d`               | Enable debug mode (prints the stack trace of an error)                         |
+| `--strict`                    | Exit with code 7 when fields are left unresolved (outputs are still written)   |
+| `--yaml`, `-y`                | Process only YAML front matter                                                 |
+| `--headers`                   | Write the source with its front matter filled in with header patterns and stop |
+| `--no-headers`                | Skip header processing                                                         |
+| `--no-clauses`                | Skip optional clause processing                                                |
+| `--no-references`             | Skip cross-reference processing                                                |
+| `--no-imports`                | Skip import processing                                                         |
+| `--no-mixins`                 | Skip mixin processing                                                          |
+| `--no-reset`                  | Disable header numbering reset (continuous numbering)                          |
+| `--no-indent`                 | Disable header indentation in Markdown output                                  |
+| `--throwOnYamlError`          | Throw error on invalid YAML                                                    |
+| `--enable-field-tracking`     | Add field tracking spans to markdown output                                    |
+| `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                                        |
+| `--logic-branch-highlighting` | Winner-branch logic annotations                                                |
+| `--import-root <dir>`         | Directory the document may reach besides its own (repeatable)                  |
+| `--disable-frontmatter-merge` | Disable automatic frontmatter merging from imported files                      |
+| `--import-tracing`            | Add HTML comments showing imported content boundaries                          |
+| `--validate-import-types`     | Validate type compatibility during frontmatter merging                         |
+| `--log-import-operations`     | Log detailed frontmatter merge operations                                      |
 
 ### Output Control
 
-| Option                              | Description                                                |
-| ----------------------------------- | ---------------------------------------------------------- |
-| `--stdout`                          | Write output to standard output (text/HTML workflows only) |
-| `--stdin`                           | Read input from standard input                             |
-| `--to-markdown`                     | Convert output to markdown format                          |
-| `--export-yaml`                     | Export metadata as YAML                                    |
-| `--export-json`                     | Export metadata as JSON                                    |
-| `--output-path <path>`, `-o <path>` | Specify output path for metadata                           |
+| Option                              | Description                                                                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------- |
+| `--stdout`                          | Write output to standard output (text/HTML workflows only)                            |
+| `--stdin`                           | Read input from standard input                                                        |
+| `--to-markdown`                     | Write the processed Markdown to a file (`<name>.processed.md` without an output name) |
+| `--export-yaml`                     | Export metadata as YAML                                                               |
+| `--export-json`                     | Export metadata as JSON                                                               |
+| `--output-path <path>`, `-o <path>` | Specify output path for metadata                                                      |
 
 ### Format Generation
 
-| Option                   | Description                                                            |
-| ------------------------ | ---------------------------------------------------------------------- |
-| `--pdf`                  | Generate PDF output                                                    |
-| `--pdf-connector <name>` | Select PDF backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint` |
-| `--html`                 | Generate HTML output                                                   |
-| `--docx`                 | Generate DOCX output                                                   |
-| `--highlight`            | Enable field highlighting in HTML/PDF/DOCX                             |
-| `--css <path>`           | Path to custom CSS file                                                |
-| `--title <title>`        | Document title for HTML/PDF/DOCX                                       |
-| `--archive-source [dir]` | Archive source file after successful processing to directory           |
-
-### Advanced Processing
-
-| Option               | Description                                           |
-| -------------------- | ----------------------------------------------------- |
-| `--no-reset`         | Disable header numbering reset (continuous numbering) |
-| `--no-indent`        | Disable header indentation (flat formatting)          |
-| `--throwOnYamlError` | Throw error on invalid YAML                           |
+| Option                   | Description                                                                         |
+| ------------------------ | ----------------------------------------------------------------------------------- |
+| `--pdf`                  | Generate PDF output                                                                 |
+| `--pdf-connector <name>` | Select PDF backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint`              |
+| `--no-sandbox`           | Launch Chrome without its sandbox for PDF output                                    |
+| `--html`                 | Generate HTML output                                                                |
+| `--docx`                 | Generate DOCX output                                                                |
+| `--format <size>`        | Page size of PDF/DOCX output: `A4` or `Letter` (default: `pdf.format`)              |
+| `--highlight`            | Enable field highlighting in HTML/PDF/DOCX                                          |
+| `--css <path>`           | Path to custom CSS file                                                             |
+| `--title <title>`        | Document title for HTML/PDF/DOCX                                                    |
+| `--archive-source [dir]` | Move the source to an archive directory after processing (default: `paths.archive`) |
 
 ## Processing Options
 
@@ -119,7 +119,7 @@ legal-md --debug input.md output.md
 
 # Process only specific parts
 legal-md --yaml input.md output.md          # Only YAML front matter
-legal-md --headers input.md output.md       # Only headers
+legal-md --headers input.md output.md       # Fill in the header patterns
 ```
 
 ### Selective Processing
@@ -329,7 +329,7 @@ files to a specified directory after successful processing. The system
 intelligently handles different content scenarios to optimize file management.
 
 ```bash
-# Archive to default directory (from ARCHIVE_DIR env var or 'processed')
+# Archive to the default directory (paths.archive or ARCHIVE_DIR; ./processed otherwise)
 legal-md input.md --archive-source
 
 # Archive to custom directory
@@ -445,45 +445,36 @@ force_commands: >
 
 ### Supported Commands
 
-`force_commands` supports a focused subset of options, plus a few force-only
-aliases:
+| Command                       | Description                                               |
+| ----------------------------- | --------------------------------------------------------- |
+| `--css <file>`                | Stylesheet, inside the directories the document may reach |
+| `--output-name <name>`        | Name of the output files, inside the output directory     |
+| `--title <title>`             | Document title                                            |
+| `--pdf`, `--html`, `--docx`   | Output formats                                            |
+| `--highlight`                 | Field highlighting                                        |
+| `--ast-field-tracking`        | As the flag of the same name                              |
+| `--logic-branch-highlighting` | As the flag of the same name                              |
+| `--format <size>`             | Page size, `A4` or `Letter`                               |
+| `--landscape`                 | Landscape orientation                                     |
+| `--debug`                     | Debug mode                                                |
 
-| Command                | Description                    | Example                                 |
-| ---------------------- | ------------------------------ | --------------------------------------- |
-| `--css <file>`         | Custom CSS file                | `--css corporate.css`                   |
-| `--output-name <name>` | Custom output filename         | `--output-name Contract_{{client}}.pdf` |
-| `--pdf`                | Generate PDF output            | `--pdf`                                 |
-| `--html`               | Generate HTML output           | `--html`                                |
-| `--docx`               | Generate DOCX output           | `--docx`                                |
-| `--highlight`          | Enable field highlighting      | `--highlight`                           |
-| `--export-yaml`        | Export metadata as YAML        | `--export-yaml`                         |
-| `--export-json`        | Export metadata as JSON        | `--export-json`                         |
-| `--title <title>`      | Document title                 | `--title "{{title}} - {{client}}"`      |
-| `--format <format>`    | PDF format (A4, letter, legal) | `--format A4`                           |
-| `--landscape`          | Landscape orientation          | `--landscape`                           |
-| `--debug`              | Enable debug mode              | `--debug`                               |
-
-Notes:
-
-- `--output-name`, `--format`, and `--landscape` are force-commands parser
-  options (not regular `legal-md` top-level CLI flags).
-- Unspecified CLI options keep their existing values.
+Anything else is ignored with a warning, the metadata export included.
 
 ### Template Support
 
-Force commands support full template variable resolution:
+Values may hold metadata paths such as `{{client.name}}`. Helpers and conditions
+are not evaluated: an option that uses them is ignored with a warning.
 
 ```yaml
 ---
 client_name: Acme Corporation
-effective_date: 2024-01-01
 force_commands: >
-  --output-name Contract_{{titleCase(client_name)}}_{{formatDate effective_date
-  "YYYYMMDD"}}.pdf --title "Agreement - {{client_name}}" --pdf --export-yaml
+  --output-name Contract_{{client_name}} --title "Agreement - {{client_name}}"
+  --pdf
 ---
 ```
 
-This generates: `Contract_Acme_Corporation_20240101.pdf`
+This generates `Contract_Acme Corporation.pdf`.
 
 ### Alternative Field Names
 
@@ -494,17 +485,11 @@ The feature supports multiple naming conventions:
 - `forceCommands`
 - `commands`
 
-### Security Features
-
-- **Protected Commands**: `--stdin`, `--stdout`, `--yaml`, `--headers`,
-  `--no-headers`, `--no-clauses`, `--no-references`, `--no-imports`,
-  `--no-mixins`, and `--throwOnYamlError` cannot be overridden
-- **Path Validation**: File paths are validated to prevent directory traversal
-  attacks
-- **Template Sandboxing**: Only document metadata is available for template
-  resolution
-
 ### Priority
+
+Highest first: `force_commands`, command line, environment, project
+configuration, global configuration, defaults. One exception: an output path on
+the command line wins over `--output-name`.
 
 Force commands override only the options they explicitly set:
 
@@ -512,7 +497,7 @@ Force commands override only the options they explicitly set:
 legal-md document.md --html  # CLI says HTML
 
 # Document has: force_commands: --pdf
-# Result: PDF is generated (force_commands value wins for this option)
+# Result: both are generated
 ```
 
 ### Examples
@@ -522,7 +507,7 @@ legal-md document.md --html  # CLI says HTML
 legal-md self-configuring-document.md
 
 # No CLI flags needed - everything specified in document
-# Force commands handle: --pdf --highlight --css --title --export-yaml
+# Force commands handle: --pdf --highlight --css --title
 ```
 
 See the [Force Commands Guide](features/force-commands.md) for detailed
@@ -540,16 +525,9 @@ legal-md --throwOnYamlError input.md output.md
 legal-md --debug input.md output.md
 ```
 
-### Format Conversion
+### Input Formats
 
-```bash
-# Convert to markdown format
-legal-md input.rst --to-markdown output.md
-
-# Process different input formats
-legal-md input.tex output.md
-legal-md input.rst output.md
-```
+The input is Markdown. `.tex` and `.rst` files are rejected with exit code 3.
 
 ## Input/Output Methods
 
@@ -796,14 +774,17 @@ legal-md config set processing.validationMode strict
 
 ### Supported project config files
 
-`legal-md` resolves project config through cosmiconfig (first match wins):
+`legal-md` looks in the current directory and then in its parents, up to the home
+directory. In each, the first match wins:
 
 - `package.json` (`legalmd` key)
 - `.legalmdrc`
 - `.legalmdrc.yaml`
 - `.legalmdrc.json`
-- `legalmd.config.js`
-- `legalmd.config.ts`
+- `legalmd.config.js` and `legalmd.config.ts`, only in the current directory
+
+`config set` writes the file in effect, or creates `.legalmdrc.yaml` when there
+is none. It rejects unknown keys and invalid values with exit code 2.
 
 ### Config shape (current)
 
@@ -813,7 +794,7 @@ paths:
   styles: .
   input: .
   output: .
-  archive: .
+  archive: ./processed
 
 logging:
   level: warn # error | warn | info | debug (default: warn)
@@ -876,8 +857,6 @@ legal-md --debug input.md output.md
 # Check YAML syntax
 legal-md --yaml input.md
 
-# Validate step by step
-legal-md --headers input.md  # Test headers only
 ```
 
 ### Debug Output

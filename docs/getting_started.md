@@ -290,48 +290,8 @@ l. Data Retention We retain personal data for {{data_retention_days}} days.
 
 ## Configuration
 
-### Global Configuration
-
-Create a `.legalmd` file in your home directory:
-
-```yaml
-default_options:
-  debug: false
-  export_format: json
-  enable_field_tracking: true
-
-output_formats:
-  pdf:
-    format: Letter
-    margins: 1in
-  html:
-    include_highlighting: true
-
-template_paths:
-  - ~/legal-templates
-  - ./templates
-```
-
-### Project Configuration
-
-Create a `legal-markdown.config.js` file:
-
-```javascript
-module.exports = {
-  basePath: './documents',
-  exportMetadata: true,
-  exportFormat: 'json',
-  enableFieldTracking: true,
-  pdfOptions: {
-    format: 'A4',
-    margins: '1in',
-  },
-  htmlOptions: {
-    includeHighlighting: true,
-    cssPath: './styles/legal.css',
-  },
-};
-```
+`legal-md init` creates a configuration file. See
+[Configuration](advanced/configuration.md) for the files and the settings.
 
 ## File Formats
 
@@ -343,26 +303,6 @@ Legal Markdown JS supports multiple input formats:
 # Document Title
 
 Standard markdown with legal extensions.
-```
-
-### reStructuredText (.rst)
-
-```rst
-Document Title
-==============
-
-Standard reStructuredText that gets converted to legal markdown.
-```
-
-### LaTeX (.tex)
-
-```latex
-\documentclass{article}
-\title{Document Title}
-\begin{document}
-\section{Introduction}
-LaTeX content converted to legal markdown.
-\end{document}
 ```
 
 ### Plain Text (.txt)

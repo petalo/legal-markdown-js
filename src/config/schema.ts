@@ -59,7 +59,7 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
     styles: '.',
     input: '.',
     output: '.',
-    archive: '.',
+    archive: './processed',
     imports: [],
   },
   logging: {

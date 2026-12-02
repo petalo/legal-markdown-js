@@ -59,8 +59,8 @@ vi.mock('../../../../src/core/pipeline/string-transformations', () => ({
 }));
 
 vi.mock('../../../../src/core/parsers/force-commands-parser', () => ({
-  parseForceCommands: vi.fn(),
-  applyForceCommands: vi.fn(),
+  readForceCommands: vi.fn(),
+  describeIgnoredCommands: vi.fn(),
 }));
 
 // We do NOT mock template-loops so escapeTemplateUnderscores uses the real detectSyntaxType
