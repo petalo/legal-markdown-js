@@ -36,6 +36,7 @@
 
 import * as fs from 'fs';
 import { logger } from '../../utils/logger.js';
+import { MetadataExportError } from '../../errors/index.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
 import type { YamlValue } from '../../types.js';
@@ -102,11 +103,6 @@ export function exportMetadata(
     outputDir = process.cwd();
   }
 
-  // Create output directory if it doesn't exist
-  if (!fs.existsSync(outputDir)) {
-    fs.mkdirSync(outputDir, { recursive: true });
-  }
-
   // Process metadata for export (remove internal keys)
   const exportedMetadata = filterMetadataForExport(metadata);
 
@@ -122,23 +118,9 @@ export function exportMetadata(
       yamlPath = path.resolve(outputDir, 'metadata.yaml');
     }
 
-    try {
-      // Ensure directory exists
-      const yamlDir = path.dirname(yamlPath);
-      if (!fs.existsSync(yamlDir)) {
-        fs.mkdirSync(yamlDir, { recursive: true });
-      }
-
-      const yamlContent = yaml.dump(exportedMetadata);
-      fs.writeFileSync(yamlPath, yamlContent, 'utf8');
-      exportedFiles.push(yamlPath);
-      logger.debug(`Exported YAML metadata to: ${yamlPath}`);
-    } catch (error) {
-      logger.error(
-        'Error exporting YAML metadata:',
-        error instanceof Error ? error.message : String(error)
-      );
-    }
+    writeExport(yamlPath, yaml.dump(exportedMetadata));
+    exportedFiles.push(yamlPath);
+    logger.debug(`Exported YAML metadata to: ${yamlPath}`);
   }
 
   // Process JSON output if specified
@@ -147,26 +129,42 @@ export function exportMetadata(
       ? path.resolve(outputDir, jsonOutput)
       : path.resolve(outputDir, 'metadata.json');
 
-    try {
-      // Ensure directory exists
-      const jsonDir = path.dirname(jsonPath);
-      if (!fs.existsSync(jsonDir)) {
-        fs.mkdirSync(jsonDir, { recursive: true });
-      }
-
-      const jsonContent = JSON.stringify(exportedMetadata, null, 2);
-      fs.writeFileSync(jsonPath, jsonContent, 'utf8');
-      exportedFiles.push(jsonPath);
-      logger.debug(`Exported JSON metadata to: ${jsonPath}`);
-    } catch (error) {
-      logger.error(
-        'Error exporting JSON metadata:',
-        error instanceof Error ? error.message : String(error)
-      );
-    }
+    writeExport(jsonPath, JSON.stringify(exportedMetadata, null, 2));
+    exportedFiles.push(jsonPath);
+    logger.debug(`Exported JSON metadata to: ${jsonPath}`);
   }
 
   return { exportedFiles };
+}
+
+/**
+ * Writes one export file, creating its directory.
+ *
+ * @throws {MetadataExportError} naming the path when it cannot be written
+ */
+function writeExport(filePath: string, content: string): void {
+  try {
+    fs.mkdirSync(path.dirname(filePath), { recursive: true });
+    fs.writeFileSync(filePath, content, 'utf8');
+  } catch (error) {
+    throw new MetadataExportError(
+      `Cannot write metadata export "${filePath}": ${error instanceof Error ? error.message : String(error)}`,
+      filePath,
+      undefined,
+      { cause: error }
+    );
+  }
+}
+
+/** Drops, at any depth, the keys that start with `_`: they are internal to the processor. */
+function withoutInternalKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutInternalKeys);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([key]) => !key.startsWith('_'))
+      .map(([key, child]) => [key, withoutInternalKeys(child)])
+  );
 }
 
 /**
@@ -201,7 +199,10 @@ export function filterMetadataForExport(
   metadata: Record<string, YamlValue>
 ): Record<string, YamlValue> {
   // Deep clone the metadata to avoid modifying original
-  const result = JSON.parse(JSON.stringify(metadata));
+  const result = withoutInternalKeys(JSON.parse(JSON.stringify(metadata))) as Record<
+    string,
+    YamlValue
+  >;
 
   // Remove internal export configuration keys
   delete result['meta-yaml-output'];

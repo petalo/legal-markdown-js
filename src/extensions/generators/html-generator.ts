@@ -32,6 +32,7 @@ import { marked } from 'marked';
 import * as cheerio from 'cheerio';
 import * as fs from 'fs/promises';
 import { logger } from '../../utils/logger.js';
+import { InputReadError, LegalMarkdownError, PipelineError } from '../../errors/index.js';
 import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
 import type { MarkdownString, HtmlString } from '../../types/content-formats.js';
 import { isHtml } from '../../types/content-formats.js';
@@ -274,9 +275,12 @@ export class HtmlGenerator {
 
       return formattedHtml as HtmlString;
     } catch (error) {
-      logger.error('Error generating HTML', { error });
-      throw new Error(
-        `Failed to generate HTML: ${error instanceof Error ? error.message : String(error)}`
+      logger.debug('Error generating HTML', { error });
+      if (error instanceof LegalMarkdownError) throw error;
+      throw new PipelineError(
+        `Failed to generate HTML: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        { cause: error }
       );
     }
   }
@@ -332,7 +336,8 @@ export class HtmlGenerator {
    *
    * @private
    * @param {string} cssPath - Path to the CSS file to load
-   * @returns {Promise<string>} A promise that resolves to the CSS content, or empty string on error
+   * @returns {Promise<string>} A promise that resolves to the CSS content
+   * @throws {InputReadError} When the requested stylesheet cannot be read
    */
   private async loadCss(cssPath: string): Promise<string> {
     try {
@@ -340,8 +345,7 @@ export class HtmlGenerator {
       logger.debug('CSS file loaded', { cssPath, size: cssContent.length });
       return cssContent;
     } catch (error) {
-      logger.warn(`Failed to load CSS file: ${cssPath}`, { error });
-      return '';
+      throw new InputReadError(cssPath, error, 'stylesheet');
     }
   }
 

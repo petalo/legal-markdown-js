@@ -63,6 +63,7 @@ export class LegalMarkdownError extends Error {
    * @param {string} message - Human-readable error message
    * @param {string} code - Error code for programmatic handling
    * @param {Record<string, unknown>} [context] - Optional contextual data
+   * @param {ErrorOptions} [options] - Standard error options (`cause`)
    * @example
    * ```typescript
    * const error = new LegalMarkdownError(
@@ -72,8 +73,13 @@ export class LegalMarkdownError extends Error {
    * );
    * ```
    */
-  constructor(message: string, code: string, context?: Record<string, unknown>) {
-    super(message);
+  constructor(
+    message: string,
+    code: string,
+    context?: Record<string, unknown>,
+    options?: ErrorOptions
+  ) {
+    super(message, options);
     this.name = 'LegalMarkdownError';
     this.code = code;
     this.context = context;
@@ -200,8 +206,13 @@ export class MetadataExportError extends LegalMarkdownError {
    * @param {string} [exportPath] - Optional path where the export was attempted
    * @param {Record<string, unknown>} [context] - Optional contextual data like export format, permissions, etc.
    */
-  constructor(message: string, exportPath?: string, context?: Record<string, unknown>) {
-    super(message, 'METADATA_EXPORT_ERROR', { exportPath, ...context });
+  constructor(
+    message: string,
+    exportPath?: string,
+    context?: Record<string, unknown>,
+    options?: ErrorOptions
+  ) {
+    super(message, 'METADATA_EXPORT_ERROR', { exportPath, ...context }, options);
     this.name = 'MetadataExportError';
   }
 }
@@ -261,10 +272,32 @@ export class ProcessingError extends LegalMarkdownError {
    * @param {string} message - Human-readable error message describing the processing issue
    * @param {string} [processor] - Optional name of the processor that failed
    * @param {Record<string, unknown>} [context] - Optional contextual data like processing stage, affected items, etc.
+   * @param {ErrorOptions & { code?: string }} [options] - Standard error options (`cause`) and, for subclasses, their code
    */
-  constructor(message: string, processor?: string, context?: Record<string, unknown>) {
-    super(message, 'PROCESSING_ERROR', { processor, ...context });
+  constructor(
+    message: string,
+    processor?: string,
+    context?: Record<string, unknown>,
+    options?: ErrorOptions & { code?: string }
+  ) {
+    super(message, options?.code ?? 'PROCESSING_ERROR', { processor, ...context }, options);
     this.name = 'ProcessingError';
+  }
+}
+
+/**
+ * Error thrown when a template cannot be rendered: legacy syntax, a malformed
+ * expression, an unknown helper or a helper that fails.
+ *
+ * @example
+ * ```typescript
+ * throw new TemplateError('Missing helper: "shout"');
+ * ```
+ */
+export class TemplateError extends ProcessingError {
+  constructor(message: string, context?: Record<string, unknown>, options?: ErrorOptions) {
+    super(message, 'template', context, { ...options, code: 'TEMPLATE_ERROR' });
+    this.name = 'TemplateError';
   }
 }
 
@@ -277,8 +310,8 @@ export class ProcessingError extends LegalMarkdownError {
  * ```
  */
 export class PipelineError extends LegalMarkdownError {
-  constructor(message: string, context?: Record<string, unknown>) {
-    super(message, 'PIPELINE_ERROR', context);
+  constructor(message: string, context?: Record<string, unknown>, options?: ErrorOptions) {
+    super(message, 'PIPELINE_ERROR', context, options);
     this.name = 'PipelineError';
   }
 }
@@ -355,4 +388,88 @@ export class OutputCollisionError extends LegalMarkdownError {
     );
     this.name = 'OutputCollisionError';
   }
+}
+
+/** Short reason of an unknown error, without assuming it is an `Error`. */
+function reasonOf(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
+
+/**
+ * Error thrown when an input that exists cannot be read (a directory, no
+ * permission), or when an explicitly requested stylesheet cannot be loaded.
+ *
+ * @example
+ * ```typescript
+ * throw new InputReadError('/docs/contract.css', cause, 'stylesheet');
+ * ```
+ */
+export class InputReadError extends LegalMarkdownError {
+  /**
+   * @param {string} filePath - The file that could not be read
+   * @param {unknown} cause - The underlying error
+   * @param {string} [kind='file'] - What the file is, for the message
+   */
+  constructor(filePath: string, cause: unknown, kind: string = 'file') {
+    super(
+      `Cannot read ${kind} "${filePath}": ${reasonOf(cause)}`,
+      'INPUT_READ_ERROR',
+      { filePath, kind },
+      { cause }
+    );
+    this.name = 'InputReadError';
+  }
+}
+
+/**
+ * Error thrown when an output file or its directory cannot be written.
+ *
+ * @example
+ * ```typescript
+ * throw new OutputWriteError('/docs/out.pdf', cause);
+ * ```
+ */
+export class OutputWriteError extends LegalMarkdownError {
+  /**
+   * @param {string} outputPath - The output that could not be written
+   * @param {unknown} cause - The underlying error
+   */
+  constructor(outputPath: string, cause: unknown) {
+    super(
+      `Cannot write output "${outputPath}": ${reasonOf(cause)}`,
+      'OUTPUT_WRITE_ERROR',
+      { outputPath },
+      { cause }
+    );
+    this.name = 'OutputWriteError';
+  }
+}
+
+/**
+ * Error thrown in strict mode when the document was generated but some fields
+ * or cross-references have no value.
+ *
+ * @example
+ * ```typescript
+ * throw new UnresolvedFieldsError(['client.name']);
+ * ```
+ */
+export class UnresolvedFieldsError extends LegalMarkdownError {
+  /** Fields left unresolved, as listed in the processing result */
+  public readonly fields: string[];
+
+  /**
+   * @param {string[]} fields - Fields left unresolved
+   */
+  constructor(fields: string[]) {
+    super(describeUnresolvedFields(fields), 'UNRESOLVED_FIELDS', { fields });
+    this.name = 'UnresolvedFieldsError';
+    this.fields = fields;
+  }
+}
+
+/** One-line summary of the unresolved fields of a document. */
+export function describeUnresolvedFields(fields: string[]): string {
+  const noun = fields.length === 1 ? 'unresolved field' : 'unresolved fields';
+  return `${fields.length} ${noun}: ${fields.join(', ')}`;
 }

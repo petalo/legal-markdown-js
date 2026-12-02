@@ -106,7 +106,7 @@ Content for stdout.`;
         await execAsync(`node ${cliPath} "${nonexistentPath}"`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
-        expect(error.code).toBe(1);
+        expect(error.code).toBe(3);
         expect(error.stderr).toContain('File not found:');
       }
     });
@@ -436,7 +436,7 @@ Cross reference: |client|
         await execAsync(`node ${cliPath}`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
-        expect(error.code).toBe(1);
+        expect(error.code).toBe(2);
         expect(error.stderr).toContain('Input file is required');
       }
     });
@@ -448,7 +448,7 @@ Cross reference: |client|
         await execAsync(`node ${cliPath} "${invalidPath}"`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
-        expect(error.code).toBe(1);
+        expect(error.code).toBe(3);
         expect(error.stderr).toContain('File not found:');
       }
     });
@@ -470,8 +470,8 @@ Content with invalid YAML.`;
         throw new Error('Should have thrown an error');
       } catch (error: any) {
         // Check if the command failed (error.code is the exit code)
-        expect(error.code || error.exitCode).toBe(1);
-        expect(error.stderr || error.message).toContain('Error');
+        expect(error.code || error.exitCode).toBe(5);
+        expect(error.stderr).toContain('[error] YAML_PARSING_ERROR');
       }
     });
   });

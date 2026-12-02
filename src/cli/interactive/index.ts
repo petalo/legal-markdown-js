@@ -42,6 +42,7 @@ import {
   applyForceCommands,
 } from '../../core/parsers/force-commands-parser.js';
 import { CliService } from '../service.js';
+import { exitCodeFor, formatCliError } from '../exit-codes.js';
 import * as path from 'path';
 import { RESOLVED_PATHS } from '../../constants/index.js';
 import { getPackageVersion } from '../../utils/package-resources.js';
@@ -138,7 +139,9 @@ async function continueInteractiveFlow(inputFile: string): Promise<void> {
         return;
       }
     }
-  } catch {
+  } catch (error) {
+    // CliService only throws: without this line the cause would be lost
+    console.error(chalk.red(formatCliError(error)));
     // If there's any error parsing force commands, continue with normal flow
     console.log(
       chalk.gray('No force commands found or error parsing. Continuing with interactive mode...\n')
@@ -226,7 +229,7 @@ async function runInteractiveMode(): Promise<void> {
     }
 
     console.log(formatErrorMessage(error instanceof Error ? error.message : String(error)));
-    process.exit(1);
+    process.exit(exitCodeFor(error));
   }
 }
 

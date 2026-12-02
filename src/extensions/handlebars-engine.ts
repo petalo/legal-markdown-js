@@ -11,6 +11,7 @@
 import Handlebars from 'handlebars';
 import { extensionHelpers } from './helpers/index.js';
 import { coreHelpers } from '../core/helpers/index.js';
+import { TemplateError } from '../errors/index.js';
 import { fieldSpan } from './tracking/field-span.js';
 import {
   isFieldTrackingEnabled,
@@ -834,6 +835,7 @@ export { resolveLocaleArg as _resolveLocaleArg };
  * @param template - The Handlebars template string
  * @param data - The data context for template rendering
  * @returns Rendered template string
+ * @throws {TemplateError} When the template does not parse or a helper fails
  *
  * @example
  * ```typescript
@@ -846,10 +848,17 @@ export { resolveLocaleArg as _resolveLocaleArg };
  */
 export function compileHandlebarsTemplate(template: string, data: Record<string, any>): string {
   indexHelperInvocations(template);
-  const compiledTemplate = handlebarsInstance.compile(template);
   try {
+    const compiledTemplate = handlebarsInstance.compile(template);
     const rendered = compiledTemplate(data);
     return typeof rendered === 'string' ? rendered : String(rendered);
+  } catch (error) {
+    if (error instanceof TemplateError) throw error;
+    throw new TemplateError(
+      `Template error: ${error instanceof Error ? error.message : String(error)}`,
+      undefined,
+      { cause: error }
+    );
   } finally {
     clearHelperInvocationInfo();
   }

@@ -299,7 +299,7 @@ describe('PDF Logo Detection System', () => {
       expect(mockedFs.readFile).toHaveBeenCalledWith(testCssPath, 'utf8');
     });
 
-    it('should handle logo detection errors gracefully', async () => {
+    it('should fail when the explicit stylesheet cannot be read', async () => {
       // Mock CSS file read error
       mockedFs.readFile.mockRejectedValue(new Error('CSS file not found'));
 
@@ -310,13 +310,12 @@ describe('PDF Logo Detection System', () => {
         },
       }));
 
-      const result = await pdfGenerator.generatePdf(mockMarkdownContent, mockOutputPath, {
-        cssPath: testCssPath,
-        format: 'A4',
-      });
-
-      expect(result).toBeInstanceOf(Buffer);
-      // Should continue with PDF generation despite logo error
+      await expect(
+        pdfGenerator.generatePdf(mockMarkdownContent, mockOutputPath, {
+          cssPath: testCssPath,
+          format: 'A4',
+        })
+      ).rejects.toMatchObject({ code: 'INPUT_READ_ERROR' });
     });
 
     it('should use manual templates when provided', async () => {

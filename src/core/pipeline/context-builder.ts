@@ -65,7 +65,7 @@ export async function buildProcessingContext(
   }
 
   // Step 1: Parse YAML frontmatter
-  const { content, metadata } = parseYamlFrontMatter(rawContent, false);
+  const { content, metadata } = parseYamlFrontMatter(rawContent, cliOptions.throwOnYamlError);
 
   if (cliOptions.debug) {
     logger.debug('Parsed YAML frontmatter', {

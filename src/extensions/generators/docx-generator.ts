@@ -15,6 +15,7 @@ import {
   type IPageSizeAttributes,
 } from 'docx';
 import { logger } from '../../utils/logger.js';
+import { InputReadError, OutputWriteError } from '../../errors/index.js';
 import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
 import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
@@ -99,11 +100,7 @@ async function readCssFile(cssPath: string | undefined): Promise<string> {
   try {
     return await fs.readFile(cssPath, 'utf8');
   } catch (error) {
-    logger.warn('Could not load CSS for DOCX generation', {
-      cssPath,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return '';
+    throw new InputReadError(cssPath, error, 'stylesheet');
   }
 }
 
@@ -313,9 +310,6 @@ export class DocxGenerator {
     outputPath: string,
     options: DocxGeneratorOptions = {}
   ): Promise<Buffer> {
-    const outputDir = path.dirname(outputPath);
-    await fs.mkdir(outputDir, { recursive: true });
-
     const cssBundle = await resolveCssBundle(options);
     const stylePreset = adaptCssToDocxStyles(cssBundle.combined);
     const includeHighlighting = options.includeHighlighting ?? false;
@@ -370,7 +364,12 @@ export class DocxGenerator {
     });
 
     const buffer = await Packer.toBuffer(document);
-    await fs.writeFile(outputPath, buffer);
+    try {
+      await fs.mkdir(path.dirname(outputPath), { recursive: true });
+      await fs.writeFile(outputPath, buffer);
+    } catch (error) {
+      throw new OutputWriteError(outputPath, error);
+    }
 
     logger.info('DOCX generated successfully', {
       outputPath,

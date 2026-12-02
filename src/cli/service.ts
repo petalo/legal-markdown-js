@@ -33,7 +33,13 @@
 import { processLegalMarkdown } from '../extensions/remark/legal-markdown-processor.js';
 import { LegalMarkdownOptions } from '../types.js';
 import { readFileSync, writeFileSync, resolveFilePath } from '../utils/index.js';
-import { LegalMarkdownError, FileNotFoundError, PdfDependencyError } from '../errors/index.js';
+import {
+  describeUnresolvedFields,
+  FileNotFoundError,
+  LegalMarkdownError,
+  UnresolvedFieldsError,
+} from '../errors/index.js';
+import { logger } from '../utils/logger.js';
 import { assertOutputsAreNotInput } from '../utils/output-guard.js';
 import {
   extractForceCommands,
@@ -71,6 +77,8 @@ export interface CliOptions extends LegalMarkdownOptions {
   output?: string;
   /** Enable verbose logging */
   verbose?: boolean;
+  /** Fail, after writing the outputs, when fields are left unresolved */
+  strict?: boolean;
   /** Suppress success output messages */
   silent?: boolean;
   /** Generate PDF output */
@@ -114,6 +122,8 @@ export interface CliOptions extends LegalMarkdownOptions {
  */
 export class CliService {
   private options: CliOptions;
+  /** Fields the last processed document left unresolved */
+  private unresolvedFields: string[] = [];
 
   /**
    * Creates a new CLI service instance
@@ -172,118 +182,44 @@ export class CliService {
    * @throws {LegalMarkdownError} When processing fails
    */
   public async processFile(inputPath: string, outputPath?: string): Promise<void> {
-    try {
-      this.log(`Processing file: ${inputPath}`, 'info');
+    this.log(`Processing file: ${inputPath}`, 'info');
 
-      const resolvedInputPath = resolveFilePath(this.options.basePath, inputPath);
+    const resolvedInputPath = resolveFilePath(this.options.basePath, inputPath);
 
-      // Check if file exists before trying to read it
-      if (!fs.existsSync(resolvedInputPath)) {
-        throw new FileNotFoundError(resolvedInputPath);
-      }
-
-      const content = readFileSync(resolvedInputPath);
-
-      // Use the directory of the input file as the basePath for imports
-      const inputDir = path.dirname(resolvedInputPath);
-
-      // Process force commands and update options FIRST
-      const effectiveOptions = this.processForceCommands(content, {
-        ...this.options,
-        basePath: inputDir,
-        enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
-      });
-
-      // A metadata export is written while the document is processed: make sure it
-      // is not the source either, before anything runs.
-      if (effectiveOptions.exportMetadata && effectiveOptions.exportPath) {
-        // The exporter takes the path as given, relative to the cwd
-        assertOutputsAreNotInput(resolvedInputPath, [path.resolve(effectiveOptions.exportPath)]);
-      }
-
-      // Determine output format using effective options (after force commands)
-      if (effectiveOptions.pdf || effectiveOptions.html || effectiveOptions.docx) {
-        await this.generateFormattedOutputWithOptions(
-          content,
-          inputPath,
-          outputPath,
-          effectiveOptions
-        );
-      } else {
-        this.log('Using remark-based processor', 'info');
-        const result = await processLegalMarkdown(content, {
-          basePath: effectiveOptions.basePath,
-          enableFieldTracking: effectiveOptions.enableFieldTracking,
-          debug: effectiveOptions.debug,
-          yamlOnly: effectiveOptions.yamlOnly,
-          noHeaders: effectiveOptions.noHeaders,
-          noClauses: effectiveOptions.noClauses,
-          noReferences: effectiveOptions.noReferences,
-          noImports: effectiveOptions.noImports,
-          noMixins: effectiveOptions.noMixins,
-          noReset: effectiveOptions.noReset,
-          noIndent: false,
-          throwOnYamlError: effectiveOptions.throwOnYamlError,
-          exportMetadata: effectiveOptions.exportMetadata,
-          exportFormat: effectiveOptions.exportFormat,
-          exportPath: effectiveOptions.exportPath,
-          importTracing: effectiveOptions.importTracing,
-          validateImportTypes: effectiveOptions.validateImportTypes,
-          logImportOperations: effectiveOptions.logImportOperations,
-          astFieldTracking: effectiveOptions.astFieldTracking,
-          logicBranchHighlighting: effectiveOptions.logicBranchHighlighting,
-        });
-
-        if (outputPath) {
-          const resolvedOutputPath = this.resolveOutputPath(outputPath);
-          assertOutputsAreNotInput(resolvedInputPath, [resolvedOutputPath]);
-          writeFileSync(resolvedOutputPath, result.content);
-          this.log(`Output written to: ${resolvedOutputPath}`, 'success');
-          console.error('Successfully processed');
-        } else {
-          console.log(result.content);
-        }
-
-        if (result.exportedFiles && result.exportedFiles.length > 0) {
-          this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'info');
-        }
-
-        if (result.metadata && this.options.verbose) {
-          this.log('Metadata:', 'info');
-          console.error(JSON.stringify(result.metadata, null, 2));
-        }
-
-        // Archive source file if requested
-        await this.handleArchiving(resolvedInputPath, content, result.content);
-      }
-    } catch (error) {
-      this.handleError(error);
-      throw error; // Re-throw to allow CLI to handle exit codes
+    // Check if file exists before trying to read it
+    if (!fs.existsSync(resolvedInputPath)) {
+      throw new FileNotFoundError(resolvedInputPath);
     }
-  }
 
-  /**
-   * Processes content directly without file I/O
-   *
-   * @param {string} content - The content to process
-   * @returns {Promise<string>} The processed content
-   * @throws {LegalMarkdownError} When processing fails
-   */
-  public async processContent(content: string): Promise<string> {
-    try {
-      // Process force commands and update options
-      const effectiveOptions = this.processForceCommands(content, {
-        ...this.options,
-        enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
-      });
+    const content = readFileSync(resolvedInputPath);
 
-      // Handle auto-populate headers mode
-      if (effectiveOptions.autoPopulateHeaders) {
-        const { autoPopulateYamlFrontMatter } =
-          await import('../core/yaml/yaml-auto-population.js');
-        return autoPopulateYamlFrontMatter(content);
-      }
+    // Use the directory of the input file as the basePath for imports
+    const inputDir = path.dirname(resolvedInputPath);
 
+    // Process force commands and update options FIRST
+    const effectiveOptions = this.processForceCommands(content, {
+      ...this.options,
+      basePath: inputDir,
+      enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
+    });
+
+    // A metadata export is written while the document is processed: make sure it
+    // is not the source either, before anything runs.
+    if (effectiveOptions.exportMetadata && effectiveOptions.exportPath) {
+      // The exporter takes the path as given, relative to the cwd
+      assertOutputsAreNotInput(resolvedInputPath, [path.resolve(effectiveOptions.exportPath)]);
+    }
+
+    // Determine output format using effective options (after force commands)
+    if (effectiveOptions.pdf || effectiveOptions.html || effectiveOptions.docx) {
+      await this.generateFormattedOutputWithOptions(
+        content,
+        inputPath,
+        outputPath,
+        effectiveOptions
+      );
+    } else {
+      this.log('Using remark-based processor', 'info');
       const result = await processLegalMarkdown(content, {
         basePath: effectiveOptions.basePath,
         enableFieldTracking: effectiveOptions.enableFieldTracking,
@@ -307,11 +243,78 @@ export class CliService {
         logicBranchHighlighting: effectiveOptions.logicBranchHighlighting,
       });
 
-      return result.content;
-    } catch (error) {
-      this.handleError(error);
-      throw error;
+      if (outputPath) {
+        const resolvedOutputPath = this.resolveOutputPath(outputPath);
+        assertOutputsAreNotInput(resolvedInputPath, [resolvedOutputPath]);
+        writeFileSync(resolvedOutputPath, result.content);
+        this.log(`Output written to: ${resolvedOutputPath}`, 'success');
+        console.error('Successfully processed');
+      } else {
+        console.log(result.content);
+      }
+
+      if (result.exportedFiles && result.exportedFiles.length > 0) {
+        this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'info');
+      }
+
+      if (result.metadata && this.options.verbose) {
+        this.log('Metadata:', 'info');
+        console.error(JSON.stringify(result.metadata, null, 2));
+      }
+
+      this.unresolvedFields = result.unresolvedFields ?? [];
+      this.reportUnresolvedFields();
+
+      // Archive source file if requested
+      await this.handleArchiving(resolvedInputPath, content, result.content);
     }
+  }
+
+  /**
+   * Processes content directly without file I/O
+   *
+   * @param {string} content - The content to process
+   * @returns {Promise<string>} The processed content
+   * @throws {LegalMarkdownError} When processing fails
+   */
+  public async processContent(content: string): Promise<string> {
+    // Process force commands and update options
+    const effectiveOptions = this.processForceCommands(content, {
+      ...this.options,
+      enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
+    });
+
+    // Handle auto-populate headers mode
+    if (effectiveOptions.autoPopulateHeaders) {
+      const { autoPopulateYamlFrontMatter } = await import('../core/yaml/yaml-auto-population.js');
+      return autoPopulateYamlFrontMatter(content);
+    }
+
+    const result = await processLegalMarkdown(content, {
+      basePath: effectiveOptions.basePath,
+      enableFieldTracking: effectiveOptions.enableFieldTracking,
+      debug: effectiveOptions.debug,
+      yamlOnly: effectiveOptions.yamlOnly,
+      noHeaders: effectiveOptions.noHeaders,
+      noClauses: effectiveOptions.noClauses,
+      noReferences: effectiveOptions.noReferences,
+      noImports: effectiveOptions.noImports,
+      noMixins: effectiveOptions.noMixins,
+      noReset: effectiveOptions.noReset,
+      noIndent: false,
+      throwOnYamlError: effectiveOptions.throwOnYamlError,
+      exportMetadata: effectiveOptions.exportMetadata,
+      exportFormat: effectiveOptions.exportFormat,
+      exportPath: effectiveOptions.exportPath,
+      importTracing: effectiveOptions.importTracing,
+      validateImportTypes: effectiveOptions.validateImportTypes,
+      logImportOperations: effectiveOptions.logImportOperations,
+      astFieldTracking: effectiveOptions.astFieldTracking,
+      logicBranchHighlighting: effectiveOptions.logicBranchHighlighting,
+    });
+
+    this.unresolvedFields = result.unresolvedFields ?? [];
+    return result.content;
   }
 
   /**
@@ -408,6 +411,8 @@ export class CliService {
       noIndent: true, // Force noIndent for HTML/PDF/DOCX generation
     });
 
+    this.unresolvedFields = processedResult.unresolvedFields ?? [];
+
     // PHASE 3: Generate all formats from cached result (NO re-processing!)
     // IMPORTANT: Use context.options instead of options parameter
     // because force-commands may have modified values (e.g. highlight, pdf, html, css)
@@ -444,6 +449,7 @@ export class CliService {
         await generateAllFormats(processedResult, { ...formatGenerationOptions, html: false });
       }
       process.stdout.write(rendered.normal);
+      this.reportUnresolvedFields();
       return;
     }
 
@@ -451,6 +457,8 @@ export class CliService {
 
     // Show generated files
     this.showGeneratedFiles(formatResult.generatedFiles, formatGenerationOptions.highlight);
+
+    this.reportUnresolvedFields();
 
     // Archive source file if requested (reuse processed content from Phase 2)
     await this.handleArchiving(resolvedInputPath, content, processedResult.content);
@@ -582,39 +590,17 @@ export class CliService {
   }
 
   /**
-   * Handles and formats errors for user display
+   * Closes a run: reports the fields the document left unresolved.
    *
-   * @private
-   * @param {unknown} error - The error to handle
-   * @returns {void}
+   * Called once the outputs are written; after `processContent`, by whoever
+   * writes the content. In strict mode the report is an error, otherwise a warning.
+   *
+   * @throws {UnresolvedFieldsError} With `strict` and at least one unresolved field
    */
-  private handleError(error: unknown): void {
-    if (error instanceof PdfDependencyError) {
-      this.log('PDF support is not currently installed.', 'error');
-      console.error(chalk.cyan('Install with: npm install puppeteer'));
-      console.error(
-        chalk.cyan(
-          'Or install Chrome/Chromium/Edge/Brave/Arc and use --pdf-connector=system-chrome'
-        )
-      );
-      console.error(chalk.cyan('Or install WeasyPrint and use --pdf-connector=weasyprint'));
-      return;
-    }
-
-    if (error instanceof LegalMarkdownError) {
-      this.log(`${error.name}: ${error.message}`, 'error');
-      if (error.context && this.options.verbose) {
-        console.error('Context:', error.context);
-      }
-    } else if (error instanceof Error) {
-      this.log(`Error: ${error.message}`, 'error');
-    } else {
-      this.log(`Unexpected error: ${String(error)}`, 'error');
-    }
-
-    if (this.options.debug) {
-      console.error(error);
-    }
+  public reportUnresolvedFields(): void {
+    if (this.unresolvedFields.length === 0) return;
+    if (this.options.strict) throw new UnresolvedFieldsError(this.unresolvedFields);
+    logger.warn(describeUnresolvedFields(this.unresolvedFields));
   }
 
   /**
@@ -668,6 +654,8 @@ export class CliService {
 
       return updatedOptions;
     } catch (error) {
+      // The document itself is unusable: report that, once
+      if (error instanceof LegalMarkdownError) throw error;
       const errorMessage = error instanceof Error ? error.message : String(error);
       this.log(`Error processing force commands: ${errorMessage}`, 'warn');
       return baseOptions;

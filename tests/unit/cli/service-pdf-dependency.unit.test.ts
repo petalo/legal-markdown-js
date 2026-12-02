@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { formatCliError } from '../../../src/cli/exit-codes';
 import { PdfDependencyError } from '../../../src/errors';
 
 vi.mock('../../../src/extensions/generators/pdf-connectors', async () => {
@@ -20,17 +21,14 @@ describe('CliService PDF dependency handling', () => {
     ).rejects.toBeInstanceOf(PdfDependencyError);
   });
 
-  it('prints friendly install instructions for PdfDependencyError', () => {
-    const service = new CliService({});
-    const consoleSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  it('reports the cause of the error on one line', () => {
+    const error = new PdfDependencyError('Requested PDF connector "weasyprint" is not available.');
 
-    (service as any).handleError(new PdfDependencyError());
-
-    const output = consoleSpy.mock.calls.flat().join('\n');
-    expect(output).toContain('npm install puppeteer');
-    expect(output).toContain('--pdf-connector=system-chrome');
-    expect(output).toContain('--pdf-connector=weasyprint');
-
-    consoleSpy.mockRestore();
+    expect(formatCliError(error)).toBe(
+      '[error] PIPELINE_ERROR: Requested PDF connector "weasyprint" is not available.'
+    );
+    expect(formatCliError(new PdfDependencyError('No backend.\n  - one\n  - two'))).toBe(
+      '[error] PIPELINE_ERROR: No backend. - one - two'
+    );
   });
 });

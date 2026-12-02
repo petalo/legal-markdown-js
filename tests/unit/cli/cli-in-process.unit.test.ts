@@ -180,14 +180,14 @@ describe('legal-md: errors', () => {
   it('requires an input file', async () => {
     const result = await run([]);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain('Input file is required');
   });
 
   it('reports a missing input file with the looked-in path', async () => {
     const result = await run([file('missing.md'), '--stdout']);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(3);
     expect(result.stderr).toContain('File not found');
     expect(result.stderr).toContain('missing.md');
   });
@@ -196,7 +196,7 @@ describe('legal-md: errors', () => {
     const input = write('contract.md', CONTRACT);
     const result = await run([input, '--docx', '--stdout']);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain('--docx cannot be used with --stdout');
   });
 
@@ -204,7 +204,7 @@ describe('legal-md: errors', () => {
     const input = write('contract.md', CONTRACT);
     const result = await run([input, file('out.pdf'), '--pdf', '--pdf-connector', 'nope']);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain('Invalid --pdf-connector value');
   });
 });
@@ -244,14 +244,14 @@ describe('legal-md --stdin', () => {
   it('requires an output path for HTML without --stdout', async () => {
     const result = await run(['--stdin', '--html'], CONTRACT);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain('Output file is required');
   });
 
   it('rejects binary formats with --stdout', async () => {
     const result = await run(['--stdin', '--stdout', '--pdf'], CONTRACT);
 
-    expect(result.exitCode).toBe(1);
+    expect(result.exitCode).toBe(2);
     expect(result.stderr).toContain('binary formats cannot be used with --stdout');
   });
 });
@@ -320,19 +320,19 @@ describe('legal-md config', () => {
 
   it('fails for a missing key, a missing value and an unknown action', async () => {
     const noKey = await run(['config', 'get']);
-    expect(noKey.exitCode).toBe(1);
+    expect(noKey.exitCode).toBe(2);
     expect(noKey.stderr).toContain('key is required');
 
     const unknown = await run(['config', 'get', 'nope.nope']);
-    expect(unknown.exitCode).toBe(1);
+    expect(unknown.exitCode).toBe(2);
     expect(unknown.stderr).toContain('key not found');
 
     const noValue = await run(['config', 'set', 'logging.level']);
-    expect(noValue.exitCode).toBe(1);
+    expect(noValue.exitCode).toBe(2);
     expect(noValue.stderr).toContain('key and value are required');
 
     const bad = await run(['config', 'frobnicate']);
-    expect(bad.exitCode).toBe(1);
+    expect(bad.exitCode).toBe(2);
     expect(bad.stderr).toContain("unsupported action 'frobnicate'");
   });
 });

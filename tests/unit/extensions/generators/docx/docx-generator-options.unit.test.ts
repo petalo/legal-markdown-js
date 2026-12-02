@@ -175,10 +175,13 @@ describe('CSS-driven styles', () => {
     expect(styles).toContain('123456');
   });
 
-  it('survives a missing stylesheet and still produces a document', async () => {
-    const { part } = await generate('<p>still here</p>', { cssPath: path.join(dir, 'nope.css') });
-
-    expect(await part('word/document.xml')).toContain('still here');
+  it('fails on a missing stylesheet, naming it', async () => {
+    await expect(
+      generate('<p>still here</p>', { cssPath: path.join(dir, 'nope.css') })
+    ).rejects.toMatchObject({
+      code: 'INPUT_READ_ERROR',
+      message: expect.stringContaining('nope.css'),
+    });
   });
 
   it('survives malformed CSS', async () => {

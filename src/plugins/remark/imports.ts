@@ -49,6 +49,7 @@ import {
 import type { PluginMetadata } from './types.js';
 import { ProcessingPhase } from './types.js';
 import { logger } from '../../utils/logger.js';
+import { reportWarning, type PluginFile } from './diagnostics.js';
 
 /**
  * Options for the remark imports plugin
@@ -111,6 +112,9 @@ interface ImportDirective {
  * Import processing context
  */
 interface ImportContext {
+  /** File being processed, which collects the warnings */
+  file?: PluginFile;
+
   /** Current import depth */
   depth: number;
 
@@ -212,7 +216,7 @@ export const remarkImports: Plugin<[RemarkImportsOptions], Root> = options => {
     importStack = [],
   } = options;
 
-  return async (tree: Root) => {
+  return async (tree: Root, file?: PluginFile) => {
     const startTime = Date.now();
 
     if (debug) {
@@ -228,6 +232,7 @@ export const remarkImports: Plugin<[RemarkImportsOptions], Root> = options => {
     }
 
     const context: ImportContext = {
+      file,
       depth: importStack.length,
       maxDepth,
       basePath,
@@ -438,7 +443,8 @@ async function processImportDirectiveToAST(
   context: ImportContext
 ): Promise<Content[]> {
   if (context.depth >= context.maxDepth) {
-    logger.warn(
+    reportWarning(
+      context.file,
       `Maximum import depth (${context.maxDepth}) reached for file "${directive.filePath}"`
     );
     // Return the original directive as text
@@ -452,7 +458,7 @@ async function processImportDirectiveToAST(
 
   // Check for circular imports
   if (context.importStack.includes(canonicalPath)) {
-    logger.warn(`Circular import detected: ${canonicalPath}`);
+    reportWarning(context.file, `Circular import detected: ${canonicalPath}`);
     return [{ type: 'text', value: directive.fullMatch }];
   }
 
@@ -464,7 +470,7 @@ async function processImportDirectiveToAST(
   const fileContent = loadFileContent(canonicalPath, context);
 
   if (!fileContent) {
-    logger.warn(`Import file not found: ${directive.filePath}`);
+    reportWarning(context.file, `Import file not found: ${directive.filePath}`);
     return [{ type: 'text', value: directive.fullMatch }];
   }
 
