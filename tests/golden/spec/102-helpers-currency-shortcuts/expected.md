@@ -32,6 +32,6 @@ The following should produce equivalent results:
 
 ## With math expressions
 
-Total with VAT: 21,780.60 €
+Total with VAT: 21,780.61 €
 
 Quarterly fee: $4,500.13

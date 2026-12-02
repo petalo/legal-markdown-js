@@ -56,7 +56,7 @@ columns is a spec fixture with a snapshot twin.
 | `90-real-nda`                          | Real-world mutual NDA                                                     | green                      | -                   |
 | `91-real-employment-contract`          | Real-world employment contract: imports, cross-references, nine levels    | -                          | recorded            |
 | `92-helpers-string`                    | String helpers                                                            | green                      | -                   |
-| `93-helpers-number`                    | Number helpers                                                            | expected failure until T33 | recorded            |
+| `93-helpers-number`                    | Number helpers                                                            | green                      | recorded            |
 | `94-helpers-date`                      | Date helpers                                                              | green                      | -                   |
 | `95-helpers-math`                      | Math helpers with tracking                                                | green                      | -                   |
 | `96-helpers-comparison`                | Comparison and logic helpers                                              | green                      | -                   |

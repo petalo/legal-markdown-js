@@ -30,11 +30,149 @@
  */
 
 import { getConfig } from '../../config/index.js';
+import { TemplateError } from '../../errors/index.js';
 
-function parseNumber(value: string | number): number {
+/** Declared format of a number written as text. */
+export type NumberInputFormat = 'en' | 'eu';
+
+const INPUT_FORMAT_ALIASES: Record<string, NumberInputFormat> = {
+  en: 'en',
+  us: 'en',
+  english: 'en',
+  eu: 'eu',
+  european: 'eu',
+  es: 'eu',
+  de: 'eu',
+};
+
+/** Resolves the `inputFormat` a template declares (`"en"`, `"us"`, `"eu"`, `"european"`...). */
+export function normalizeInputFormat(format: unknown): NumberInputFormat | undefined {
+  if (format === undefined || format === null || format === '') return undefined;
+  const resolved = INPUT_FORMAT_ALIASES[String(format).trim().toLowerCase()];
+  if (!resolved) {
+    throw new TemplateError(
+      `Unknown inputFormat "${String(format)}". Use "en" (1,234.56) or "eu" (1.234,56).`
+    );
+  }
+  return resolved;
+}
+
+function ambiguousNumber(text: string): never {
+  throw new TemplateError(
+    `Ambiguous number "${text}": it could use "." or "," as the thousands separator. ` +
+      `Declare the format with inputFormat="en" (1,234.56) or inputFormat="eu" (1.234,56), ` +
+      `or pass a number.`
+  );
+}
+
+/** Reads `body` strictly with the given separators; NaN when it does not fit. */
+function readWithSeparators(
+  sign: string,
+  body: string,
+  thousands: string,
+  decimal: string
+): number {
+  const halves = body.split(decimal);
+  if (halves.length > 2) return NaN;
+  const [intPart, fracPart] = halves;
+  const groups = intPart.split(thousands);
+  const groupsOk =
+    groups.length === 1
+      ? /^\d+$/.test(intPart)
+      : /^\d{1,3}$/.test(groups[0]) && groups.slice(1).every(g => /^\d{3}$/.test(g));
+  if (!groupsOk || (fracPart !== undefined && !/^\d+$/.test(fracPart))) return NaN;
+  return parseFloat(`${sign}${groups.join('')}${fracPart !== undefined ? '.' + fracPart : ''}`);
+}
+
+/**
+ * Reads a number from text without guessing. A string is read in the declared
+ * format; without one it is accepted only when its reading is unique.
+ * Returns NaN when the text is not a number at all.
+ */
+function parseNumericString(raw: string, format?: NumberInputFormat): number {
+  const text = raw.trim().replace(/[\s\u00a0\u202f]/g, '');
+  const match = /^([+-]?)([\d.,]+)$/.exec(text);
+  if (!match || !/\d/.test(match[2])) return NaN;
+  const [, sign, body] = match;
+
+  if (format) {
+    return format === 'eu'
+      ? readWithSeparators(sign, body, '.', ',')
+      : readWithSeparators(sign, body, ',', '.');
+  }
+
+  const lastDot = body.lastIndexOf('.');
+  const lastComma = body.lastIndexOf(',');
+  if (lastDot >= 0 && lastComma >= 0) {
+    // Both present: the last one is the decimal separator.
+    return lastDot > lastComma
+      ? readWithSeparators(sign, body, ',', '.')
+      : readWithSeparators(sign, body, '.', ',');
+  }
+  const sep = lastDot >= 0 ? '.' : lastComma >= 0 ? ',' : '';
+  if (!sep) return parseFloat(sign + body);
+
+  const parts = body.split(sep);
+  if (parts.length > 2) {
+    // A repeated separator can only be a thousands separator.
+    return sep === ','
+      ? readWithSeparators(sign, body, ',', '.')
+      : readWithSeparators(sign, body, '.', ',');
+  }
+  const [intPart, fracPart] = parts;
+  if (fracPart.length === 3 && /^[1-9]\d{0,2}$/.test(intPart)) ambiguousNumber(raw.trim());
+  return readWithSeparators(sign, `${intPart}.${fracPart}`, sep === ',' ? '.' : ',', '.');
+}
+
+function parseNumber(value: string | number, format?: NumberInputFormat): number {
   if (typeof value === 'number') return value;
-  const cleaned = String(value).replace(/[,\s]/g, '');
-  return parseFloat(cleaned);
+  return parseNumericString(String(value), format);
+}
+
+/**
+ * The one rounding every helper uses: half away from zero, on the decimal value
+ * as written (1.005 -> 1.01, 26250.105 -> 26250.11, -26250.105 -> -26250.11).
+ * It works on the shortest decimal digits of the number, never on its binary
+ * value, so `toFixed` and `Math.round` artefacts cannot change the result.
+ *
+ * @param value - the number to round
+ * @param decimals - places to keep (a negative value rounds to tens, hundreds...)
+ * @param shift - moves the decimal point right before rounding (2 turns 0.1234 into 12.34)
+ * @returns the rounded value as a plain decimal string with exactly `decimals` places
+ */
+export function roundDecimal(value: number, decimals: number, shift: number = 0): string {
+  if (!Number.isFinite(value)) return String(value);
+  const negative = value < 0;
+  // Shortest round-trip digits; expand exponent notation (1e-7, 1.5e+21).
+  const [mantissa, exponent = '0'] = Math.abs(value).toString().toLowerCase().split('e');
+  const [intDigits, fracDigits = ''] = mantissa.split('.');
+  let digits = BigInt(intDigits + fracDigits);
+  const scale = fracDigits.length - Number(exponent) - shift; // value = digits * 10^-scale
+
+  let kept: bigint;
+  if (scale <= decimals) {
+    kept = digits * 10n ** BigInt(decimals - scale);
+  } else {
+    const divisor = 10n ** BigInt(scale - decimals);
+    kept = digits / divisor;
+    if ((digits % divisor) * 2n >= divisor) kept += 1n;
+  }
+  digits = kept;
+
+  let text: string;
+  if (decimals <= 0) {
+    text = (digits * 10n ** BigInt(-decimals)).toString();
+  } else {
+    const padded = digits.toString().padStart(decimals + 1, '0');
+    text = `${padded.slice(0, -decimals)}.${padded.slice(-decimals)}`;
+  }
+  return negative && digits !== 0n ? `-${text}` : text;
+}
+
+function groupThousands(fixed: string, separator: string = ','): string {
+  const [int, frac] = fixed.split('.');
+  const grouped = int.replace(/\B(?=(\d{3})+(?!\d))/g, separator);
+  return frac === undefined ? grouped : `${grouped}.${frac}`;
 }
 
 function clampDecimals(decimals: number, fallback: number = 2): number {
@@ -71,8 +209,12 @@ function clampDecimals(decimals: number, fallback: number = 2): number {
  * formatInteger('not a number'); // "not a number"
  * ```
  */
-export function formatInteger(value: number | string, separator: string = ','): string {
-  const num = parseNumber(value);
+export function formatInteger(
+  value: number | string,
+  separator: string = ',',
+  inputFormat?: NumberInputFormat
+): string {
+  const num = parseNumber(value, inputFormat);
   if (isNaN(num)) return String(value);
 
   return Math.trunc(num)
@@ -113,16 +255,16 @@ export function formatInteger(value: number | string, separator: string = ','): 
 export function formatPercent(
   value: number | string,
   decimals: number = 2,
-  symbol: boolean = true
+  symbol: boolean = true,
+  inputFormat?: NumberInputFormat
 ): string {
-  const num = parseNumber(value);
+  const num = parseNumber(value, inputFormat);
   if (isNaN(num)) return String(value);
   const safeDecimals = clampDecimals(decimals, 2);
 
   // Always convert to percentage (multiply by 100)
   // Input should always be in decimal format: 0.21 = 21%, 1.5 = 150%
-  const percentage = num * 100;
-  const formatted = percentage.toFixed(safeDecimals);
+  const formatted = roundDecimal(num, safeDecimals, 2);
   return symbol ? `${formatted}%` : formatted;
 }
 
@@ -158,9 +300,10 @@ export function formatCurrency(
   value: number | string,
   currency: 'EUR' | 'USD' | 'GBP' = 'EUR',
   decimals: number = 2,
-  locale?: string
+  locale?: string,
+  inputFormat?: NumberInputFormat
 ): string {
-  const num = parseNumber(value);
+  const num = parseNumber(value, inputFormat);
   if (isNaN(num)) return String(value);
 
   const lang = locale || getConfig().processing.locale || 'en';
@@ -170,13 +313,15 @@ export function formatCurrency(
     return manualCurrencyFormat(num, currency, safeDecimals);
   }
 
+  // Round once with the shared rule, then let Intl only lay the digits out.
+  const rounded = Number(roundDecimal(num, safeDecimals));
   try {
     return new Intl.NumberFormat(lang, {
       style: 'currency',
       currency,
       minimumFractionDigits: safeDecimals,
       maximumFractionDigits: safeDecimals,
-    }).format(num);
+    }).format(rounded);
   } catch {
     return manualCurrencyFormat(num, currency, safeDecimals);
   }
@@ -189,7 +334,7 @@ function manualCurrencyFormat(amount: number, currency: string, decimals: number
     GBP: '£',
   };
 
-  const formatted = amount.toFixed(decimals).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  const formatted = groupThousands(roundDecimal(amount, decimals));
   const symbol = symbols[currency] || currency;
 
   // Different positioning for different currencies
@@ -217,10 +362,14 @@ function manualCurrencyFormat(amount: number, currency: string, decimals: number
  * formatEuro('500');       // "500.00 €"
  * ```
  */
-export function formatEuro(value: number | string, decimals: number | object = 2): string {
+export function formatEuro(
+  value: number | string,
+  decimals: number | object = 2,
+  inputFormat?: NumberInputFormat
+): string {
   // Handle Handlebars options object
   const decimalCount = typeof decimals === 'object' ? 2 : decimals;
-  return formatCurrency(value, 'EUR', decimalCount);
+  return formatCurrency(value, 'EUR', decimalCount, undefined, inputFormat);
 }
 
 /**
@@ -240,10 +389,14 @@ export function formatEuro(value: number | string, decimals: number | object = 2
  * formatDollar('500');       // "$500.00"
  * ```
  */
-export function formatDollar(value: number | string, decimals: number | object = 2): string {
+export function formatDollar(
+  value: number | string,
+  decimals: number | object = 2,
+  inputFormat?: NumberInputFormat
+): string {
   // Handle Handlebars options object
   const decimalCount = typeof decimals === 'object' ? 2 : decimals;
-  return formatCurrency(value, 'USD', decimalCount);
+  return formatCurrency(value, 'USD', decimalCount, undefined, inputFormat);
 }
 
 /**
@@ -263,10 +416,14 @@ export function formatDollar(value: number | string, decimals: number | object =
  * formatPound('500');       // "£500.00"
  * ```
  */
-export function formatPound(value: number | string, decimals: number | object = 2): string {
+export function formatPound(
+  value: number | string,
+  decimals: number | object = 2,
+  inputFormat?: NumberInputFormat
+): string {
   // Handle Handlebars options object
   const decimalCount = typeof decimals === 'object' ? 2 : decimals;
-  return formatCurrency(value, 'GBP', decimalCount);
+  return formatCurrency(value, 'GBP', decimalCount, undefined, inputFormat);
 }
 
 /**
@@ -304,8 +461,8 @@ export function formatPound(value: number | string, decimals: number | object = 
  * numberToWords('invalid'); // "invalid"
  * ```
  */
-export function numberToWords(num: number | string): string {
-  const n = parseNumber(num);
+export function numberToWords(num: number | string, inputFormat?: NumberInputFormat): string {
+  const n = parseNumber(num, inputFormat);
   if (isNaN(n)) return String(num);
 
   if (Math.abs(n) > 999_999_999_999) {
@@ -343,8 +500,10 @@ export function numberToWords(num: number | string): string {
   const convertMillions = (num: number): string => {
     if (num >= 1000000) {
       return (
-        convertMillions(Math.floor(num / 1000000)) + ' million ' + convertThousands(num % 1000000)
-      );
+        convertMillions(Math.floor(num / 1000000)) +
+        ' million ' +
+        convertThousands(num % 1000000)
+      ).trim();
     } else {
       return convertThousands(num);
     }
@@ -352,7 +511,11 @@ export function numberToWords(num: number | string): string {
 
   const convertThousands = (num: number): string => {
     if (num >= 1000) {
-      return convertHundreds(Math.floor(num / 1000)) + ' thousand ' + convertHundreds(num % 1000);
+      return (
+        convertHundreds(Math.floor(num / 1000)) +
+        ' thousand ' +
+        convertHundreds(num % 1000)
+      ).trim();
     } else {
       return convertHundreds(num);
     }
@@ -383,13 +546,10 @@ export function numberToWords(num: number | string): string {
 
   const isNegative = n < 0;
   const absoluteValue = Math.abs(n);
-  let integerPart = Math.floor(absoluteValue);
-  let decimalPart = Math.round((absoluteValue - integerPart) * 100);
-
-  if (decimalPart === 100) {
-    integerPart += 1;
-    decimalPart = 0;
-  }
+  // Cents come from the shared rounding, so 1.999 reads as two and 0.005 as one cent.
+  const [wholeText, centsText] = roundDecimal(absoluteValue, 2).split('.');
+  const integerPart = Number(wholeText);
+  const decimalPart = Number(centsText);
 
   let result = convertMillions(integerPart);
 
@@ -435,16 +595,16 @@ export function formatNumber(
   value: number | string,
   decimals: number = 2,
   decimalSeparator: string = '.',
-  thousandSeparator: string = ','
+  thousandSeparator: string = ',',
+  inputFormat?: NumberInputFormat
 ): string {
-  const num = parseNumber(value);
+  const num = parseNumber(value, inputFormat);
   if (isNaN(num)) return String(value);
   const safeDecimals = clampDecimals(decimals, 2);
 
-  const parts = num.toFixed(safeDecimals).split('.');
-  parts[0] = parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, thousandSeparator);
-
-  return parts.join(decimalSeparator);
+  const [intPart, fracPart] = roundDecimal(num, safeDecimals).split('.');
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, thousandSeparator);
+  return fracPart === undefined ? grouped : `${grouped}${decimalSeparator}${fracPart}`;
 }
 
 /**
@@ -475,12 +635,16 @@ export function formatNumber(
  * round('invalid');      // 0
  * ```
  */
-export function round(value: number | string, decimals: number = 0): number {
-  const num = parseNumber(value);
+export function round(
+  value: number | string,
+  decimals: number = 0,
+  inputFormat?: NumberInputFormat
+): number {
+  const num = parseNumber(value, inputFormat);
   if (isNaN(num)) return 0;
 
-  const factor = Math.pow(10, decimals);
-  return Math.round(num * factor) / factor;
+  const places = Number.isFinite(Number(decimals)) ? Math.trunc(Number(decimals)) : 0;
+  return Number(roundDecimal(num, places));
 }
 
 const ORDINAL_RULES: Record<string, (n: number) => string> = {
@@ -508,14 +672,14 @@ export function ordinal(n: number, locale?: string): string {
   return rule(i);
 }
 
-export function abs(n: number): number {
-  return Math.abs(parseNumber(n));
+export function abs(n: number, inputFormat?: NumberInputFormat): number {
+  return Math.abs(parseNumber(n, inputFormat));
 }
 
-export function max(a: number, b: number): number {
-  return Math.max(parseNumber(a), parseNumber(b));
+export function max(a: number, b: number, inputFormat?: NumberInputFormat): number {
+  return Math.max(parseNumber(a, inputFormat), parseNumber(b, inputFormat));
 }
 
-export function min(a: number, b: number): number {
-  return Math.min(parseNumber(a), parseNumber(b));
+export function min(a: number, b: number, inputFormat?: NumberInputFormat): number {
+  return Math.min(parseNumber(a, inputFormat), parseNumber(b, inputFormat));
 }

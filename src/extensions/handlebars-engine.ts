@@ -10,6 +10,7 @@
 
 import Handlebars from 'handlebars';
 import { extensionHelpers } from './helpers/index.js';
+import { normalizeInputFormat, type NumberInputFormat } from './helpers/number-helpers.js';
 import { coreHelpers } from '../core/helpers/index.js';
 import { TemplateError } from '../errors/index.js';
 import { fieldSpan } from './tracking/field-span.js';
@@ -236,6 +237,17 @@ function isHandlebarsOptions(value: unknown): value is Handlebars.HelperOptions 
   return Boolean(value && typeof value === 'object' && 'hash' in (value as any));
 }
 
+/**
+ * Reads the declared `inputFormat="en|eu"` hash argument of a number helper
+ * from whichever argument carries the Handlebars options object.
+ */
+function inputFormatOf(...args: unknown[]): NumberInputFormat | undefined {
+  for (const arg of args) {
+    if (isHandlebarsOptions(arg)) return normalizeInputFormat(arg.hash?.inputFormat);
+  }
+  return undefined;
+}
+
 function resolveLocaleArg(thisArg: any, localeArg: any, optionsArg?: any): string | undefined {
   const safeLocale = stripHandlebarsOptions(localeArg);
   if (typeof safeLocale === 'string' && safeLocale.trim()) {
@@ -398,13 +410,13 @@ handlebarsInstance.registerHelper('lt', function (a: any, b: any) {
 handlebarsInstance.registerHelper('lte', function (a: any, b: any) {
   return (unwrapSafeString(a) as any) <= (unwrapSafeString(stripHandlebarsOptions(b)) as any);
 });
-handlebarsInstance.registerHelper('and', function (a: any, b: any) {
-  const safeB = stripHandlebarsOptions(b);
-  return Boolean(a) && Boolean(safeB);
+handlebarsInstance.registerHelper('and', function (...args: any[]) {
+  args.pop(); // Handlebars options
+  return args.every(operand => Boolean(unwrapSafeString(operand)));
 });
-handlebarsInstance.registerHelper('or', function (a: any, b: any) {
-  const safeB = stripHandlebarsOptions(b);
-  return Boolean(a) || Boolean(safeB);
+handlebarsInstance.registerHelper('or', function (...args: any[]) {
+  args.pop(); // Handlebars options
+  return args.some(operand => Boolean(unwrapSafeString(operand)));
 });
 handlebarsInstance.registerHelper('not', function (a: any) {
   return !a;
@@ -472,7 +484,8 @@ handlebarsInstance.registerHelper(
       unwrapSafeString(value),
       currency,
       decimals,
-      resolvedLocale
+      resolvedLocale,
+      normalizeInputFormat(hbsOptions?.hash?.inputFormat)
     );
     return wrapTrackedOutput('formatCurrency', result, hbsOptions);
   }
@@ -481,7 +494,11 @@ handlebarsInstance.registerHelper(
   'formatInteger',
   function (value: any, separator?: any, options?: any) {
     const safeSeparator = isHandlebarsOptions(separator) ? undefined : separator;
-    const result = extensionHelpers.formatInteger(unwrapSafeString(value), safeSeparator);
+    const result = extensionHelpers.formatInteger(
+      unwrapSafeString(value),
+      safeSeparator,
+      inputFormatOf(options, separator)
+    );
     return wrapTrackedOutput('formatInteger', result, options ?? separator);
   }
 );
@@ -493,36 +510,61 @@ handlebarsInstance.registerHelper(
     const result = extensionHelpers.formatPercent(
       unwrapSafeString(value),
       safeDecimals,
-      safeSymbol
+      safeSymbol,
+      inputFormatOf(options, symbol, decimals)
     );
     return wrapTrackedOutput('formatPercent', result, options ?? symbol ?? decimals);
   }
 );
-handlebarsInstance.registerHelper('formatEuro', function (value: any, options?: any) {
-  return wrapTrackedOutput(
-    'formatEuro',
-    extensionHelpers.formatEuro(unwrapSafeString(value)),
-    options
-  );
-});
-handlebarsInstance.registerHelper('formatDollar', function (value: any, options?: any) {
-  return wrapTrackedOutput(
-    'formatDollar',
-    extensionHelpers.formatDollar(unwrapSafeString(value)),
-    options
-  );
-});
-handlebarsInstance.registerHelper('formatPound', function (value: any, options?: any) {
-  return wrapTrackedOutput(
-    'formatPound',
-    extensionHelpers.formatPound(unwrapSafeString(value)),
-    options
-  );
-});
+handlebarsInstance.registerHelper(
+  'formatEuro',
+  function (value: any, decimals?: any, options?: any) {
+    const safeDecimals = isHandlebarsOptions(decimals) ? undefined : decimals;
+    return wrapTrackedOutput(
+      'formatEuro',
+      extensionHelpers.formatEuro(
+        unwrapSafeString(value),
+        safeDecimals,
+        inputFormatOf(options, decimals)
+      ),
+      options ?? decimals
+    );
+  }
+);
+handlebarsInstance.registerHelper(
+  'formatDollar',
+  function (value: any, decimals?: any, options?: any) {
+    const safeDecimals = isHandlebarsOptions(decimals) ? undefined : decimals;
+    return wrapTrackedOutput(
+      'formatDollar',
+      extensionHelpers.formatDollar(
+        unwrapSafeString(value),
+        safeDecimals,
+        inputFormatOf(options, decimals)
+      ),
+      options ?? decimals
+    );
+  }
+);
+handlebarsInstance.registerHelper(
+  'formatPound',
+  function (value: any, decimals?: any, options?: any) {
+    const safeDecimals = isHandlebarsOptions(decimals) ? undefined : decimals;
+    return wrapTrackedOutput(
+      'formatPound',
+      extensionHelpers.formatPound(
+        unwrapSafeString(value),
+        safeDecimals,
+        inputFormatOf(options, decimals)
+      ),
+      options ?? decimals
+    );
+  }
+);
 handlebarsInstance.registerHelper('numberToWords', function (value: any, options?: any) {
   return wrapTrackedOutput(
     'numberToWords',
-    extensionHelpers.numberToWords(unwrapSafeString(value)),
+    extensionHelpers.numberToWords(unwrapSafeString(value), inputFormatOf(options)),
     options
   );
 });
@@ -535,21 +577,37 @@ handlebarsInstance.registerHelper(
   }
 );
 handlebarsInstance.registerHelper('abs', function (value: any, options?: any) {
-  return wrapTrackedOutput('abs', extensionHelpers.abs(unwrapSafeString(value)), options);
+  return wrapTrackedOutput(
+    'abs',
+    extensionHelpers.abs(unwrapSafeString(value), inputFormatOf(options)),
+    options
+  );
 });
 handlebarsInstance.registerHelper('max', function (a: any, b: any, options?: any) {
   if (isHandlebarsOptions(b)) return NaN;
-  const result = extensionHelpers.max(unwrapSafeString(a), unwrapSafeString(b));
+  const result = extensionHelpers.max(
+    unwrapSafeString(a),
+    unwrapSafeString(b),
+    inputFormatOf(options)
+  );
   return wrapTrackedOutput('max', result, options ?? b);
 });
 handlebarsInstance.registerHelper('min', function (a: any, b: any, options?: any) {
   if (isHandlebarsOptions(b)) return NaN;
-  const result = extensionHelpers.min(unwrapSafeString(a), unwrapSafeString(b));
+  const result = extensionHelpers.min(
+    unwrapSafeString(a),
+    unwrapSafeString(b),
+    inputFormatOf(options)
+  );
   return wrapTrackedOutput('min', result, options ?? b);
 });
 handlebarsInstance.registerHelper('round', function (value: any, decimals?: any, options?: any) {
   const safeDecimals = (stripHandlebarsOptions(decimals) ?? 0) as number;
-  const result = extensionHelpers.round(unwrapSafeString(value), safeDecimals);
+  const result = extensionHelpers.round(
+    unwrapSafeString(value),
+    safeDecimals,
+    inputFormatOf(options, decimals)
+  );
   return wrapTrackedOutput('round', result, options ?? decimals);
 });
 
@@ -658,10 +716,30 @@ handlebarsInstance.registerHelper('trim', function (str: any, options?: any) {
 });
 handlebarsInstance.registerHelper(
   'pluralize',
-  function (count: any, singular: any, plural?: any, options?: any) {
-    const safePlural = isHandlebarsOptions(plural) ? undefined : plural;
-    const result = extensionHelpers.pluralize(count, singular, safePlural);
-    return wrapTrackedOutput('pluralize', result, options ?? plural);
+  function (first: any, second: any, third?: any, options?: any) {
+    // {{pluralize count "word" "plural"}}; the spec form {{pluralize "word" count}}
+    // is still read when the first argument is not a number and the second is.
+    const isCount = (v: unknown) =>
+      (typeof v === 'number' && Number.isFinite(v)) ||
+      (typeof v === 'string' && v.trim() !== '' && Number.isFinite(Number(v)));
+    const a = unwrapSafeString(first);
+    const b = unwrapSafeString(second);
+    let count: unknown;
+    let word: unknown;
+    if (isCount(a)) {
+      count = a;
+      word = b;
+    } else if (isCount(b)) {
+      count = b;
+      word = a;
+    } else {
+      throw new TemplateError(
+        `pluralize needs a count and a word: {{pluralize 3 "item"}} (got ${JSON.stringify(a)}, ${JSON.stringify(b)}).`
+      );
+    }
+    const safePlural = stripHandlebarsOptions(third);
+    const result = extensionHelpers.pluralize(String(word), Number(count), safePlural as any);
+    return wrapTrackedOutput('pluralize', result, options ?? third);
   }
 );
 handlebarsInstance.registerHelper(
