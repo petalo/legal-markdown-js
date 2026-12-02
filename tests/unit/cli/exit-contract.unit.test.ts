@@ -302,13 +302,10 @@ describe('library errors and warnings (F11)', () => {
   });
 
   it('returns warnings and unresolved fields', async () => {
-    const result = await processLegalMarkdown('Hi {{who}}, see |ref|.\n\n@import nope.md\n', {
-      basePath: dir,
-    });
+    const result = await processLegalMarkdown('Hi {{who}}, see |ref|.\n');
 
     expect(result.unresolvedFields).toEqual(['who', '|ref|']);
     expect(result.warnings).toEqual([
-      'Import file not found: nope.md',
       'Unresolved field: {{who}}',
       'Unresolved reference: |ref|',
     ]);

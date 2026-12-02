@@ -56,8 +56,8 @@ npx legal-markdown main-contract.md --export-metadata --export-format json
 # Disable frontmatter merging (comparison)
 npx legal-markdown main-contract.md --disable-frontmatter-merge --output output/no-merge.md
 
-# Enable type validation and logging
-npx legal-markdown main-contract.md --validate-import-types --log-import-operations
+# Warn about imported frontmatter that is dropped
+npx legal-markdown main-contract.md --log-import-operations
 ```
 
 ## 🔍 Key Features Demonstrated
@@ -148,6 +148,7 @@ force_commands: 'rm -rf /' # Filtered out (security)
 meta-yaml-output: '/etc/passwd' # Filtered out (security)
 legitimate_field: 'safe value' # Allowed through
 
+
 # Result: Only legitimate_field is merged
 ```
 
@@ -163,7 +164,7 @@ count: "not a number"    # Type conflict - main value preserved
 config: "not an object"  # Type conflict - main value preserved
 valid_field: "string"    # No conflict - added
 
-# Result with --validate-import-types
+# Result (--log-import-operations warns about the conflicts)
 count: 42                # Preserved (type conflict warning logged)
 config: { debug: true }  # Preserved (type conflict warning logged)
 valid_field: "string"    # Added (no conflict)
@@ -197,8 +198,7 @@ valid_field: "string"    # Added (no conflict)
 | Option                        | Description                               | Default           |
 | ----------------------------- | ----------------------------------------- | ----------------- |
 | `--disable-frontmatter-merge` | Disable automatic frontmatter merging     | `false` (enabled) |
-| `--validate-import-types`     | Validate type compatibility during merge  | `false`           |
-| `--log-import-operations`     | Log detailed merge operations             | `false`           |
+| `--log-import-operations`     | Warn about imported frontmatter dropped   | `false`           |
 | `--import-tracing`            | Add HTML comments around imported content | `false`           |
 
 ## 🔧 Advanced Usage
@@ -206,9 +206,8 @@ valid_field: "string"    # Added (no conflict)
 ### Custom Merge Validation
 
 ```bash
-# Process with strict type validation
+# Warn about reserved fields and type conflicts
 npx legal-markdown contract.md \
-  --validate-import-types \
   --log-import-operations \
   --output validated-contract.md
 ```
@@ -228,7 +227,6 @@ npx legal-markdown contract.md \
 ```bash
 # Ensure no reserved fields leak through
 npx legal-markdown contract.md \
-  --validate-import-types \
   --log-import-operations \
   --export-metadata \
   --export-format json
@@ -253,7 +251,8 @@ The frontmatter merging system includes built-in security protections:
 ## 📚 Related Examples
 
 - [Basic Imports](../partial-imports/) - Simple file inclusion without metadata
-- [Frontmatter Merging Guide](../../../docs/features/partial-imports.md) - Complex import hierarchies
+- [Frontmatter Merging Guide](../../../docs/features/partial-imports.md) -
+  Complex import hierarchies
 - [Optional Clauses](../../optional-clauses/) - Conditional content rendering
 - [Metadata Export](../../output-formats/metadata-export/) - Working with merged
   metadata
@@ -263,6 +262,6 @@ The frontmatter merging system includes built-in security protections:
 1. **Structure Hierarchy**: Put most general settings in main document
 2. **Use Descriptive Names**: Name import files by their purpose
 3. **Document Precedence**: Comment which fields should win conflicts
-4. **Validate Types**: Use `--validate-import-types` in CI/CD
+4. **Log the Merge**: Use `--log-import-operations` in CI/CD
 5. **Security First**: Never import untrusted content without validation
 6. **Test Thoroughly**: Verify merged metadata matches expectations

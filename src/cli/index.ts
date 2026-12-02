@@ -164,7 +164,6 @@ function cliOptionsFrom(options: Record<string, unknown> & { importRoot: string[
     logicBranchHighlighting: flag('logicBranchHighlighting'),
     disableFrontmatterMerge: flag('disableFrontmatterMerge'),
     importTracing: flag('importTracing'),
-    validateImportTypes: flag('validateImportTypes'),
     logImportOperations: flag('logImportOperations'),
   };
 }
@@ -469,11 +468,10 @@ program
   )
   .option(
     '--disable-frontmatter-merge',
-    'Disable automatic frontmatter merging from imported files (enabled by default)'
+    'Do not merge the frontmatter of imported files (merged by default, the main document wins)'
   )
   .option('--import-tracing', 'Add HTML comments showing imported content boundaries')
-  .option('--validate-import-types', 'Validate type compatibility during frontmatter merging')
-  .option('--log-import-operations', 'Log detailed frontmatter merge operations')
+  .option('--log-import-operations', 'Warn about imported frontmatter that is dropped')
   .optionsGroup('AI docs:')
   .option('--llms-txt', 'Print bundled llms.txt for AI agents')
   .action(async (input, output, options) => {

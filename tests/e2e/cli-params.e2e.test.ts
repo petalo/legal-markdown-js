@@ -98,12 +98,20 @@ describe('CLI params - import options bug fixes', () => {
 
   describe('--log-import-operations', () => {
     it('logs import operations without requiring --debug', async () => {
-      const { stdout } = await runNode(
-        `--log-import-operations "${path.join(FIXTURES, 'with-import.md')}"`
-      );
-      // Import operations log something about the merge/import process
-      // (exact string depends on frontmatter-merger log format)
-      expect(stdout.length).toBeGreaterThan(0); // at minimum it produces output
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-log-imports-'));
+      try {
+        const doc = path.join(dir, 'doc.md');
+        fs.writeFileSync(doc, '@import part.md\n');
+        fs.writeFileSync(path.join(dir, 'part.md'), '---\nlevel-one: X\n---\nPART\n');
+
+        const dropped = "Reserved field 'level-one' ignored from import";
+        expect((await runNode(`--log-import-operations "${doc}" --stdout`)).stderr).toContain(
+          dropped
+        );
+        expect((await runNode(`"${doc}" --stdout`)).stderr).not.toContain(dropped);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 
@@ -123,15 +131,6 @@ describe('CLI params - import options bug fixes', () => {
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
-    });
-  });
-
-  describe('--validate-import-types', () => {
-    it('exits 0 with valid imports when flag is set', async () => {
-      const { exitCode } = await runNode(
-        `--validate-import-types "${path.join(FIXTURES, 'with-import.md')}"`
-      );
-      expect(exitCode).toBe(0);
     });
   });
 });

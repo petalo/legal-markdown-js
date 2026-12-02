@@ -4,21 +4,23 @@
  * Tests the bug where special object types (Date, RegExp, Error, etc.) were being
  * incorrectly flattened during frontmatter merging, causing the "source always wins"
  * strategy to fail when there were type conflicts.
- *
- * Root Cause:
- * 1. object-flattener.ts was treating Date/RegExp/Error as regular objects
- *    and recursively flattening them, losing their special nature
- * 2. frontmatter-merger.ts getValueType() returned 'object' for all special types,
- *    preventing proper type conflict detection
- *
- * Fix:
- * 1. Added isAtomicValue() helper to detect special types that shouldn't be flattened
- * 2. Enhanced getValueType() to return specific types: 'date', 'regexp', 'error', etc.
- * 3. Added type compatibility for date ↔ string conversions
  */
 
 import { describe, it, expect } from 'vitest';
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { processLegalMarkdown } from '../../src/index';
+
+async function processWithImport(mainContent: string, importedContent: string) {
+  const basePath = fs.mkdtempSync(path.join(os.tmpdir(), 'lm-type-mismatch-'));
+  try {
+    fs.writeFileSync(path.join(basePath, 'imported.md'), importedContent);
+    return await processLegalMarkdown(mainContent, { basePath });
+  } finally {
+    fs.rmSync(basePath, { recursive: true, force: true });
+  }
+}
 
 describe('Frontmatter Type Mismatch (Issue #141)', () => {
   describe('Bug Fix: Main Wins Conflicts', () => {
@@ -35,12 +37,7 @@ version: "2.0.0"
 
 @import imported.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        importResolver: async (path: string) => {
-          if (path === 'imported.md') return importedContent;
-          throw new Error(`Unexpected import: ${path}`);
-        },
-      });
+      const result = await processWithImport(mainContent, importedContent);
 
       // Main values should win
       expect(result.metadata.title).toBe('Main Title');
@@ -60,12 +57,7 @@ price: 75.50
 
 @import imported.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        importResolver: async (path: string) => {
-          if (path === 'imported.md') return importedContent;
-          throw new Error(`Unexpected import: ${path}`);
-        },
-      });
+      const result = await processWithImport(mainContent, importedContent);
 
       // Main values should win despite type differences (string/number are compatible)
       expect(result.metadata.count).toBe('200');
@@ -90,19 +82,18 @@ config:
 
 @import imported.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        importResolver: async (path: string) => {
-          if (path === 'imported.md') return importedContent;
-          throw new Error(`Unexpected import: ${path}`);
-        },
-      });
+      const result = await processWithImport(mainContent, importedContent);
 
-      // Main values win conflicts, import MAY add missing fields (testing actual behavior)
+      // Main values win conflicts, the import adds the missing fields
       expect(result.metadata.config.level).toBe('low'); // Main wins
       expect(result.metadata.config.enabled).toBe(true); // From main
 
-      // These are the failing cases - let's debug them
-      console.log('DEBUG config:', JSON.stringify(result.metadata.config, null, 2));
+      expect(result.metadata.config).toEqual({
+        level: 'low',
+        enabled: true,
+        timeout: 5000,
+        debug: false,
+      });
     });
   });
 
@@ -120,12 +111,7 @@ parties: ["Party X", "Party Y"]
 
 @import imported.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        importResolver: async (path: string) => {
-          if (path === 'imported.md') return importedContent;
-          throw new Error(`Unexpected import: ${path}`);
-        },
-      });
+      const result = await processWithImport(mainContent, importedContent);
 
       // Main arrays should win completely (not merged element-wise)
       expect(result.metadata.tags).toEqual(['main', 'production']);
@@ -147,12 +133,7 @@ optionalField: null
 
 @import imported.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        importResolver: async (path: string) => {
-          if (path === 'imported.md') return importedContent;
-          throw new Error(`Unexpected import: ${path}`);
-        },
-      });
+      const result = await processWithImport(mainContent, importedContent);
 
       // Main null values should win
       expect(result.metadata.expiryDate).toBeNull();
@@ -174,12 +155,7 @@ debug: false
 
 @import imported.md`;
 
-      const result = await processLegalMarkdown(mainContent, {
-        importResolver: async (path: string) => {
-          if (path === 'imported.md') return importedContent;
-          throw new Error(`Unexpected import: ${path}`);
-        },
-      });
+      const result = await processWithImport(mainContent, importedContent);
 
       // Main values win (boolean/string are compatible)
       expect(result.metadata.enabled).toBe('yes');

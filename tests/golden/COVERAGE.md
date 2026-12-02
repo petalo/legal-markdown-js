@@ -26,25 +26,25 @@ columns is a spec fixture with a snapshot twin.
 | `38-headers-parent-refs-deep`          | Header formats %s, %t, %f, one header per level                           | green                      | -                   |
 | `40-combo-headers-and-mixins`          | Legal headers with fields                                                 | green                      | -                   |
 | `42-combo-headers-clauses-and-mixins`  | Legal headers with clauses and fields                                     | green                      | -                   |
-| `50-frontmatter-import-single`         | Import frontmatter merge: single                                          | expected failure until T40 | recorded            |
-| `51-frontmatter-import-nested`         | Import frontmatter merge: nested                                          | expected failure until T40 | recorded            |
-| `52-frontmatter-conflict-source-wins`  | Import frontmatter merge: main wins on conflict                           | expected failure until T40 | recorded            |
-| `53-frontmatter-nested-objects`        | Import frontmatter merge: nested objects by leaf                          | expected failure until T40 | recorded            |
-| `54-frontmatter-arrays-atomic`         | Import frontmatter merge: arrays are atomic                               | expected failure until T40 | recorded            |
-| `55-frontmatter-type-mismatches`       | Import frontmatter merge: type mismatches                                 | expected failure until T40 | recorded            |
-| `56-frontmatter-force-commands`        | Import frontmatter merge: force_commands                                  | expected failure until T40 | recorded            |
+| `50-frontmatter-import-single`         | Import frontmatter merge: single                                          | green                      | -                   |
+| `51-frontmatter-import-nested`         | Import frontmatter merge: nested                                          | green                      | -                   |
+| `52-frontmatter-conflict-source-wins`  | Import frontmatter merge: main wins on conflict                           | green                      | -                   |
+| `53-frontmatter-nested-objects`        | Import frontmatter merge: nested objects by leaf                          | green                      | -                   |
+| `54-frontmatter-arrays-atomic`         | Import frontmatter merge: arrays are atomic                               | green                      | -                   |
+| `55-frontmatter-type-mismatches`       | Import frontmatter merge: type mismatches                                 | green                      | -                   |
+| `56-frontmatter-force-commands`        | Import frontmatter merge: force_commands                                  | green                      | -                   |
 | `57-frontmatter-passthrough`           | Nested frontmatter values                                                 | green                      | -                   |
 | `60-frontmatter-dates-and-types`       | Frontmatter dates and scalar types                                        | green                      | -                   |
-| `61-frontmatter-reserved-fields`       | Import frontmatter merge: reserved keys filtered                          | expected failure until T40 | recorded            |
+| `61-frontmatter-reserved-fields`       | Import frontmatter merge: reserved keys filtered                          | green                      | -                   |
 | `62-signature-lines-basic`             | Signature lines                                                           | green                      | -                   |
 | `63-date-processing-format`            | @today in frontmatter and date-format                                     | -                          | recorded            |
 | `64-loops-each-array`                  | Loops over arrays of objects                                              | green                      | -                   |
 | `65-crossrefs-body-text`               | Cross-references in body text                                             | expected failure until T47 | recorded            |
 | `66-mixed-features-combo`              | Mixed: headers, clause, import, @today, cross-reference, signature        | expected failure until T47 | recorded            |
 | `67-large-document-stress`             | Mixed: nested headers, loop, literal clause condition, @today             | expected failure until T41 | recorded            |
-| `70-circular-import-self`              | Circular import: self                                                     | -                          | recorded            |
-| `71-circular-import-pair`              | Circular import: pair with section                                        | -                          | recorded            |
-| `72-deep-import-chain`                 | Deep import chain                                                         | -                          | recorded            |
+| `70-circular-import-self`              | Circular import: self (error)                                             | green                      | -                   |
+| `71-circular-import-pair`              | Circular import: pair with section (error)                                | green                      | -                   |
+| `72-deep-import-chain`                 | Import chain beyond the depth limit (error)                               | green                      | -                   |
 | `80-headers-default-no-yaml`           | Default header formats, no frontmatter                                    | green                      | -                   |
 | `81-headers-default-with-other-yaml`   | Default header formats with other frontmatter                             | green                      | -                   |
 | `82-combo-headers-default-with-mixins` | Default header formats with fields                                        | green                      | -                   |
@@ -78,7 +78,7 @@ columns is a spec fixture with a snapshot twin.
 | `121-markdown-escapes-and-email`       | Markdown backslash escapes and email addresses in prose                   | expected failure until T45 | -                   |
 | `122-field-escape-and-code`            | Template escape \{{ }} and fields in code                                 | expected failure until T41 | -                   |
 | `123-clause-expressions`               | Clause conditions: dotted paths, comparisons, &&,                         |                            | , [{{key}}text]     | expected failure until T41 | -   |
-| `124-crlf-input`                       | CRLF input                                                                | expected failure until T40 | -                   |
+| `124-crlf-input`                       | CRLF input                                                                | green                      | -                   |
 
 HTML: `html.test.ts` snapshots the `<body>` of five plain Markdown snippets
 (nested lists, table, blockquotes, code blocks, paragraphs) in

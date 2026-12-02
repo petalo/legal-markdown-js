@@ -7,7 +7,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { processLegalMarkdown } from '../../src/extensions/remark/legal-markdown-processor';
-import { mergeFlattened } from '../../src/core/utils/frontmatter-merger';
+import { mergeByLeaf } from '../../src/core/utils/frontmatter-merger';
 import { unflattenObject } from '../../src/core/utils/object-flattener';
 import { CLI_PATHS } from '../utils/cli-paths';
 
@@ -33,7 +33,7 @@ describe('F24: prototype pollution through frontmatter keys', () => {
   });
 
   it('merging {"a.__proto__.p2": 1} leaves Object.prototype clean (C14)', () => {
-    const merged = mergeFlattened({ 'a.__proto__.p2': 1 }, {});
+    const merged = mergeByLeaf({ 'a.__proto__.p2': 1 }, {});
     void merged;
     expect(({} as Record<string, unknown>).p2).toBeUndefined();
   });

@@ -125,13 +125,13 @@ fi
 echo ""
 
 # 4. Process templates with detailed logging
-echo_step "4. Processing templates with type validation and logging"
-echo_info "   Shows merge operations and type validation in action"
+echo_step "4. Processing templates with logging"
+echo_info "   Shows merge operations in action; the templates import from components/"
 echo ""
 
 echo_info "Basic service agreement template..."
 $LM_CMD templates/basic-service-agreement.md \
-    --validate-import-types \
+    --import-root components \
     --log-import-operations \
     --output output/basic-agreement.md
 
@@ -143,7 +143,7 @@ echo ""
 
 echo_info "Complex enterprise contract template..."
 $LM_CMD templates/complex-enterprise-contract.md \
-    --validate-import-types \
+    --import-root components \
     --log-import-operations \
     --output output/enterprise-contract.md
 
@@ -179,7 +179,7 @@ EOF
 
 echo_info "Processing document with potentially dangerous frontmatter..."
 $LM_CMD output/test-security.md \
-    --validate-import-types \
+    --import-root components \
     --log-import-operations \
     --output output/security-filtered.md
 

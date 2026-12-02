@@ -1,0 +1,2 @@
+expectedError:
+  pattern: '^imports/b\.md:3: @import a\.md#loop: circular import \(imports/a\.md -> imports/b\.md -> imports/a\.md\)$'

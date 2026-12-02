@@ -7,6 +7,7 @@
  *
  * Processing Flow:
  * - Phase 1: Context building (YAML parsing, metadata merging) - done in context-builder.ts
+ * - Assembly: line endings, frontmatter and imports become one text - done in assemble-document.ts
  * - Phase 2: String transformations (field normalization, clauses, loops) - done in string-transformations.ts
  * - Phase 3: AST processing (THIS MODULE - remark plugins)
  * - Phase 4: Format generation (HTML, PDF) - done in format-generator.ts
@@ -51,7 +52,6 @@ import {
   remarkTemplateFields,
   remarkHeaders,
   remarkMixins,
-  remarkImports,
   remarkLegalHeadersParser,
   remarkDates,
   remarkSignatureLines,
@@ -61,7 +61,8 @@ import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validato
 import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
 import { fieldTracker, FieldStatus } from '../tracking/field-tracker.js';
 import { flattenObject } from '../../core/utils/object-flattener.js';
-import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
+import { assembleDocument, type SourceMap } from '../../core/imports/assemble-document.js';
+import { mergeSequentially } from '../../core/utils/frontmatter-merger.js';
 import type { DocumentSource } from '../../utils/path-confinement.js';
 import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
 import type { MarkdownString } from '../../types/content-formats.js';
@@ -350,10 +351,7 @@ export interface LegalMarkdownProcessorOptions {
   /** Whether to add HTML comments showing import boundaries in output */
   importTracing?: boolean;
 
-  /** Whether to validate type compatibility during frontmatter merging */
-  validateImportTypes?: boolean;
-
-  /** Whether to log detailed frontmatter merge operations */
+  /** Whether to log what the frontmatter merge drops, adds and keeps */
   logImportOperations?: boolean;
 
   /** Disable automatic frontmatter merging from imported files */
@@ -370,6 +368,9 @@ export interface LegalMarkdownProcessorResult {
 
   /** Extracted and processed metadata */
   metadata: Record<string, YamlValue>;
+
+  /** Where each line of the assembled document (imports resolved) comes from */
+  sourceMap: SourceMap;
 
   /** Cached AST for Phase 3 format generation (optional) */
   ast?: Root;
@@ -427,18 +428,16 @@ function resolveTrackingOptions(options: {
  * proper processing dependencies:
  *
  * **CRITICAL PLUGIN ORDER:**
- * 1. Imports - MUST be first to load all content before any transformation
- * 2. Legal Headers Parser - MUST be after imports to convert headers in imported files
- * 3. Mixins - Content expansion before other processing
- * 4. Clauses - Conditional content
- * 5. Template fields - Field processing and tracking
- * 6. Cross-references - Reference resolution
- * 7. Headers - Final structure processing and numbering
+ * 1. Legal Headers Parser - converts `l.`, `ll.`, etc. to headings
+ * 2. Mixins - Content expansion before other processing
+ * 3. Template fields - Field processing and tracking
+ * 4. Cross-references - Reference resolution
+ * 5. Headers - Final structure processing and numbering
+ *
+ * Imports are not here: the document is assembled before any template runs.
  *
  * **WARNING:** Changing this order can break functionality:
- * - If Legal Headers Parser runs before Imports, headers in imported files won't be converted
  * - If Cross-references runs before Headers, section numbering won't be available
- * - If Mixins runs before Imports, variable expansion won't work for imported content
  *
  * @param metadata - Document metadata from YAML frontmatter and additional sources
  * @param options - Configuration options for processing
@@ -455,27 +454,7 @@ function createLegalMarkdownProcessor(
   // Track plugin names for order validation
   const pluginOrder: string[] = [];
 
-  // Step 1: Add imports plugin FIRST - must load all content before any transformation
-  // This ensures that imported files are loaded before any other processing
-  if (!options.noImports) {
-    processor.use(remarkImports, {
-      basePath: options.basePath || '.',
-      importRoots: options.importRoots,
-      source: options.source,
-      mergeMetadata: true,
-      debug: options.debug,
-      maxDepth: 10,
-      timeoutMs: 30000,
-      filterReserved: true,
-      validateTypes: options.validateImportTypes ?? true,
-      logImportOperations: options.logImportOperations ?? options.debug,
-      importTracing: options.importTracing,
-    });
-  }
-
-  // Step 2: Add legal headers parser AFTER imports to convert l., ll., etc. to proper headers
-  // This ensures headers in imported files are also converted
-  // WARNING: Do not move this before imports or headers in imported files won't be processed
+  // Convert l., ll., etc. to proper headers, the ones of imported files included
   // NOTE: Optional clauses are processed in Phase 2 (string transformations) before AST parsing
   if (!options.noHeaders) {
     processor.use(remarkLegalHeadersParser, {
@@ -576,7 +555,6 @@ function createLegalMarkdownProcessor(
 
   // Build plugin order list for validation (must match actual processor.use() order above)
   // NOTE: Optional clauses (remarkClauses) are now processed in Phase 2 (string transformations)
-  if (!options.noImports) pluginOrder.push('remarkImports');
   if (!options.noHeaders) pluginOrder.push('remarkLegalHeadersParser');
   if (!options.noMixins) pluginOrder.push('remarkMixins');
   pluginOrder.push('remarkDates');
@@ -671,7 +649,15 @@ export async function processLegalMarkdown(
       logger.debug('Raw content first 500 chars', content.substring(0, 500));
     }
 
-    const { content: contentWithoutYaml, metadata: yamlMetadata } = parseYamlFrontMatter(content);
+    // Steps 1 to 3 of the pipeline: one text with its imports resolved
+    const assembled = assembleDocument(content, {
+      basePath: options.basePath,
+      importRoots: options.importRoots,
+      source: options.source ?? { name: 'document', text: content },
+      noImports: options.noImports || options.yamlOnly,
+      importTracing: options.importTracing,
+    });
+    const { content: contentWithoutYaml, metadata: yamlMetadata, sourceMap } = assembled;
 
     if (options.debug) {
       logger.debug('YAML parsed', Object.keys(yamlMetadata));
@@ -695,6 +681,17 @@ export async function processLegalMarkdown(
       }
     };
 
+    // The main document wins over its imports, and what the caller gives counts as
+    // the main document. Dates take the format of the document after the merge.
+    const mergeImported = (metadata: Record<string, YamlValue>): Record<string, YamlValue> =>
+      withDates(
+        options.disableFrontmatterMerge
+          ? metadata
+          : mergeSequentially(metadata, assembled.importedMetadata, {
+              logOperations: options.logImportOperations ?? options.debug,
+            }).metadata
+      );
+
     // If key processing is disabled, return original content without remark processing
     // Check if the main content-altering features are disabled
     const keyProcessingDisabled = options.noHeaders && options.noReferences && options.noMixins;
@@ -716,7 +713,8 @@ export async function processLegalMarkdown(
 
       return {
         content: asMarkdown(contentWithEscapedTemplates),
-        metadata: withDates({ ...yamlMetadata, ...options.additionalMetadata }),
+        metadata: mergeImported({ ...yamlMetadata, ...options.additionalMetadata }),
+        sourceMap,
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
@@ -733,6 +731,7 @@ export async function processLegalMarkdown(
       return {
         content: asMarkdown(contentWithEscapedTemplates),
         metadata: withDates(yamlMetadata),
+        sourceMap,
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
@@ -745,14 +744,14 @@ export async function processLegalMarkdown(
     }
 
     // Merge metadata sources
-    const combinedMetadata = withDates({
+    const combinedMetadata = mergeImported({
       ...yamlMetadata,
       ...options.additionalMetadata,
     });
 
     let updatedOptions = {
       ...options,
-      source: options.source ?? { name: 'document', text: content },
+      source: sourceMap.files[0],
     };
 
     const forceCommands = options.honorForceCommands ? readForceCommands(combinedMetadata) : null;
@@ -850,23 +849,6 @@ export async function processLegalMarkdown(
     // The AST is available in result.data (after processing)
     const processedTree = result.value as unknown as Root;
 
-    // Extract imported metadata from the processed tree
-    const importedMetadata =
-      (result.history[0] as unknown as Record<string, unknown>)?._importedMetadata || {};
-
-    // Merge imported metadata with combined metadata (imported metadata has lower priority)
-    const finalMetadata = {
-      ...importedMetadata,
-      ...combinedMetadata,
-    };
-
-    if (updatedOptions.debug && Object.keys(importedMetadata).length > 0) {
-      logger.debug(
-        `Merged ${Object.keys(importedMetadata).length} imported metadata fields`,
-        Object.keys(importedMetadata)
-      );
-    }
-
     // Extract processing statistics
     const crossRefsValue = combinedMetadata['_cross_references'];
     const crossReferencesFound = Array.isArray(crossRefsValue) ? crossRefsValue.length : 0;
@@ -880,7 +862,7 @@ export async function processLegalMarkdown(
       const fields = fieldTracker.getFields();
 
       // Add YAML keys that were declared but never used as template fields
-      const flatMeta = flattenObject(finalMetadata);
+      const flatMeta = flattenObject(combinedMetadata);
       for (const [key, value] of Object.entries(flatMeta)) {
         if (!key.startsWith('_') && !fields.has(key)) {
           fields.set(key, {
@@ -903,7 +885,7 @@ export async function processLegalMarkdown(
     let exportedFiles: string[] = [];
     if (updatedOptions.exportMetadata) {
       const exportResult = exportMetadata(
-        finalMetadata,
+        combinedMetadata,
         updatedOptions.exportFormat,
         updatedOptions.exportPath,
         {
@@ -935,7 +917,8 @@ export async function processLegalMarkdown(
 
     return {
       content: asMarkdown(processedContent),
-      metadata: finalMetadata,
+      metadata: combinedMetadata,
+      sourceMap,
       ast: processedTree, // Cached AST for Phase 3
       exportedFiles: exportedFiles.length > 0 ? exportedFiles : undefined,
       fieldReport,

@@ -30,6 +30,12 @@
 
 import { logger } from '../../utils/logger.js';
 
+/** The other spellings of a header format: `level-1`, `level_one`. */
+function headerFormatAliases(): string[] {
+  const names = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  return names.flatMap((name, index) => [`level-${index + 1}`, `level_${name}`]);
+}
+
 /**
  * Complete list of reserved field names that should not be imported
  *
@@ -44,6 +50,10 @@ export const RESERVED_FIELDS = [
   'level-four',
   'level-five',
   'level-six',
+  'level-seven',
+  'level-eight',
+  'level-nine',
+  ...headerFormatAliases(),
   'level-indent',
   'no-reset',
   'no-indent',
@@ -217,6 +227,10 @@ export function getReservedFieldsByCategory(): Record<string, string[]> {
       'level-four',
       'level-five',
       'level-six',
+      'level-seven',
+      'level-eight',
+      'level-nine',
+      ...headerFormatAliases(),
       'level-indent',
       'no-reset',
       'no-indent',

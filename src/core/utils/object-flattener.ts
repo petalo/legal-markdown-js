@@ -43,13 +43,17 @@ import { ProcessingError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 
 /** Path segments that would address the prototype chain. */
-const UNSAFE_KEY_SEGMENTS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+export const UNSAFE_KEY_SEGMENTS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * Numeric typed array constructors (Issue #141)
  * These types should be treated as atomic values during flattening/merging
  */
-export const NUMERIC_TYPED_ARRAY_TYPES = [
+const NUMERIC_TYPED_ARRAY_TYPES = [
   Int8Array,
   Uint8Array,
   Uint8ClampedArray,
@@ -68,7 +72,7 @@ export const NUMERIC_TYPED_ARRAY_TYPES = [
  * @param value - Value to check
  * @returns True if value is a Buffer instance
  */
-export function isBuffer(value: unknown): boolean {
+function isBuffer(value: unknown): boolean {
   return typeof Buffer !== 'undefined' && value instanceof Buffer;
 }
 
@@ -79,7 +83,7 @@ export function isBuffer(value: unknown): boolean {
  * @param value - Value to check
  * @returns True if value is a BigInt typed array
  */
-export function isBigIntTypedArray(value: unknown): boolean {
+function isBigIntTypedArray(value: unknown): boolean {
   if (typeof BigInt64Array !== 'undefined' && value instanceof BigInt64Array) {
     return true;
   }
@@ -117,7 +121,7 @@ function isTypedArray(value: unknown): boolean {
  * isAtomicValue({ a: 1 });       // false (plain object - should flatten)
  * ```
  */
-function isAtomicValue(value: unknown): boolean {
+export function isAtomicValue(value: unknown): boolean {
   // Primitives and null/undefined
   if (value === null || value === undefined) return true;
   if (typeof value !== 'object') return true; // string, number, boolean, etc.

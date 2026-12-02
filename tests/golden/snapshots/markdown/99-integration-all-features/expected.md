@@ -8,4 +8,4 @@ Annex text for Petalo Labs.
 
 Annex applies under |main-terms|.
 
-###     (2) Service tier: {{service_tier}}
+###     (2) Service tier: Gold

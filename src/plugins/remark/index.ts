@@ -27,9 +27,6 @@ export type { RemarkHeadersOptions } from './headers.js';
 export { remarkMixins } from './mixins.js';
 export type { RemarkMixinsOptions } from './mixins.js';
 
-export { remarkImports } from './imports.js';
-export type { RemarkImportsOptions, ImportResult } from './imports.js';
-
 export { remarkLegalHeadersParser } from './legal-headers-parser.js';
 
 export { default as remarkDates } from './dates.js';
