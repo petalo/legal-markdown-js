@@ -1,6 +1,6 @@
 /**
  * Docs test (T50, F6/F42/F20/F56/F57/F87): every Legal Markdown example in
- * docs/features/, docs/helpers/ and docs/advanced/custom-headers.md that is
+ * docs/features/, docs/helpers/ and docs/advanced/custom-headers.md and docs/handlebars-migration.md that is
  * followed by an output block prints that output.
  *
  * Conventions of those pages:
@@ -32,6 +32,7 @@ const PAGES = [
       .map(name => `${dir}/${name}`)
   ),
   'docs/advanced/custom-headers.md',
+  'docs/handlebars-migration.md',
 ].sort();
 
 interface Fence {

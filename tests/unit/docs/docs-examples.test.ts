@@ -141,14 +141,16 @@ describe('docs: CLI invocations and template examples', () => {
     const dir = mkdtempSync(join(tmpdir(), 'docs-examples-'));
     const failures: string[] = [];
     let total = 0;
+    let processed = 0;
     try {
       for (const [index, block] of blocks.entries()) {
         if (!TEMPLATE_LANGS.has(block.lang) || !isTemplateExample(block.body)) continue;
+        total++;
         const next = blocks[index + 1];
         if (next?.file === block.file && next.lang === 'text') continue;
         // A force_commands example would write files; none of them may run here.
         if (/force_commands/.test(block.body)) continue;
-        total++;
+        processed++;
         try {
           await processLegalMarkdown(block.body, { basePath: dir });
         } catch (error) {
@@ -160,7 +162,9 @@ describe('docs: CLI invocations and template examples', () => {
       rmSync(dir, { recursive: true, force: true });
     }
     expect(total).toBeGreaterThan(10);
-    console.info(`[docs] ${total} template examples, ${failures.length} fail to process`);
+    console.info(
+      `[docs] ${total} template examples (${processed} processed here, the rest by the docs-outputs test), ${failures.length} fail to process`
+    );
     if (failures.length > 0) console.info(failures.map(f => `  ${f}`).join('\n'));
     if (STRICT) expect(failures).toEqual([]);
   });
