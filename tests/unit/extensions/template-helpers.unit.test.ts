@@ -222,6 +222,6 @@ describe('tracking never changes the visible text', () => {
   });
 
   it('does not wrap helper output that is empty', async () => {
-    expect(await render('{{upper missing}}', tracking)).toBe('');
+    expect(await render('{{upper empty}}', tracking)).toBe('');
   });
 });

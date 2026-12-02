@@ -11,7 +11,11 @@
 import { CalendarDate, documentDateFormat } from '../core/dates/calendar-date.js';
 import Handlebars from 'handlebars';
 import { extensionHelpers } from './helpers/index.js';
-import { normalizeInputFormat, type NumberInputFormat } from './helpers/number-helpers.js';
+import {
+  normalizeInputFormat,
+  parseNumber,
+  type NumberInputFormat,
+} from './helpers/number-helpers.js';
 import { coreHelpers } from '../core/helpers/index.js';
 import { TemplateError } from '../errors/index.js';
 
@@ -29,6 +33,49 @@ function unwrapSafeString(value: unknown): any {
 function comparable(value: unknown): unknown {
   const raw = unwrapSafeString(value);
   return raw instanceof CalendarDate ? raw.toISO() : raw;
+}
+
+/** The operand of a text helper: `0`, `false` and a date are their text. */
+function textOperand(value: unknown): any {
+  const raw = unwrapSafeString(value);
+  const isScalar = ['number', 'boolean', 'bigint'].includes(typeof raw);
+  return isScalar || raw instanceof CalendarDate ? String(raw) : raw;
+}
+
+function isBlank(value: unknown): boolean {
+  return typeof value === 'string' && value.trim() === '';
+}
+
+/** Reads a number held as text, in a local format or as JavaScript writes it (`1e3`). */
+function readNumber(text: string, format?: NumberInputFormat): number {
+  const number = parseNumber(text, format);
+  return Number.isNaN(number) && !format ? Number(text) : number;
+}
+
+/**
+ * Calls a helper of numbers. An empty operand prints nothing, as an empty field
+ * does. The result is always a number.
+ *
+ * @throws {TemplateError} When an operand or the result is not a number
+ */
+function calculate(
+  name: string,
+  operands: unknown[],
+  run: (...numbers: number[]) => number,
+  format?: NumberInputFormat
+): number | string {
+  const values = operands.map(unwrapSafeString);
+  if (values.some(isBlank)) return '';
+  const numbers = values.map(value => {
+    const number = typeof value === 'string' ? readNumber(value, format) : value;
+    if (typeof number === 'number' && Number.isFinite(number)) return number;
+    throw new TemplateError(`${name} needs a number, got ${JSON.stringify(value)}`);
+  });
+  const result = run(...numbers);
+  if (!Number.isFinite(result)) {
+    throw new TemplateError(`${name} of ${numbers.join(' and ')} is not a number`);
+  }
+  return result;
 }
 
 function stripHandlebarsOptions<T>(value: T): T | undefined {
@@ -90,7 +137,12 @@ function resolveLocaleArg(thisArg: any, localeArg: any, optionsArg?: any): strin
 // ============================================================================
 
 handlebarsInstance.registerHelper('today', coreHelpers.today);
-handlebarsInstance.registerHelper('formatBasicDate', coreHelpers.formatBasicDate);
+handlebarsInstance.registerHelper('formatBasicDate', function (date: any, format?: any) {
+  const base = unwrapSafeString(date);
+  return isBlank(base)
+    ? ''
+    : coreHelpers.formatBasicDate(base, stripHandlebarsOptions(format) as string | undefined);
+});
 handlebarsInstance.registerHelper('parseToday', coreHelpers.parseToday);
 
 handlebarsInstance.registerHelper('if', function (this: any, condition: any, options: any) {
@@ -161,8 +213,7 @@ function dateArithmetic(
 ): CalendarDate | string {
   const base = unwrapSafeString(date);
   const value = unwrapSafeString(amount);
-  // A missing amount: T44 makes the expression unresolved, as any missing operand
-  if (base && (value === undefined || Number.isNaN(value))) return 'Invalid Date';
+  if (isBlank(base) || isBlank(value)) return '';
 
   const result = add(base, value);
   const format = documentDateFormat(options?.data?.root ?? {});
@@ -187,6 +238,7 @@ handlebarsInstance.registerHelper(
   'formatDate',
   function (this: any, date: any, format?: any, locale?: any, options?: any) {
     const safeFormat = stripHandlebarsOptions(format);
+    if (isBlank(unwrapSafeString(date))) return '';
     const resolvedLocale = resolveLocaleArg(this, locale, options ?? locale ?? format);
     return extensionHelpers.formatDate(
       unwrapSafeString(date),
@@ -292,22 +344,24 @@ handlebarsInstance.registerHelper(
   }
 );
 handlebarsInstance.registerHelper('abs', function (value: any, options?: any) {
-  return extensionHelpers.abs(unwrapSafeString(value), inputFormatOf(options));
+  const format = inputFormatOf(options);
+  return calculate('abs', [value], number => extensionHelpers.abs(number), format);
 });
-handlebarsInstance.registerHelper('max', function (a: any, b: any, options?: any) {
-  if (isHandlebarsOptions(b)) return NaN;
-  return extensionHelpers.max(unwrapSafeString(a), unwrapSafeString(b), inputFormatOf(options));
-});
-handlebarsInstance.registerHelper('min', function (a: any, b: any, options?: any) {
-  if (isHandlebarsOptions(b)) return NaN;
-  return extensionHelpers.min(unwrapSafeString(a), unwrapSafeString(b), inputFormatOf(options));
-});
+for (const name of ['max', 'min'] as const) {
+  handlebarsInstance.registerHelper(name, function (a: any, b: any, options?: any) {
+    const format = inputFormatOf(options, b);
+    const run = extensionHelpers[name];
+    return calculate(name, [a, b], (x, y) => run(x, y), format);
+  });
+}
 handlebarsInstance.registerHelper('round', function (value: any, decimals?: any, options?: any) {
   const safeDecimals = (stripHandlebarsOptions(decimals) ?? 0) as number;
-  return extensionHelpers.round(
-    unwrapSafeString(value),
-    safeDecimals,
-    inputFormatOf(options, decimals)
+  const format = inputFormatOf(options, decimals);
+  return calculate(
+    'round',
+    [value],
+    number => extensionHelpers.round(number, safeDecimals),
+    format
   );
 });
 
@@ -316,47 +370,47 @@ handlebarsInstance.registerHelper('round', function (value: any, decimals?: any,
 // ============================================================================
 
 handlebarsInstance.registerHelper('capitalize', function (str: any) {
-  return extensionHelpers.capitalize(unwrapSafeString(str) as string);
+  return extensionHelpers.capitalize(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('capitalizeWords', function (str: any) {
-  return extensionHelpers.capitalizeWords(unwrapSafeString(str) as string);
+  return extensionHelpers.capitalizeWords(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('upper', function (str: any) {
-  return extensionHelpers.upper(unwrapSafeString(str) as string);
+  return extensionHelpers.upper(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('uppercase', function (str: any) {
-  return extensionHelpers.upper(unwrapSafeString(str) as string);
+  return extensionHelpers.upper(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('lower', function (str: any) {
-  return extensionHelpers.lower(unwrapSafeString(str) as string);
+  return extensionHelpers.lower(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('lowercase', function (str: any) {
-  return extensionHelpers.lower(unwrapSafeString(str) as string);
+  return extensionHelpers.lower(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('titleCase', function (str: any) {
-  return extensionHelpers.titleCase(unwrapSafeString(str) as string);
+  return extensionHelpers.titleCase(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('kebabCase', function (str: any) {
-  return extensionHelpers.kebabCase(unwrapSafeString(str) as string);
+  return extensionHelpers.kebabCase(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('snakeCase', function (str: any) {
-  return extensionHelpers.snakeCase(unwrapSafeString(str) as string);
+  return extensionHelpers.snakeCase(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('camelCase', function (str: any) {
-  return extensionHelpers.camelCase(unwrapSafeString(str) as string);
+  return extensionHelpers.camelCase(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('pascalCase', function (str: any) {
-  return extensionHelpers.pascalCase(unwrapSafeString(str) as string);
+  return extensionHelpers.pascalCase(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('truncate', function (str: any, length: any, suffix?: any) {
   const safeSuffix = isHandlebarsOptions(suffix) ? undefined : suffix;
-  return extensionHelpers.truncate(unwrapSafeString(str), length, safeSuffix);
+  return extensionHelpers.truncate(textOperand(str), length, safeSuffix);
 });
 handlebarsInstance.registerHelper('clean', function (str: any) {
-  return extensionHelpers.clean(unwrapSafeString(str) as string);
+  return extensionHelpers.clean(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('trim', function (str: any) {
-  return extensionHelpers.clean(unwrapSafeString(str) as string);
+  return extensionHelpers.clean(textOperand(str) as string);
 });
 handlebarsInstance.registerHelper('pluralize', function (first: any, second: any, third?: any) {
   // {{pluralize count "word" "plural"}}; the spec form {{pluralize "word" count}}
@@ -374,6 +428,8 @@ handlebarsInstance.registerHelper('pluralize', function (first: any, second: any
   } else if (isCount(b)) {
     count = b;
     word = a;
+  } else if (isBlank(a) || isBlank(b)) {
+    return '';
   } else {
     throw new TemplateError(
       `pluralize needs a count and a word: {{pluralize 3 "item"}} (got ${JSON.stringify(a)}, ${JSON.stringify(b)}).`
@@ -384,33 +440,29 @@ handlebarsInstance.registerHelper('pluralize', function (first: any, second: any
 });
 handlebarsInstance.registerHelper('padStart', function (str: any, length: any, char?: any) {
   const safeChar = stripHandlebarsOptions(char) ?? ' ';
-  return extensionHelpers.padStart(unwrapSafeString(str), length, safeChar);
+  return extensionHelpers.padStart(textOperand(str), length, safeChar);
 });
 handlebarsInstance.registerHelper('padEnd', function (str: any, length: any, char?: any) {
   const safeChar = stripHandlebarsOptions(char) ?? ' ';
-  return extensionHelpers.padEnd(unwrapSafeString(str), length, safeChar);
+  return extensionHelpers.padEnd(textOperand(str), length, safeChar);
 });
 handlebarsInstance.registerHelper(
   'contains',
   function (str: any, substring: any, caseSensitive?: any) {
     const safeCaseSensitive = stripHandlebarsOptions(caseSensitive) ?? false;
-    return extensionHelpers.contains(
-      unwrapSafeString(str),
-      unwrapSafeString(substring),
-      safeCaseSensitive
-    );
+    return extensionHelpers.contains(textOperand(str), textOperand(substring), safeCaseSensitive);
   }
 );
 handlebarsInstance.registerHelper('replaceAll', function (str: any, search: any, replace?: any) {
   const safeReplace = stripHandlebarsOptions(replace) ?? '';
   return extensionHelpers.replaceAll(
-    unwrapSafeString(str),
-    unwrapSafeString(search),
-    unwrapSafeString(safeReplace)
+    textOperand(str),
+    textOperand(search),
+    textOperand(safeReplace)
   );
 });
 handlebarsInstance.registerHelper('initials', function (name: any) {
-  return extensionHelpers.initials(unwrapSafeString(name) as string);
+  return extensionHelpers.initials(textOperand(name) as string);
 });
 handlebarsInstance.registerHelper('join', function (arr: any, separator?: any) {
   const safeSeparator = (isHandlebarsOptions(separator) ? ', ' : separator) ?? ', ';
@@ -428,36 +480,11 @@ handlebarsInstance.registerHelper('default', function (value: any, fallback?: an
 // MATHEMATICAL HELPERS
 // ============================================================================
 
-handlebarsInstance.registerHelper('multiply', function (a: number | string, b: any) {
-  if (isHandlebarsOptions(b)) return NaN;
-  return extensionHelpers.multiply(unwrapSafeString(a), unwrapSafeString(b));
-});
-handlebarsInstance.registerHelper('divide', function (a: number | string, b: any) {
-  if (isHandlebarsOptions(b)) return NaN;
-  return extensionHelpers.divide(unwrapSafeString(a), unwrapSafeString(b));
-});
-handlebarsInstance.registerHelper('add', function (a: number | string, b: any) {
-  if (isHandlebarsOptions(b)) return NaN;
-  return extensionHelpers.add(unwrapSafeString(a), unwrapSafeString(b));
-});
-handlebarsInstance.registerHelper('subtract', function (a: number | string, b: any) {
-  if (isHandlebarsOptions(b)) return NaN;
-  return extensionHelpers.subtract(unwrapSafeString(a), unwrapSafeString(b));
-});
-handlebarsInstance.registerHelper('modulo', function (a: number | string, b: any) {
-  // Filter out Handlebars options if passed as b
-  if (isHandlebarsOptions(b)) {
-    return NaN;
-  }
-  return extensionHelpers.modulo(unwrapSafeString(a), unwrapSafeString(b));
-});
-handlebarsInstance.registerHelper('power', function (a: number | string, b: any) {
-  // Filter out Handlebars options if passed as b
-  if (isHandlebarsOptions(b)) {
-    return NaN;
-  }
-  return extensionHelpers.power(unwrapSafeString(a), unwrapSafeString(b));
-});
+for (const name of ['multiply', 'divide', 'add', 'subtract', 'modulo', 'power'] as const) {
+  handlebarsInstance.registerHelper(name, function (a: any, b: any, options?: any) {
+    return calculate(name, [a, b], extensionHelpers[name], inputFormatOf(options, b));
+  });
+}
 
 // ============================================================================
 // STRING CONCATENATION HELPER

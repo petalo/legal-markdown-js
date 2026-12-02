@@ -60,7 +60,7 @@ Contact: {{email}}, {{phone}}, {{address}}`;
       expect(addressField).toBeDefined(); // Expect address field to exist
       
       if (emailField) {
-        expect(emailField.status).toBe(FieldStatus.EMPTY); // Empty string should be empty
+        expect(emailField.status).toBe(FieldStatus.FILLED); // Empty text is a value
       }
       if (phoneField) {
         expect(phoneField.status).toBe(FieldStatus.EMPTY); // null should be empty
@@ -69,7 +69,7 @@ Contact: {{email}}, {{phone}}, {{address}}`;
         expect(addressField.status).toBe(FieldStatus.EMPTY); // undefined should be empty
       }
 
-      expect(emptyFields.length).toBe(3); // email, phone, address (undefined)
+      expect(emptyFields.length).toBe(2); // phone, address (undefined)
       emptyFields.forEach(field => {
         expect(field.status).toBe(FieldStatus.EMPTY);
       });
@@ -114,7 +114,7 @@ Content: {{filled_field}}, {{empty_field}}, {{null_field}}, {{undefined_field}}`
 
       const fields = usedFields(result);
       expect(fields.get('filled_field')?.status).toBe(FieldStatus.FILLED);
-      expect(fields.get('empty_field')?.status).toBe(FieldStatus.EMPTY);
+      expect(fields.get('empty_field')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('null_field')?.status).toBe(FieldStatus.EMPTY);
       expect(fields.get('undefined_field')?.status).toBe(FieldStatus.EMPTY);
     });
@@ -157,9 +157,9 @@ Hello, {{client_name}}!`;
       expect(result.content).toContain('>John Doe</span>');
     });
 
-    it('should wrap empty values with missing CSS class', async () => {
+    it('should wrap null values with missing CSS class', async () => {
       const content = `---
-empty_field: ""
+empty_field: null
 ---
 
 Value: {{empty_field}}`;
@@ -503,8 +503,8 @@ Zero: {{zero}}, False: {{false_val}}, Empty: {{empty_string}}, Null: {{null_val}
       expect(fields.get('zero')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('false_val')?.status).toBe(FieldStatus.FILLED);
       
-      // Empty string and null are empty
-      expect(fields.get('empty_string')?.status).toBe(FieldStatus.EMPTY);
+      // Empty text is a value, null is not
+      expect(fields.get('empty_string')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('null_val')?.status).toBe(FieldStatus.EMPTY);
     });
   });

@@ -48,6 +48,7 @@ export const TESTED_FLAGS = new Set([
   '--enable-field-tracking',
   '--ast-field-tracking',
   '--logic-branch-highlighting',
+  '--bracketed-as-pending',
   '--disable-frontmatter-merge',
   '--import-root',
   '--import-tracing',

@@ -69,7 +69,7 @@ columns is a spec fixture with a snapshot twin.
 | `103-helpers-power-trim`               | power and trim helpers with tracking                                           | -                          | recorded            |
 | `104-date-chained-arithmetic`          | @today arithmetic chains                                                       | green                      | -                   |
 | `105-crossref-misplaced-key`           | Cross-reference key position                                                   | expected failure until T47 | recorded            |
-| `106-loop-missing-value-placeholders`  | Loops with empty values; bracketed values                                      | -                          | recorded            |
+| `106-loop-missing-value-placeholders`  | Loops with empty values; bracketed values                                      | green                      | -                   |
 | `107-helper-tracking-consistency`      | Helper tracking spans                                                          | green                      | -                   |
 | `108-locale-spanish`                   | Spanish locale helpers                                                         | green                      | -                   |
 | `109-import-quoted-paths`              | Import paths: unquoted, quoted, with spaces                                    | green                      | -                   |
@@ -79,10 +79,11 @@ columns is a spec fixture with a snapshot twin.
 | `122-field-escape-and-code`            | Template escape \{{ }} and fields in code                                      | green                      | -                   |
 | `123-clause-expressions`               | Clause conditions: dotted paths, comparisons, and/or; the `[{{key}}text]` form | green                      | -                   |
 | `124-crlf-input`                       | CRLF input                                                                     | green                      | -                   |
+| `125-values-absent-and-empty`          | Absent, null, empty and bracketed values in fields, helpers and loops          | green                      | -                   |
 
 HTML: `html.test.ts` snapshots the `<body>` of five plain Markdown snippets
 (nested lists, table, blockquotes, code blocks, paragraphs) in
 `snapshots/html/`. No fixture goes through the HTML path yet; that comes with
 T45.
 
-Totals: 68 spec fixtures (62 green, 6 expected failures), 11 snapshots.
+Totals: 70 spec fixtures (64 green, 6 expected failures), 10 snapshots.

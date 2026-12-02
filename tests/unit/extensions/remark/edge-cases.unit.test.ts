@@ -48,7 +48,7 @@ This contract is between {{client_name}} and the service provider.`;
     it('should handle mixed highlight classes without interference', async () => {
       const content = `---
 client_name: "ACME Corp"
-empty_field: ""
+empty_field: null
 ---
 <span class="legal-field missing-value" data-field="empty_field">{{empty_field}}</span>
 {{client_name}} contract with <span class="legal-field highlight" data-field="logic_field">conditional content</span>`;

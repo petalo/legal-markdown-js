@@ -45,9 +45,9 @@ describe('FieldTracker', () => {
       expect(tracker.getFields().get('missing')!.status).toBe(FieldStatus.EMPTY);
     });
 
-    it('should set status EMPTY when value is empty string', () => {
+    it('should set status FILLED when value is empty string', () => {
       tracker.trackField('missing', { value: '' });
-      expect(tracker.getFields().get('missing')!.status).toBe(FieldStatus.EMPTY);
+      expect(tracker.getFields().get('missing')!.status).toBe(FieldStatus.FILLED);
     });
 
     it('should set status LOGIC when hasLogic is true', () => {
@@ -95,7 +95,7 @@ describe('FieldTracker', () => {
     it('should return correct counts for filled/empty/logic', () => {
       tracker.trackField('a', { value: 'filled' });
       tracker.trackField('b', { value: 'also filled' });
-      tracker.trackField('c', { value: '' });
+      tracker.trackField('c', { value: null });
       tracker.trackField('d', { value: 'logic result', hasLogic: true });
 
       const report = tracker.generateReport();
@@ -124,7 +124,7 @@ describe('FieldTracker', () => {
   describe('getFieldsByStatus', () => {
     it('should filter fields by status correctly', () => {
       tracker.trackField('f1', { value: 'v1' });
-      tracker.trackField('f2', { value: '' });
+      tracker.trackField('f2', { value: null });
       tracker.trackField('f3', { value: 'v3', hasLogic: true });
       tracker.trackField('f4', { value: 'v4' });
 

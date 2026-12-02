@@ -73,6 +73,7 @@ legal-md --version
 | `--enable-field-tracking`     | Add field tracking spans to markdown output                                    |
 | `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                                        |
 | `--logic-branch-highlighting` | Winner-branch logic annotations                                                |
+| `--bracketed-as-pending`      | Count a value such as `[To be defined]` as an unresolved field                 |
 | `--import-root <dir>`         | Directory the document may reach besides its own (repeatable)                  |
 | `--disable-frontmatter-merge` | Do not merge the frontmatter of imported files                                 |
 | `--import-tracing`            | Add HTML comments showing imported content boundaries                          |

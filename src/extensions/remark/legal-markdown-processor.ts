@@ -107,6 +107,9 @@ export interface LegalMarkdownProcessorOptions {
   /** Highlight winner branch content for conditional blocks */
   logicBranchHighlighting?: boolean;
 
+  /** Treat a value such as `[To be defined]` as still pending: the field is unresolved */
+  bracketedAsPending?: boolean;
+
   /** Enable debug logging */
   debug?: boolean;
 
@@ -187,7 +190,7 @@ export interface LegalMarkdownProcessorResult {
    */
   warnings: string[];
 
-  /** Fields (`a.b`) and cross-references (`|key|`) that stay literal in the output */
+  /** Fields (`a.b`), helper calls (`upper a.b`) and cross-references (`|key|`) that stay literal */
   unresolvedFields: string[];
 }
 
@@ -531,6 +534,7 @@ export async function processLegalMarkdown(
         trackingOptions.astFieldTracking && trackingOptions.logicBranchHighlighting,
       noClauses: updatedOptions.noClauses,
       noFields: updatedOptions.noMixins,
+      bracketedAsPending: updatedOptions.bracketedAsPending,
       locate: line => locateLine(sourceMap, line),
     });
 

@@ -214,24 +214,6 @@ Name: {{name}}
       expect(result.content).toContain('- <span class="legal-field imported-value" data-field="name">Alice</span>');
     });
 
-    it('should keep escaped [[...]] placeholders inside tracking spans for markdown serialization', async () => {
-      const content = `---
-items:
-  - ''
----
-
-{{#each items}}
-- {{.}}
-{{/each}}`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-      });
-
-      expect(result.content).toContain('class="legal-field missing-value"');
-      expect(result.content).toContain('\\[\\[items\\[0]]]');
-    });
-
     it('should not re-process helper spans produced in Phase 2 while still resolving adjacent Phase 3 fields', async () => {
       const content = `---
 provider:

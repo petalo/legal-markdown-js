@@ -28,6 +28,7 @@ export interface LegalMdConfig {
     enableFieldTracking: boolean;
     astFieldTracking: boolean;
     logicBranchHighlighting: boolean;
+    bracketedAsPending: boolean;
     validationMode: 'strict' | 'permissive' | 'auto';
     locale: string;
   };
@@ -71,6 +72,7 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
     enableFieldTracking: false,
     astFieldTracking: false,
     logicBranchHighlighting: false,
+    bracketedAsPending: false,
     validationMode: 'auto',
     locale: Intl.DateTimeFormat().resolvedOptions().locale,
   },
@@ -169,6 +171,10 @@ export function validateConfig(config: unknown): LegalMdConfig {
       logicBranchHighlighting: asBoolean(
         candidate.processing?.logicBranchHighlighting,
         DEFAULT_CONFIG.processing.logicBranchHighlighting
+      ),
+      bracketedAsPending: asBoolean(
+        candidate.processing?.bracketedAsPending,
+        DEFAULT_CONFIG.processing.bracketedAsPending
       ),
       validationMode: asEnum(
         candidate.processing?.validationMode,

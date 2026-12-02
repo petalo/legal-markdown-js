@@ -167,6 +167,9 @@ export interface LegalMarkdownOptions {
    */
   logicBranchHighlighting?: boolean;
 
+  /** Treat a value such as `[To be defined]` as still pending: the field is unresolved */
+  bracketedAsPending?: boolean;
+
   /**
    * Disable automatic frontmatter merging from imported files
    * When true, prevents frontmatter from imported files being merged into the main document's metadata

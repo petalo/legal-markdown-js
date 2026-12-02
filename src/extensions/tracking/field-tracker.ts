@@ -49,9 +49,9 @@ export class FieldTracker {
    *   originalValue: '{{client.name}}'
    * });
    *
-   * // Track an empty field
+   * // Track a field without a value
    * tracker.trackField('client.address', {
-   *   value: '',
+   *   value: undefined,
    *   originalValue: '{{client.address}}'
    * });
    *
@@ -78,7 +78,7 @@ export class FieldTracker {
     let status: FieldStatus;
     if (hasLogic || (mixinUsed && ['conditional', 'helper', 'loop'].includes(mixinUsed))) {
       status = FieldStatus.LOGIC;
-    } else if (value === undefined || value === null || value === '') {
+    } else if (value === undefined || value === null) {
       status = FieldStatus.EMPTY;
     } else {
       status = FieldStatus.FILLED;

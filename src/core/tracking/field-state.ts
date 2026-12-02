@@ -49,7 +49,7 @@ import type { YamlValue } from '../../types.js';
 export enum FieldStatus {
   /** Field has been filled with a value */
   FILLED = 'filled',
-  /** Field is empty or missing a value */
+  /** Field has no value; an empty text is one */
   EMPTY = 'empty',
   /** Field contains logic or uses mixins */
   LOGIC = 'logic',
@@ -156,9 +156,9 @@ export interface FieldState {
    *   originalValue: '{{client.name}}'
    * });
    *
-   * // Track an empty field
+   * // Track a field without a value
    * fieldState.trackField('client.address', {
-   *   value: '',
+   *   value: undefined,
    *   originalValue: '{{client.address}}'
    * });
    *
@@ -261,7 +261,7 @@ export class CoreFieldState implements FieldState {
     let status: FieldStatus;
     if (hasLogic || mixinUsed) {
       status = FieldStatus.LOGIC;
-    } else if (value === undefined || value === null || value === '') {
+    } else if (value === undefined || value === null) {
       status = FieldStatus.EMPTY;
     } else {
       status = FieldStatus.FILLED;

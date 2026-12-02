@@ -104,9 +104,9 @@ describe('Handlebars Engine', () => {
         expect(result).toContain(new Date().getFullYear().toString());
       });
 
-      it('should return null for non-@today tokens', () => {
+      it('should be unresolved for non-@today tokens', () => {
         const result = renderText('{{parseToday "other"}}', {});
-        expect(result).toBe('');
+        expect(result).toBe('{{parseToday "other"}}');
       });
     });
   });
@@ -431,9 +431,9 @@ describe('Handlebars Engine', () => {
         expect(result).toBe('15');
       });
 
-      it('should return NaN when Handlebars options object passed as b', () => {
+      it('should be unresolved without the second operand', () => {
         const result = renderText('{{multiply 5}}', {});
-        expect(result).toBe('NaN');
+        expect(result).toBe('{{multiply 5}}');
       });
     });
 
@@ -448,9 +448,8 @@ describe('Handlebars Engine', () => {
         expect(result).toBe('2.5');
       });
 
-      it('should return NaN for division by zero', () => {
-        const result = renderText('{{divide a b}}', { a: 10, b: 0 });
-        expect(result).toBe('NaN');
+      it('should reject a division by zero', () => {
+        expect(() => renderText('{{divide a b}}', { a: 10, b: 0 })).toThrow('is not a number');
       });
     });
 
@@ -701,7 +700,7 @@ describe('Handlebars Engine', () => {
 
     it('should handle empty strings', () => {
       const result = renderText('Name: {{name}}', { name: '' });
-      expect(result).toBe('Name: {{name}}');
+      expect(result).toBe('Name: ');
     });
 
     it('should handle zero values', () => {

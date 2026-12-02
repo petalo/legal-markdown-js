@@ -17,7 +17,13 @@
  */
 
 import type Handlebars from 'handlebars';
-import { CalendarDate, documentDateFormat, toCalendarDate } from '../core/dates/calendar-date.js';
+import { CalendarDate, documentDateFormat } from '../core/dates/calendar-date.js';
+import {
+  isMissing,
+  renderValue,
+  Unresolved,
+  type ValueRules,
+} from '../core/pipeline/render-value.js';
 import type { ValueSpan, ValueTable } from '../core/pipeline/value-table.js';
 import { LegalMarkdownError, TemplateError } from '../errors/index.js';
 import type { YamlValue } from '../types.js';
@@ -44,10 +50,10 @@ export interface RenderContext {
   values: ValueTable;
   /** Records the fields that are printed */
   tracker?: FieldTracker;
-  /** Receives the name of each field without a value */
-  onUnresolved?: (name: string) => void;
-  /** Show where a loop has an empty item */
-  enableFieldTracking?: boolean;
+  /** Receives each expression without a value, as written between its braces */
+  onUnresolved?: (expression: string) => void;
+  /** How values are read */
+  valueRules?: ValueRules;
   /** Surround what `{{#if}}` and `{{#unless}}` print with a tracking span */
   highlightBranches?: boolean;
 }
@@ -86,20 +92,18 @@ interface TemplateNode {
 
 /** An expression that prints. */
 interface Print {
-  kind: 'field' | 'item' | 'path' | 'helper';
-  /** The expression, as written */
+  kind: 'field' | 'path' | 'helper';
+  /** The field or the helper */
   name: string;
+  /** For a helper, the place of the call in the template */
+  loc?: TemplateNode['loc'];
   markdown: boolean;
   /** Name of the field in the tracking span; without it there is no span */
   field?: string;
   /** Keys of a field, or of each field a helper reads */
   paths: string[][];
-  /** A field of the current item only (`this.name`) */
-  own?: boolean;
   /** A helper that only reads loop data, as in `{{add @index 1}}` */
   isLoopData?: boolean;
-  /** For an item, the expression of its loop */
-  loop?: string;
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -127,6 +131,9 @@ export function renderTemplate(template: string, context: RenderContext): string
 /** The tags of a template as they are written, to name the one that fails. */
 class TemplateSource {
   private tags?: { line: number; text: string }[];
+  /** Where the tags and the lines of the parsed text start */
+  private parsedTags?: number[];
+  private parsedLines: number[] = [];
 
   constructor(
     readonly text: string,
@@ -146,16 +153,23 @@ class TemplateSource {
   }
 
   /** The tag a node of the parsed template belongs to. */
-  tagAt(loc: TemplateNode['loc']): string | undefined {
-    const { line, column } = loc.start;
-    const lines = this.parsed.split('\n');
-    const before = lines.slice(0, line - 1).reduce((length, text) => length + text.length + 1, 0);
-    let index = -1;
-    for (const match of this.parsed.matchAll(TAG)) {
-      if (match.index > before + column) break;
-      index++;
+  tagAt({ start }: TemplateNode['loc']): string | undefined {
+    if (!this.parsedTags) {
+      this.parsedTags = Array.from(this.parsed.matchAll(TAG), match => match.index);
+      this.parsedLines = [0];
+      for (let at = this.parsed.indexOf('\n'); at >= 0; at = this.parsed.indexOf('\n', at + 1)) {
+        this.parsedLines.push(at + 1);
+      }
     }
-    return this.list()[index]?.text;
+    const position = this.parsedLines[start.line - 1] + start.column;
+    // The last tag that starts there or before
+    let [low, high] = [0, this.parsedTags.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (this.parsedTags[middle] <= position) low = middle + 1;
+      else high = middle;
+    }
+    return this.list()[low - 1]?.text;
   }
 
   lineAt(position: number): number {
@@ -301,20 +315,18 @@ class TemplatePreparation {
   readonly prints: Print[] = [];
   /** The clause each helper call of a condition belongs to, by its place */
   readonly clauseOf = new Map<string, number>();
+  /** The operands of each helper call that are literals, by its place */
+  readonly literalsOf = new Map<string, Set<number>>();
   private clauses = 0;
 
   constructor(
     readonly program: TemplateNode,
     readonly source: TemplateSource
   ) {
-    this.prepareProgram(program, [], new Set());
+    this.prepareProgram(program, new Set());
   }
 
-  private prepareProgram(
-    program: TemplateNode | undefined,
-    loops: string[],
-    blockParams: Set<string>
-  ): void {
+  private prepareProgram(program: TemplateNode | undefined, blockParams: Set<string>): void {
     if (!program) return;
     const inScope = program.blockParams?.length
       ? new Set([...blockParams, ...program.blockParams])
@@ -322,10 +334,10 @@ class TemplatePreparation {
     for (const node of program.body) {
       switch (node.type) {
         case 'MustacheStatement':
-          this.prepareMustache(node, loops, inScope);
+          this.prepareMustache(node, inScope);
           break;
         case 'BlockStatement':
-          this.prepareBlock(node, loops, inScope);
+          this.prepareBlock(node, inScope);
           break;
         case 'ContentStatement':
         case 'CommentStatement':
@@ -341,7 +353,7 @@ class TemplatePreparation {
     }
   }
 
-  private prepareBlock(node: TemplateNode, loops: string[], blockParams: Set<string>): void {
+  private prepareBlock(node: TemplateNode, blockParams: Set<string>): void {
     const name = String(node.path.original);
     const clause = name === CLAUSE_HELPER ? this.clauses++ : undefined;
     const takesOne = BLOCK_HELPERS.has(name) || name === TRACK_HELPER;
@@ -359,9 +371,8 @@ class TemplatePreparation {
     }
     this.checkOperands(node, node, CONDITION_HELPERS.has(name), clause);
 
-    const loop = name === 'each' ? String(node.params[0].original ?? '') : undefined;
-    this.prepareProgram(node.program, loop === undefined ? loops : [...loops, loop], blockParams);
-    this.prepareProgram(node.inverse, loops, blockParams);
+    this.prepareProgram(node.program, blockParams);
+    this.prepareProgram(node.inverse, blockParams);
   }
 
   /** Checks that every operand can be evaluated. */
@@ -372,6 +383,11 @@ class TemplatePreparation {
     clause?: number
   ): void {
     if (clause !== undefined) this.clauseOf.set(placeOf(node.loc), clause);
+    // `null` or `undefined` is a literal when it skips an option, not as the value itself
+    const literals = node.params.flatMap(({ type }, index) =>
+      VALUE_LITERALS.has(type) || (index > 0 && type.endsWith('Literal')) ? [index] : []
+    );
+    if (literals.length > 0) this.literalsOf.set(placeOf(node.loc), new Set(literals));
     const operands = [...node.params, ...(node.hash?.pairs.map(pair => pair.value) ?? [])];
     for (const operand of operands) {
       if (operand.type !== 'SubExpression') continue;
@@ -384,7 +400,7 @@ class TemplatePreparation {
     }
   }
 
-  private prepareMustache(node: TemplateNode, loops: string[], blockParams: Set<string>): void {
+  private prepareMustache(node: TemplateNode, blockParams: Set<string>): void {
     const { path } = node;
     const markdown = node.escaped === false;
     const isCall = node.params.length > 0 || node.hash !== undefined;
@@ -401,13 +417,14 @@ class TemplatePreparation {
       const names = [...fields.keys()];
       const field = names.length === 1 ? names[0] : name;
       const isLoopData = names.length === 0 && readsLoopData(node);
-      print = { kind: 'helper', name, markdown, field, paths: [...fields.values()], isLoopData };
+      const paths = [...fields.values()];
+      print = { kind: 'helper', name, loc: node.loc, markdown, field, paths, isLoopData };
       value = { ...node, type: 'SubExpression' };
     } else if (path.type !== 'PathExpression') {
       print = { kind: 'field', name, markdown, field: name, paths: [[name]] };
       value = thisExpression(node);
     } else if (path.parts.length === 0 && !path.data && !path.depth) {
-      print = { kind: 'item', name, markdown, field: '.', paths: [], loop: loops.at(-1) };
+      print = { kind: 'path', name, markdown, field: '.', paths: [] };
       value = path;
     } else if (path.data || path.depth || name.startsWith('./') || blockParams.has(path.parts[0])) {
       // `@index` and the like are no field
@@ -416,8 +433,7 @@ class TemplatePreparation {
       print = { kind: 'path', name, markdown, field, paths: [], isLoopData: isLoopVariable(path) };
       value = path;
     } else {
-      const own = /^this[./]/.test(name);
-      print = { kind: 'field', name, markdown, field: name, paths: [path.parts], own };
+      print = { kind: 'field', name, markdown, field: name, paths: [path.parts] };
       value = thisExpression(node);
     }
 
@@ -438,6 +454,7 @@ function literalName({ original, type }: TemplateNode): string {
   return type === 'NullLiteral' ? 'null' : 'undefined';
 }
 
+const VALUE_LITERALS = new Set(['StringLiteral', 'NumberLiteral', 'BooleanLiteral']);
 const CONDITION_HELPERS = new Set(['if', 'unless', CLAUSE_HELPER]);
 const ONE_CONDITION =
   'a condition is a single expression: join two with && or ||, negate with !, ' +
@@ -461,6 +478,28 @@ function isHelperCall({ path }: TemplateNode): boolean {
     path.type === 'PathExpression' && !path.data && hasHelper(name) && !BLOCK_HELPERS.has(name)
   );
 }
+
+/** Operands a helper needs, when it is not one. */
+const REQUIRED_OPERANDS: Record<string, number> = {
+  ...Object.fromEntries(['today', 'concat', 'and', 'or', 'log'].map(name => [name, 0])),
+  ...Object.fromEntries(
+    [
+      ...['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'lookup'],
+      ...['add', 'subtract', 'multiply', 'divide', 'modulo', 'power', 'max', 'min'],
+      ...['addDays', 'addMonths', 'addYears'],
+      ...['contains', 'padEnd', 'padStart', 'pluralize', 'replaceAll', 'truncate'],
+    ].map(name => [name, 2])
+  ),
+};
+
+/** Helpers that print each operand. */
+const JOINING_HELPERS = new Set(['concat', 'join']);
+
+/** Helpers that a condition can ask about a value that is not there. */
+const PREDICATES = new Set([
+  ...['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'and', 'or', 'not'],
+  ...['contains', 'length'],
+]);
 
 /** The fields an operand reads. */
 function collectFields(
@@ -515,11 +554,14 @@ function numberLiteral(node: TemplateNode, value: number): TemplateNode {
 class TemplateRun {
   private iterations = 0;
   private branches = 0;
+  private readonly rules: ValueRules;
 
   constructor(
     private readonly prepared: TemplatePreparation,
     private readonly context: RenderContext
-  ) {}
+  ) {
+    this.rules = context.valueRules ?? {};
+  }
 
   helpers(): Record<string, Handlebars.HelperDelegate> {
     const { each, blockHelperMissing } = handlebarsInstance.helpers;
@@ -531,20 +573,69 @@ class TemplateRun {
     const { values, highlightBranches } = this.context;
     const print = this.print.bind(this);
     const { prints } = this.prepared;
-    all[PRINT_HELPER] = function (value: unknown, id: number, options: Handlebars.HelperOptions) {
-      return print(prints[id], value, this, options);
-    };
-    all[TRACK_HELPER] = function (name: unknown, options: Handlebars.HelperOptions) {
-      const span: ValueSpan = { field: String(name), kind: 'imported' };
-      return values.add({ type: 'start', span }) + options.fn(this) + values.add({ type: 'end' });
-    };
     if (highlightBranches) {
       all.if = this.highlighting('if', all.if);
       all.unless = this.highlighting('unless', all.unless);
     }
+    for (const [name, helper] of Object.entries(all)) {
+      all[name] = BLOCK_HELPERS.has(name) ? this.deciding(helper) : this.resolving(name, helper);
+    }
+    all[PRINT_HELPER] = function (value: unknown, id: number) {
+      return print(prints[id], value, this);
+    };
+    all[TRACK_HELPER] = function (name: unknown, options: Handlebars.HelperOptions) {
+      if (isMissing(name)) return options.fn(this);
+      const span: ValueSpan = { field: String(name), kind: 'imported' };
+      return values.add({ type: 'start', span }) + options.fn(this) + values.add({ type: 'end' });
+    };
     return Object.fromEntries(
       Object.entries(all).map(([name, helper]) => [name, this.locating(name, helper)])
     );
+  }
+
+  /** A block whose operand may be a call without a value. */
+  private deciding(helper: Helper): Helper {
+    return function (this: unknown, ...operands: unknown[]) {
+      return helper.apply(this, operands.map(inCondition));
+    };
+  }
+
+  /** A helper whose call is unresolved when one of its operands has no value. */
+  private resolving(name: string, helper: Helper): Helper {
+    const { rules } = this;
+    const { literalsOf } = this.prepared;
+    if (HOOKS.has(name) || name === 'log') return helper;
+
+    return function (this: unknown, ...args: unknown[]) {
+      const options = args.at(-1) as Handlebars.HelperOptions & { loc?: TemplateNode['loc'] };
+      const literals = literalsOf.get(placeOf(options.loc));
+      const operands = args.slice(0, -1);
+      const missing = operands.map((value, index) =>
+        literals?.has(index)
+          ? false
+          : JOINING_HELPERS.has(name)
+            ? renderValue(value, rules) === undefined
+            : isMissing(value, rules)
+      );
+      const call = (values: unknown[]): unknown =>
+        helper.apply(this, [...values.map(inCondition), options]);
+
+      if (name === 'default') {
+        // The value or, without one, the other
+        const [value, fallback] = operands;
+        const hasFallback = operands.length > 1 && !missing[1];
+        if (missing[0]) return hasFallback ? call([undefined, fallback]) : new Unresolved();
+        return hasFallback ? call(operands) : value;
+      }
+      if (
+        operands.length < (REQUIRED_OPERANDS[name] ?? 1) ||
+        missing.includes(true) ||
+        Object.values(options.hash).some(value => isMissing(value, rules))
+      ) {
+        return new Unresolved(PREDICATES.has(name) ? call(operands) : undefined);
+      }
+      return call(operands);
+    };
   }
 
   /** Gives the errors of a helper the place of the call. */
@@ -640,57 +731,29 @@ class TemplateRun {
     return before + lines.join('\n') + after;
   }
 
-  private print(
-    print: Print,
-    value: unknown,
-    scope: unknown,
-    options: Handlebars.HelperOptions
-  ): string {
-    const root = options.data?.root as Record<string, YamlValue>;
-    switch (print.kind) {
-      case 'field':
-        return this.printField(print, value, root);
-      case 'item':
-        return this.printItem(print, value, options.data?.index as number | undefined);
-      case 'path':
-        if (print.isLoopData) return String(value ?? '');
-        if (print.field && value !== undefined) this.track(print.field, value);
-        return this.write(print, value, 'imported');
-      case 'helper':
-        // The number of an item is part of the text: `{{add @index 1}}. Title` is a list
-        if (print.isLoopData && typeof value === 'number') return String(value);
-        for (const path of print.paths) {
-          const operand = valueAt(scope, path);
-          if (operand !== undefined) this.track(path.join('.'), operand);
-        }
-        return this.write(print, value, 'highlight');
+  private print(print: Print, value: unknown, scope: unknown): string {
+    if (print.kind === 'field') value = valueAt(scope, print.paths[0]);
+    if (print.kind === 'helper' && print.name === 'log') return '';
+
+    // Of a helper, the operands are what may be pending: `{{concat "[" field "]"}}` is not
+    const isComputed = print.kind === 'helper' && print.name !== 'lookup';
+    const text = renderValue(value, isComputed ? {} : this.rules);
+    if (print.kind === 'helper') {
+      for (const path of print.paths) {
+        const operand = valueAt(scope, path);
+        // `{{default field "..."}}` prints without its field
+        const missing = isMissing(operand, this.rules);
+        if (missing && text !== undefined) continue;
+        this.track(path.join('.'), missing ? undefined : operand);
+      }
+    } else if (print.field && print.field !== '.') {
+      this.track(print.field, text === undefined ? undefined : value);
     }
-  }
 
-  private printField(print: Print, scope: unknown, root: Record<string, YamlValue>): string {
-    const [path] = print.paths;
-    const isRoot = scope === root;
-    let value = valueAt(scope, path);
-    if (value === undefined && !isRoot && !print.own) value = valueAt(root, path);
-
-    const isMissing = isRoot
-      ? value === undefined || value === null || isBlank(value) || isPlaceholder(value)
-      : value === undefined;
-    this.track(print.name, isMissing && isPlaceholder(value) ? undefined : value);
-    if (!isMissing) return this.write(print, value, 'imported');
-
-    this.context.onUnresolved?.(print.name);
-    const literal = print.markdown ? `{{{${print.name}}}}` : `{{${print.name}}}`;
-    return this.write(print, literal, 'missing');
-  }
-
-  private printItem(print: Print, item: unknown, index: number | undefined): string {
-    if (item !== undefined && item !== null && item !== '') {
-      return this.write(print, item, 'imported');
-    }
-    if (!this.context.enableFieldTracking) return '';
-    const place = print.loop && index !== undefined ? `${print.loop}[${index}]` : '.';
-    return this.write(print, `[[${place}]]`, 'missing');
+    if (text === undefined) return this.writeUnresolved(print);
+    // The number of an item is part of the text: `{{add @index 1}}. Title` is a list
+    if (print.isLoopData && (print.kind === 'path' || typeof value === 'number')) return text;
+    return this.write(print, text, print.kind === 'helper' ? 'highlight' : 'imported');
   }
 
   private track(name: string, value: unknown): void {
@@ -700,13 +763,35 @@ class TemplateRun {
     });
   }
 
+  /** Leaves an expression without a value as written. */
+  private writeUnresolved(print: Print): string {
+    const expression = this.expressionOf(print);
+    this.context.onUnresolved?.(expression);
+    const literal = print.markdown ? `{{{${expression}}}}` : `{{${expression}}}`;
+    return this.write({ ...print, field: print.field ?? expression }, literal, 'missing');
+  }
+
+  /** What an expression has between its braces, on one line. */
+  private expressionOf(print: Print): string {
+    if (!print.loc) return print.name;
+    const tag = this.prepared.source.tagAt(print.loc) ?? print.name;
+    return tag
+      .replace(/^\{+~?&?|~?\}+$/g, '')
+      .trim()
+      .replace(/\s*\n\s*/g, ' ');
+  }
+
   /** Keeps a value and returns its marker. */
-  private write(print: Print, value: unknown, kind: ValueSpan['kind']): string {
-    const text = valueToText(value);
+  private write(print: Print, text: string, kind: ValueSpan['kind']): string {
     if (text === '') return '';
     const span = print.field === undefined ? undefined : { field: print.field, kind };
     return this.context.values.add({ type: 'value', text, markdown: print.markdown, span });
   }
+}
+
+/** What an operand is worth to what decides with it. */
+function inCondition(operand: unknown): unknown {
+  return operand instanceof Unresolved ? operand.inCondition : operand;
 }
 
 /** What gives a line its structure, when it is at the start. */
@@ -715,27 +800,10 @@ const STRUCTURE = new RegExp(`${LINE_PREFIX.source}|^\\s*(?:\`{3}|~{3}|\\|)`, 'm
 
 /** A value, for an error message. */
 function describe(value: unknown): string {
-  if (value === undefined) return 'a missing value';
+  if (isMissing(value)) return 'a missing value';
   if (value instanceof CalendarDate) return value.toISO();
   const text = JSON.stringify(value) ?? String(value);
   return text.length > SHOWN_TAG ? `${text.slice(0, SHOWN_TAG)}...` : text;
-}
-
-function valueToText(value: unknown): string {
-  if (value === undefined || value === null) return '';
-  if (value instanceof Date) return String(toCalendarDate(value));
-  if (typeof value !== 'string') return String(value);
-  // `\[text\]` is how a document writes a value with brackets
-  return value.startsWith('\\[') && value.endsWith('\\]') ? `[${value.slice(2, -2)}]` : value;
-}
-
-function isBlank(value: unknown): boolean {
-  return typeof value === 'string' && value.trim() === '';
-}
-
-/** `[To be defined]`: a value that is still missing. */
-function isPlaceholder(value: unknown): boolean {
-  return typeof value === 'string' && /^\[.*\]$/.test(value);
 }
 
 /** The value at some keys of an object, through its own properties only. */

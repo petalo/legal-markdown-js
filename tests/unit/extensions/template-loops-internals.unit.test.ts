@@ -178,20 +178,6 @@ describe('renderTemplate – {{.}} field tracking', () => {
     expect(result).toContain('Beta');
   });
 
-  it('wraps empty array items with missing-value span when tracking enabled', () => {
-    const content = '{{#each items}}{{.}}{{/each}}';
-    const result = renderTracked(content, { items: ['', ''] });
-    expect(result).toContain('class="legal-field missing-value"');
-  });
-
-  it('wraps mixed empty/filled items correctly when tracking enabled', () => {
-    const content = '{{#each items}}{{.}}|{{/each}}';
-    const result = renderTracked(content, { items: ['', 'Filled', ''] });
-    expect(result).toContain('class="legal-field missing-value"');
-    expect(result).toContain('class="legal-field imported-value"');
-    expect(result).toContain('Filled');
-  });
-
   it('returns raw values without spans when tracking disabled', () => {
     const content = '{{#each items}}{{.}}{{/each}}';
     const result = renderText(content, { items: ['Alpha', ''] });
@@ -200,11 +186,4 @@ describe('renderTemplate – {{.}} field tracking', () => {
     expect(result).toContain('Alpha');
   });
 
-  it('handles {{this}} the same as {{.}} when tracking enabled', () => {
-    const content = '{{#each items}}{{this}}{{/each}}';
-    const result = renderTracked(content, { items: ['Workers compensation', ''] });
-    expect(result).toContain('class="legal-field imported-value"');
-    expect(result).toContain('class="legal-field missing-value"');
-    expect(result).toContain('Workers compensation');
-  });
 });
