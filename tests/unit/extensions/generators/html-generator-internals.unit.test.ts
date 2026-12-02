@@ -2,7 +2,6 @@
  * @fileoverview Unit tests for HtmlGenerator private/internal methods
  *
  * Tests the internal helper methods exported for testing:
- * - removeYamlFrontmatter: strips YAML frontmatter from content
  * - applyDomTransformations: applies cheerio-based DOM changes
  * - buildHtmlDocument: assembles a complete HTML5 document
  * - unescapeStructuralTags: unescapes structural HTML tags
@@ -13,7 +12,6 @@ import * as fs from 'fs/promises';
 import { vi } from 'vitest';
 import { getDefaultCss } from '../../../../src/utils/package-resources.js';
 import {
-  _removeYamlFrontmatter,
   _applyDomTransformations,
   _buildHtmlDocument,
   _unescapeStructuralTags,
@@ -29,41 +27,6 @@ const mockedFs = fs as vi.Mocked<typeof fs>;
 describe('HtmlGenerator internals', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-  });
-
-  // ---------------------------------------------------------------------------
-  // removeYamlFrontmatter
-  // ---------------------------------------------------------------------------
-  describe('removeYamlFrontmatter', () => {
-    it('should remove YAML frontmatter and return remaining content', () => {
-      const input = '---\ntitle: Test\nauthor: Alice\n---\n# Content\n\nBody text';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe('# Content\n\nBody text');
-    });
-
-    it('should return content unchanged when no frontmatter is present', () => {
-      const input = '# No Frontmatter\n\nJust text.';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe(input);
-    });
-
-    it('should return empty string when frontmatter has no content after it', () => {
-      const input = '---\ntitle: Test\n---';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe('');
-    });
-
-    it('should return content unchanged when frontmatter is unclosed', () => {
-      const input = '---\ntitle: Test\nno closing delimiter';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe(input);
-    });
-
-    it('should handle frontmatter with blank lines inside', () => {
-      const input = '---\ntitle: Test\n\ndescription: Multi\n---\n# After';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe('# After');
-    });
   });
 
   // ---------------------------------------------------------------------------

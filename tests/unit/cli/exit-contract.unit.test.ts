@@ -105,9 +105,9 @@ describe('exit codes (F10)', () => {
   it.each([
     ['Markdown', ['--stdout']],
     ['HTML', ['--html', '--stdout']],
-  ])('5: invalid YAML with --throwOnYamlError (%s)', async (_name, args) => {
+  ])('5: invalid YAML (%s)', async (_name, args) => {
     write('bad.md', BAD_YAML);
-    const result = await run(['bad.md', '--throwOnYamlError', ...args]);
+    const result = await run(['bad.md', ...args]);
 
     expect(result.exitCode).toBe(5);
     expect(errorLines(result.stderr)).toEqual([expect.stringContaining('YAML_PARSING_ERROR')]);
@@ -137,7 +137,7 @@ describe('exit codes (F10)', () => {
 describe('error output (F11, U12)', () => {
   it('is one line with no stack trace', async () => {
     write('bad.md', BAD_YAML);
-    const result = await run(['bad.md', '--throwOnYamlError', '--stdout']);
+    const result = await run(['bad.md', '--stdout']);
 
     expect(result.stderr.trim().split('\n')).toHaveLength(1);
     expect(result.stderr).toMatch(/^\[error\] YAML_PARSING_ERROR: /);
@@ -269,9 +269,7 @@ describe('messages (F107)', () => {
 
 describe('library errors and warnings (F11)', () => {
   it('rejects with the typed error (C19)', async () => {
-    const error = await processLegalMarkdown('---\nt: [x\n---\nb', {
-      throwOnYamlError: true,
-    }).catch((e: unknown) => e);
+    const error = await processLegalMarkdown('---\nt: [x\n---\nb').catch((e: unknown) => e);
 
     expect(error).toBeInstanceOf(YamlParsingError);
     expect(error).toBeInstanceOf(LegalMarkdownError);

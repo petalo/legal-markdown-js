@@ -48,8 +48,8 @@ columns is a spec fixture with a snapshot twin.
 | `80-headers-default-no-yaml`           | Default header formats, no frontmatter                                    | green                      | -                   |
 | `81-headers-default-with-other-yaml`   | Default header formats with other frontmatter                             | green                      | -                   |
 | `82-combo-headers-default-with-mixins` | Default header formats with fields                                        | green                      | -                   |
-| `83-bom-utf8-handling`                 | UTF-8 BOM before frontmatter                                              | expected failure until T31 | recorded            |
-| `84-malformed-yaml-error`              | Invalid YAML with throwOnYamlError                                        | green                      | -                   |
+| `83-bom-utf8-handling`                 | UTF-8 BOM before frontmatter                                              | green                      | -                   |
+| `84-malformed-yaml-error`              | Invalid YAML is fatal, with line                                          | green                      | -                   |
 | `85-empty-document`                    | Empty document                                                            | green                      | -                   |
 | `86-unicode-variables`                 | Unicode field names and values                                            | green                      | -                   |
 | `87-all-nine-header-levels`            | All nine header levels                                                    | -                          | recorded            |
@@ -85,4 +85,4 @@ HTML: `html.test.ts` snapshots the `<body>` of five plain Markdown snippets
 `snapshots/html/`. No fixture goes through the HTML path yet; that comes with
 T45.
 
-Totals: 65 spec fixtures (43 green, 22 expected failures), 26 snapshots.
+Totals: 65 spec fixtures (45 green, 20 expected failures), 25 snapshots.

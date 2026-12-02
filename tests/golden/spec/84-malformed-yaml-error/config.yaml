@@ -1,4 +1,2 @@
-options:
-  throwOnYamlError: true
 expectedError:
-  pattern: 'Invalid YAML Front Matter'
+  pattern: 'Invalid YAML Front Matter at line \d+: '

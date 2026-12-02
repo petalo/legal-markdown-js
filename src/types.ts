@@ -134,11 +134,6 @@ export interface LegalMarkdownOptions {
   debug?: boolean;
 
   /**
-   * Throw errors on invalid YAML instead of handling gracefully
-   */
-  throwOnYamlError?: boolean;
-
-  /**
    * Disable header numbering reset (continuous numbering)
    */
   noReset?: boolean;

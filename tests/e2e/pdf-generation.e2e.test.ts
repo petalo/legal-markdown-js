@@ -454,7 +454,7 @@ title: Test
      * Tests system resilience when YAML front matter is malformed.
      * System should continue processing the document rather than failing completely.
      */
-    it('should handle malformed YAML gracefully', async () => {
+    it('should reject malformed YAML', async () => {
       const content = `---
 title: Test
 invalid yaml here
@@ -462,10 +462,7 @@ invalid yaml here
 
 # Document`;
 
-      const result = await processLegalMarkdown(content);
-
-      // Should return original content when YAML parsing fails
-      expect(result.content).toContain('# Document');
+      await expect(processLegalMarkdown(content)).rejects.toThrow('Invalid YAML Front Matter');
     });
   });
 });

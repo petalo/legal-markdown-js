@@ -467,7 +467,7 @@ Content with invalid YAML.`;
       fs.writeFileSync(inputPath, inputContent);
 
       try {
-        await execAsync(`node ${cliPath} --throwOnYamlError "${inputPath}" "${outputPath}"`);
+        await execAsync(`node ${cliPath} "${inputPath}" "${outputPath}"`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
         // Check if the command failed (error.code is the exit code)

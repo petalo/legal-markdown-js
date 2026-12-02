@@ -24,7 +24,7 @@ Key groups of options:
 - **Execution behaviour** - `yamlOnly`, `noHeaders`, `noClauses`,
   `noReferences`, `noImports`, `noMixins`, `noReset`, `noIndent`
 - **Metadata export** - `exportMetadata`, `exportFormat`, `exportPath`
-- **Diagnostics** - `debug`, `throwOnYamlError`, `importTracing`,
+- **Diagnostics** - `debug`, `importTracing`,
   `validateImportTypes`, `logImportOperations`
 - **Field tracking** - `enableFieldTracking`, `enableFieldTrackingInMarkdown`
 - **Context** - `basePath`, `disableFrontmatterMerge`, `_htmlGeneration`

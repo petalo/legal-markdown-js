@@ -481,7 +481,7 @@ End of main content.`;
   });
 
   describe('Error Handling and Edge Cases', () => {
-    it('should handle malformed YAML gracefully', async () => {
+    it('should reject malformed YAML', async () => {
       const malformedContent = `---
 invalid: yaml: content: here
 unclosed: [bracket
@@ -505,21 +505,10 @@ main_field: "main value"
 
 End of document.`;
 
-      // Should not throw, should handle gracefully
-      const result = await processLegalMarkdown(mainContent, {
-        basePath: testDir,
-        noImports: false,
-      });
-
-      // Content should still be imported
-      expect(result.content).toContain('Content after malformed YAML');
-
-      // Only main document metadata should be present
-      expect(result.metadata).toEqual({
-        _cross_references: [],
-        _field_mappings: expect.any(Map),
-        main_field: 'main value',
-      });
+      // The error names the imported file and the line in it
+      await expect(
+        processLegalMarkdown(mainContent, { basePath: testDir, noImports: false })
+      ).rejects.toThrow(/Invalid YAML Front Matter in ".*malformed\.md" at line 2: /);
     });
 
     it('should handle missing import files gracefully', async () => {

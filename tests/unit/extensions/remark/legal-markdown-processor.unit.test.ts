@@ -318,7 +318,7 @@ As per |payment|, {{client_name}} must pay promptly.
   });
 
   describe('Error Handling', () => {
-    it('should handle invalid YAML gracefully', async () => {
+    it('should reject invalid YAML', async () => {
       const content = `---
 invalid: yaml: content: 
   - broken
@@ -330,27 +330,9 @@ invalid: yaml: content:
 This should still work.
 `;
 
-      const result = await processLegalMarkdown(content, {
-        throwOnYamlError: false,
-      });
-
-      expect(result.content).toBeDefined();
-      expect(result.warnings).toBeDefined();
-      // Should continue processing even with bad YAML
-    });
-
-    it('should throw on invalid YAML when requested', async () => {
-      const content = `---
-invalid: yaml: content
----
-
-# Content`;
-
-      await expect(
-        processLegalMarkdown(content, {
-          throwOnYamlError: true,
-        })
-      ).rejects.toThrow();
+      await expect(processLegalMarkdown(content)).rejects.toThrow(
+        'Invalid YAML Front Matter'
+      );
     });
   });
 

@@ -193,7 +193,7 @@ Critical system options cannot be overridden:
 # These commands are blocked for security
 force_commands: >
   --stdin --stdout --yaml --headers --no-headers --no-clauses --no-references
-  --no-imports --no-mixins --throwOnYamlError
+  --no-imports --no-mixins
 ```
 
 **Protected commands:**
@@ -202,7 +202,6 @@ force_commands: >
 - `--yaml`, `--headers`
 - `--no-headers`, `--no-clauses`, `--no-references`, `--no-imports`,
   `--no-mixins`
-- `--throwOnYamlError`
 
 ### Path Validation
 

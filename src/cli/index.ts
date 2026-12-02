@@ -144,7 +144,6 @@ function cliOptionsFrom(options: Record<string, unknown> & { importRoot: string[
     noMixins: off('mixins'),
     noReset: off('reset'),
     noIndent: off('indent'),
-    throwOnYamlError: flag('throwOnYamlError'),
     toMarkdown: flag('toMarkdown'),
     stdout: flag('stdout'),
     exportMetadata: flag('exportYaml') ?? flag('exportJson'),
@@ -426,7 +425,6 @@ program
   .option('--no-mixins', 'Skip mixin processing')
   .option('--no-reset', 'Disable header numbering reset (continuous numbering)')
   .option('--no-indent', 'Disable header indentation in Markdown output (flat formatting)')
-  .option('--throwOnYamlError', 'Throw error on invalid YAML')
   .option(
     '--to-markdown',
     'Write the processed Markdown to a file (<name>.processed.md when no output name is given)'

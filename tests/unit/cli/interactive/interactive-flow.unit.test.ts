@@ -112,6 +112,24 @@ describe('legal-md-ui', () => {
     expect(filesInDir().some(f => f.endsWith('result.md'))).toBe(false);
   });
 
+  it.each([
+    ['invalid YAML', '---\ninternal_note: "SECRET\n---\n\nBody.\n', 'at line 2: '],
+    [
+      'fences padded with blank lines',
+      '---\n\ninternal_note: SECRET\n\n---\n\nBody.\n',
+      'at line 3: there is a blank line',
+    ],
+  ])('stops with code 5 on %s, before any question', async (_name, doc, message) => {
+    fs.writeFileSync(script.inputFile, doc);
+    const result = await run();
+
+    expect(result.exitCode).toBe(5);
+    expect(result.stdout + result.stderr).toContain(message);
+    expect(result.stdout + result.stderr).not.toContain('SECRET');
+    expect(result.stdout).not.toContain('? ');
+    expect(filesInDir()).toEqual(['contract.md']);
+  });
+
   it('says goodbye when the prompt is closed by the user', async () => {
     script.failWith = new Error('User force closed the prompt');
     const result = await run();

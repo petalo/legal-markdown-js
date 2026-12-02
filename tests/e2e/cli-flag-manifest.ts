@@ -26,7 +26,6 @@ export const TESTED_FLAGS = new Set([
   '--no-mixins',
   '--no-reset',
   '--no-indent',
-  '--throwOnYamlError',
   '--to-markdown',
   // i/o
   '--stdin',

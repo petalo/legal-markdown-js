@@ -17,7 +17,6 @@ const DEFAULT_OPTIONS: ProcessingOptions = {
   noMixins: false,
   noReset: false,
   noIndent: false,
-  throwOnYamlError: false,
 };
 
 export interface UseLegalMarkdownReturn {

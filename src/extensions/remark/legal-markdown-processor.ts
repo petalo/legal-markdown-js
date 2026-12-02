@@ -345,7 +345,6 @@ export interface LegalMarkdownProcessorOptions {
   noMixins?: boolean;
   noReset?: boolean;
   noIndent?: boolean;
-  throwOnYamlError?: boolean;
 
   /** Whether to add HTML comments showing import boundaries in output */
   importTracing?: boolean;
@@ -671,10 +670,7 @@ export async function processLegalMarkdown(
       logger.debug('Raw content first 500 chars', content.substring(0, 500));
     }
 
-    const { content: contentWithoutYaml, metadata: yamlMetadata } = parseYamlFrontMatter(
-      content,
-      options.throwOnYamlError
-    );
+    const { content: contentWithoutYaml, metadata: yamlMetadata } = parseYamlFrontMatter(content);
 
     if (options.debug) {
       logger.debug('YAML parsed', Object.keys(yamlMetadata));

@@ -508,12 +508,10 @@ async function processImportDirectiveToAST(
     return [{ type: 'text', value: directive.fullMatch }];
   }
 
-  // Parse YAML frontmatter if mergeMetadata is enabled
-  let contentToImport = fileContent;
+  // The frontmatter never reaches the body, whether or not it is merged
+  const { content, metadata } = parseYamlFrontMatter(fileContent, importPath);
+  let contentToImport = content;
   if (context.mergeMetadata) {
-    const { content, metadata } = parseYamlFrontMatter(fileContent, false);
-    contentToImport = content;
-
     if (Object.keys(metadata).length > 0) {
       // Add metadata to list for sequential merging later
       context.importedMetadataList.push({

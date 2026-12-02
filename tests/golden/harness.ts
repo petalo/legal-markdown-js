@@ -78,7 +78,6 @@ export const LEGAL_PROCESSOR_OPTION_KEYS = new Set([
   'noMixins',
   'noReset',
   'noIndent',
-  'throwOnYamlError',
   'importTracing',
   'validateImportTypes',
   'logImportOperations',
