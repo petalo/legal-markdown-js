@@ -29,13 +29,53 @@ active: true
 Service Agreement: Acme Corp, ann@example.com, 5000.
 ```
 
+- The document has frontmatter only if the file **starts** with `---`, after an optional byte-order
+  mark: nothing else, not even a blank line, comes before it. With a blank line first, the block is
+  not frontmatter: it is printed as text, and its fields are unresolved.
+
+```markdown
+
+---
+title: Service Agreement
+---
+
+{{title}}
+```
+
+```text
+---
+
+## title: Service Agreement
+
+{{title}}
+```
+
 - Any other `---` is a horizontal rule: a document that opens with one and has no closing `---`
   has no frontmatter, and the text after a `---` that follows the frontmatter is body.
 - YAML that does not parse is an error: the run stops with exit code 5 and the line of the error.
   It is never ignored.
-- A blank line right after the opening `---` and right before the closing one, around text that
-  is YAML, is also exit code 5 (remove the blank lines, or use `***` for a rule).
-- Text between two `---` lines that is not YAML (prose, a list) is body.
+- **Padded frontmatter** is also exit code 5: both `---` lines have a blank line on their inner
+  side (right after the opening one and right before the closing one) and the text between them is,
+  or tries to be, a YAML mapping. A blank line on only one side is fine. The error names the line, and
+  there are two ways out: remove the blank lines, or, if the two lines were meant as horizontal rules,
+  write them as `***`.
+
+```markdown
+---
+
+title: Service Agreement
+
+---
+
+{{title}}
+```
+
+```text
+Error: there is a blank line next to both "---" lines
+```
+
+- Text between two such `---` lines that is not YAML (prose, a list, a heading) is body, and the
+  lines are horizontal rules.
 
 ## Values
 
