@@ -47,8 +47,6 @@
     "docs": "typedoc --options typedoc.json",
     "format": "prettier --write \"src/**/*.ts\"",
     "format:check": "prettier --check \"src/**/*.ts\"",
-    "generate:readmes": "node scripts/generate-readmes.cjs",
-    "generate:run-scripts": "node scripts/generate-run-scripts.cjs",
     "gremlin:check": "git ls-files '*.ts' '*.tsx' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.json' '*.md' | xargs node scripts/check-confusable-symbols.cjs",
     "gremlin:fix": "git ls-files '*.ts' '*.tsx' '*.js' '*.jsx' '*.cjs' '*.mjs' '*.json' '*.md' | xargs node scripts/check-confusable-symbols.cjs --fix",
     "prelint": "node scripts/ensure-generated.cjs",
