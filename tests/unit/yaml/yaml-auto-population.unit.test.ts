@@ -66,7 +66,7 @@ ll. Terms and Conditions`;
       expect(result.endsWith('l. Introduction\nll. Terms and Conditions')).toBe(true);
     });
 
-    it('should ensure level definitions are quoted', () => {
+    it('keeps the format of the level definitions the document already has', () => {
       const input = `---
 level-1: Article 1.
 level-2: "Section 1."
@@ -74,12 +74,12 @@ level-2: "Section 1."
 
 content`;
 
-      const result = autoPopulateYamlFrontMatter(input, {
-        ensureQuotedLevels: true,
-      });
+      const result = autoPopulateYamlFrontMatter(input);
 
-      expect(result).toContain('level-1: "Article 1."');
-      expect(result).toContain('level-2: "Section 1."');
+      // Written as the document has them: the unquoted one stays unquoted
+      expect(result).toContain('\nlevel-1: Article 1.\n');
+      expect(result).toContain('\nlevel-2: "Section 1."\n');
+      expect(result.match(/^level-1:/gm)).toHaveLength(1);
     });
 
     it('should preserve existing properties', () => {
@@ -227,10 +227,11 @@ ll. Terms`;
 
       const result = autoPopulateYamlFrontMatter(input);
 
-      expect(result).toContain('# Structured Headers');
+      // The three levels it defines are kept as written; the rest are added
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
-      expect(result).toContain('level-3: "1"'); // Should be quoted (original was parsed as number)
+      expect(result).toContain('\nlevel-3: 1.\n');
+      expect(result).toContain('level-4: "%n."');
       expect(result).toContain('# Properties');
       expect(result).toContain('no-indent: ""');
       expect(result).toContain('no-reset: ""');
@@ -257,7 +258,8 @@ ll. Second`;
 
       const result = autoPopulateYamlFrontMatter(input);
 
-      expect(result).toContain('# Structured Headers');
+      // Every level is defined: nothing is added to the headers
+      expect(result).not.toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article (1)"');
       expect(result).toContain('level-9: "(I)"');
       expect(result).toContain('# Properties');
