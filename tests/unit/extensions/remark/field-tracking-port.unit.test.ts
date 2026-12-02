@@ -322,43 +322,6 @@ client_name: ACME Corp
     });
   });
 
-  describe('Custom Field Patterns', () => {
-    it('should process custom bracket patterns', async () => {
-      const content = `---
-client_name: Custom Client
----
-
-Welcome <<client_name>> to our service.`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['<<(.+?)>>']
-      });
-
-      const fields = fieldTracker.getFields();
-      expect(fields.has('client_name')).toBe(true);
-      expect(result.content).toContain('data-field="client_name"');
-      expect(result.content).toContain('>Custom Client</span>');
-    });
-
-    it('should handle multiple pattern types', async () => {
-      const content = `---
-name1: Value1
-name2: Value2
----
-
-Template: {{name1}} and custom: <<name2>>`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['{{(.+?)}}', '<<(.+?)>>']
-      });
-
-      const fields = fieldTracker.getFields();
-      expect(fields.size).toBe(2);
-    });
-  });
-
   describe('HTML-safe Field Tracking', () => {
     it('should not highlight values inside HTML tags', async () => {
       const content = `---

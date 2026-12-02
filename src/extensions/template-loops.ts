@@ -10,7 +10,11 @@ import {
   setLogicBranchHighlightingEnabled,
 } from './tracking/field-tracking-state.js';
 import { lmFieldToken } from './tracking/tracking-token.js';
-import { compileHandlebarsTemplate, handlebarsInstance } from './handlebars-engine.js';
+import {
+  CLAUSE_HELPER,
+  compileHandlebarsTemplate,
+  handlebarsInstance,
+} from './handlebars-engine.js';
 import { unescapeBracketLiteral } from './ast-mixin-processor.js';
 import type { YamlValue } from '../types.js';
 
@@ -34,6 +38,8 @@ function escapeHtmlAttribute(value: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;');
 }
+
+export { CLAUSE_HELPER };
 
 export interface LoopContext {
   variable: string;
@@ -172,14 +178,10 @@ function processWithHandlebars(
 }
 
 function preprocessConditionalComparisons(content: string): string {
-  const tagPattern = /\{\{\s*(#if|#unless|else\s+if)\s+([^}]+?)\s*\}\}/g;
+  const tagPattern = /\{\{\s*(#if|#unless|#__lmClause|else\s+if)\s+([^}]+?)\s*\}\}/g;
 
   return content.replace(tagPattern, (match, tagPrefix, rawExpression) => {
     const expression = String(rawExpression).trim();
-
-    if (!expression || expression.startsWith('(')) {
-      return match;
-    }
 
     const preprocessedExpression = preprocessConditionalExpression(expression);
     if (!preprocessedExpression) {
@@ -233,7 +235,54 @@ function preprocessConditionalExpression(expression: string): string | null {
 function toConditionalOperand(operand: string): string {
   const trimmed = stripOuterParentheses(operand.trim());
   const nested = preprocessConditionalExpression(trimmed);
-  return nested ?? trimmed;
+  if (nested) return nested;
+
+  // `(helper arg)` and `(today)` are calls: without the parentheses they are not
+  const isCall = /\s/.test(trimmed.replace(/"[^"]*"|'[^']*'/g, '')) || trimmed === 'today';
+  return isCall ? `(${trimmed})` : trimmed;
+}
+
+/** An optional clause without text, as a block of the template. */
+export function clauseTag(condition: string): string {
+  return `{{#${CLAUSE_HELPER} ${condition}}}{{/${CLAUSE_HELPER}}}`;
+}
+
+/**
+ * Why a condition cannot be evaluated, or `undefined` when it can.
+ *
+ * The condition is read as `{{#if}}` reads it. A field that does not exist is
+ * false, so it is not a problem; a syntax error or an unknown helper is.
+ */
+export function conditionProblem(condition: string): string | undefined {
+  const template = preprocessConditionalComparisons(
+    normalizeTodayVariable(clauseTag(condition), undefined)
+  );
+  let block: TemplateNode;
+  try {
+    block = handlebarsInstance.parse(template).body[0] as unknown as TemplateNode;
+  } catch {
+    return 'it is not a valid expression';
+  }
+  if (block.params?.length !== 1 || block.hash || block.program?.blockParams) {
+    return 'it is not a single expression; a helper call goes in parentheses';
+  }
+  return unknownHelper(block.params[0]);
+}
+
+/** The parts of a Handlebars AST node that {@link conditionProblem} reads. */
+interface TemplateNode {
+  type: string;
+  path?: { original?: string };
+  params?: TemplateNode[];
+  hash?: unknown;
+  program?: { blockParams?: unknown };
+}
+
+function unknownHelper({ type, path, params = [] }: TemplateNode): string | undefined {
+  if (type !== 'SubExpression') return undefined;
+  const name = path?.original ?? '';
+  if (!Object.hasOwn(handlebarsInstance.helpers, name)) return `there is no helper "${name}"`;
+  return params.map(unknownHelper).find(problem => problem !== undefined);
 }
 
 function stripOuterParentheses(value: string): string {

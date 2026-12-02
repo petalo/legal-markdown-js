@@ -8,7 +8,7 @@
  * Processing Flow:
  * - Phase 1: Context building (YAML parsing, metadata merging) - done in context-builder.ts
  * - Assembly: line endings, frontmatter and imports become one text - done in assemble-document.ts
- * - Phase 2: String transformations (field normalization, clauses, loops) - done in string-transformations.ts
+ * - Phase 2: String transformations (literal text, clauses, templates) - done in string-transformations.ts
  * - Phase 3: AST processing (THIS MODULE - remark plugins)
  * - Phase 4: Format generation (HTML, PDF) - done in format-generator.ts
  *
@@ -61,7 +61,11 @@ import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validato
 import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
 import { fieldTracker, FieldStatus } from '../tracking/field-tracker.js';
 import { flattenObject } from '../../core/utils/object-flattener.js';
-import { assembleDocument, type SourceMap } from '../../core/imports/assemble-document.js';
+import {
+  assembleDocument,
+  locateLine,
+  type SourceMap,
+} from '../../core/imports/assemble-document.js';
 import { mergeSequentially } from '../../core/utils/frontmatter-merger.js';
 import type { DocumentSource } from '../../utils/path-confinement.js';
 import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
@@ -326,9 +330,6 @@ export interface LegalMarkdownProcessorOptions {
   /** Additional metadata to merge with document metadata */
   additionalMetadata?: Record<string, YamlValue>;
 
-  /** Custom field patterns for field tracking */
-  fieldPatterns?: string[];
-
   /** Disable specific processing steps */
   disableCrossReferences?: boolean;
   disableFieldTracking?: boolean;
@@ -494,7 +495,6 @@ function createLegalMarkdownProcessor(
   // Add template fields plugin (processes {{field}} patterns)
   processor.use(remarkTemplateFields, {
     metadata,
-    fieldPatterns: options.fieldPatterns,
     enableFieldTracking: options.enableFieldTracking,
     astFieldTracking: trackingOptions.astFieldTracking,
     logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
@@ -782,27 +782,24 @@ export async function processLegalMarkdown(
     // Phase 2: String Transformations
     // ──────────────────────────────────────────────────────────────────────────
     // Apply all string-level transformations BEFORE remark AST parsing
-    // This includes: field normalization, optional clauses, template loops
+    // This includes: masking of code and escapes, optional clauses, template loops
     // See: docs/architecture/string-transformations.md
     if (updatedOptions.debug) {
       logger.debug('Starting Phase 2: String Transformations');
     }
 
-    const stringTransformResult = await applyStringTransformations(contentWithEscapedTemplates, {
+    const stringTransformResult = await applyStringTransformations(contentWithoutYaml, {
       metadata: combinedMetadata,
       debug: updatedOptions.debug,
       enableFieldTracking: updatedOptions.enableFieldTracking,
       astFieldTracking: trackingOptions.astFieldTracking,
       logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
       noClauses: updatedOptions.noClauses,
-      fieldPatterns: updatedOptions.fieldPatterns,
+      locate: line => locateLine(sourceMap, line),
     });
 
     const preprocessedContent = stringTransformResult.content;
-    const escapedTemplates = stringTransformResult.escapedTemplates;
-
-    // Merge updated metadata from string transformations (includes field mappings)
-    Object.assign(combinedMetadata, stringTransformResult.metadata);
+    const { literals } = stringTransformResult;
 
     if (updatedOptions.debug) {
       logger.debug('Phase 2 complete. Content length', preprocessedContent.length);
@@ -811,20 +808,17 @@ export async function processLegalMarkdown(
       }
     }
 
-    // Ensure default pattern is always included for template field processing
-    // since preprocessing normalizes all patterns to {{field}} format
     const processingOptions = {
       ...updatedOptions,
       astFieldTracking: trackingOptions.astFieldTracking,
       logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
-      fieldPatterns:
-        updatedOptions.fieldPatterns && updatedOptions.fieldPatterns.length > 0
-          ? ['{{(.+?)}}', ...updatedOptions.fieldPatterns]
-          : undefined,
     };
 
     // Create and configure processor
     const processor = createLegalMarkdownProcessor(combinedMetadata, processingOptions);
+
+    // Last plugin: until here, no step has seen the code nor the escapes
+    processor.use(() => literals.restoreTree);
 
     // Track which plugins are being used
     pluginsUsed.push('remarkTemplateFields');
@@ -838,18 +832,14 @@ export async function processLegalMarkdown(
 
     // Process the content (field highlighting is now done during AST processing)
     const result = await processor.process(preprocessedContent);
-    let processedContent = String(result);
-
-    // Restore escaped template literals: __LMESC_N__ → {{...}}
-    // These were collected from \{{...}} patterns before Phase 2 string transformations.
-    if (escapedTemplates.length > 0) {
-      for (let i = 0; i < escapedTemplates.length; i++) {
-        processedContent = processedContent.replace(
-          new RegExp(`__LMESC_${i}__`, 'g'),
-          escapedTemplates[i]
-        );
-      }
+    const processedContent = literals.restore(String(result));
+    if (combinedMetadata._cross_references) {
+      // A title the plugins have read may contain code
+      combinedMetadata._cross_references = JSON.parse(
+        literals.restore(JSON.stringify(combinedMetadata._cross_references))
+      );
     }
+
     // Cache the AST for Phase 3 format generation
     // The AST is available in result.data (after processing)
     const processedTree = result.value as unknown as Root;
@@ -906,10 +896,10 @@ export async function processLegalMarkdown(
       }
     }
 
-    const unresolvedFields = getUnresolved(result);
+    const unresolvedFields = getUnresolved(result).map(literals.restore);
     const warnings = [
       ...overridden,
-      ...result.messages.map(message => message.reason),
+      ...result.messages.map(message => literals.restore(message.reason)),
       ...unresolvedFields.map(name =>
         name.startsWith('|') ? `Unresolved reference: ${name}` : `Unresolved field: {{${name}}}`
       ),

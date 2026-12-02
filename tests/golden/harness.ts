@@ -64,7 +64,6 @@ export const LEGAL_PROCESSOR_OPTION_KEYS = new Set([
   'debug',
   'validatePluginOrder',
   'additionalMetadata',
-  'fieldPatterns',
   'disableCrossReferences',
   'disableFieldTracking',
   'exportMetadata',

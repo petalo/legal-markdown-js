@@ -1,5 +1,2 @@
 options:
   enableFieldTracking: true
-expectedFailure:
-  task: T41
-  reason: 'Template expressions inside code spans are substituted and wrapped in tracking spans; code must stay literal (C46, F63).'

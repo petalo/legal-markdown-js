@@ -107,7 +107,7 @@ ${contractContent}`;
       expect(result.content).toContain('Property Management LLC');
       expect(result.content).toContain('Tech Startup Inc');
       expect(result.content).toContain('5000'); // The dollar sign is in the template, not the data
-      expect(result.content).not.toContain('## Late Payment Clause');
+      expect(result.content).toContain('## Late Payment Clause');
       // Arrays are not processed as mixins in the current implementation
       expect(result.content).toContain('## Maintenance');
       expect(result.content).toContain('The following maintenance services are included:');

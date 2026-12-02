@@ -84,8 +84,6 @@ interface TemplateFieldOptions {
   metadata: Record<string, YamlValue>;
   /** Enable debug logging */
   debug?: boolean;
-  /** Custom field patterns (defaults to {{field}} syntax) */
-  fieldPatterns?: string[];
   /** Enable field tracking with highlighting during AST processing */
   enableFieldTracking?: boolean;
   /** Use AST-first field tracking tokens */
@@ -95,14 +93,14 @@ interface TemplateFieldOptions {
 }
 
 interface MutableTemplateNode {
-  type: 'text' | 'html' | 'code' | 'inlineCode';
+  type: 'text' | 'html';
   value: string;
 }
 
 /**
- * Default template field pattern
+ * Template field pattern
  */
-const DEFAULT_FIELD_PATTERN = /\{\{\s*([^}]+)\s*\}\}/g;
+const FIELD_PATTERN = /\{\{\s*([^}]+)\s*\}\}/g;
 
 const GENERATED_TRACKING_MARKER = 'data-lm-generated="1"';
 
@@ -132,58 +130,52 @@ function isInsideLoopOrConditional(text: string, position: number): boolean {
 /**
  * Extract template fields from text content
  */
-function extractTemplateFields(text: string, patterns: string[]): TemplateField[] {
+function extractTemplateFields(text: string): TemplateField[] {
   const fields: TemplateField[] = [];
 
-  // Use default pattern if none provided
-  const regexPatterns =
-    patterns.length > 0 ? patterns.map(p => new RegExp(p, 'g')) : [DEFAULT_FIELD_PATTERN];
+  let match;
+  FIELD_PATTERN.lastIndex = 0; // Reset regex state
 
-  for (const regex of regexPatterns) {
-    let match;
-    regex.lastIndex = 0; // Reset regex state
+  while ((match = FIELD_PATTERN.exec(text)) !== null) {
+    const [fullMatch, fieldExpression] = match;
+    const trimmedExpression = fieldExpression.trim();
 
-    while ((match = regex.exec(text)) !== null) {
-      const [fullMatch, fieldExpression] = match;
-      const trimmedExpression = fieldExpression.trim();
-
-      // Skip loop/conditional patterns that should be handled by the clauses plugin
-      // These include: {{#if ...}}, {{#variableName}}, {{/if}}, {{/variableName}}, {{else}}
-      if (
-        trimmedExpression.startsWith('#') ||
-        trimmedExpression.startsWith('/') ||
-        trimmedExpression === 'else'
-      ) {
-        continue;
-      }
-
-      // Skip fields that are inside loop/conditional blocks
-      if (isInsideLoopOrConditional(text, match.index)) {
-        continue;
-      }
-
-      // Unescape underscores that were escaped by escapeTemplateUnderscores()
-      // in src/extensions/remark/legal-markdown-processor.ts
-      //
-      // Issue #139: Field names with underscores (e.g., "counterparty.legal_name")
-      // are escaped to "counterparty.legal\_name" before markdown parsing to prevent
-      // the underscore from being interpreted as an emphasis delimiter.
-      //
-      // We need to unescape them here so the field path matches the metadata keys.
-      // Example: "counterparty.legal\_name" → "counterparty.legal_name"
-      //
-      // @see https://github.com/petalo/legal-markdown-js/issues/139
-      // @see src/extensions/remark/legal-markdown-processor.ts - escapeTemplateUnderscores()
-      const unescapedExpression = trimmedExpression.replace(/\\_/g, '_');
-
-      fields.push({
-        pattern: fullMatch,
-        fieldName: unescapedExpression,
-        expression: unescapedExpression,
-        startIndex: match.index,
-        endIndex: match.index + fullMatch.length,
-      });
+    // Skip loop/conditional patterns that should be handled by the clauses plugin
+    // These include: {{#if ...}}, {{#variableName}}, {{/if}}, {{/variableName}}, {{else}}
+    if (
+      trimmedExpression.startsWith('#') ||
+      trimmedExpression.startsWith('/') ||
+      trimmedExpression === 'else'
+    ) {
+      continue;
     }
+
+    // Skip fields that are inside loop/conditional blocks
+    if (isInsideLoopOrConditional(text, match.index)) {
+      continue;
+    }
+
+    // Unescape underscores that were escaped by escapeTemplateUnderscores()
+    // in src/extensions/remark/legal-markdown-processor.ts
+    //
+    // Issue #139: Field names with underscores (e.g., "counterparty.legal_name")
+    // are escaped to "counterparty.legal\_name" before markdown parsing to prevent
+    // the underscore from being interpreted as an emphasis delimiter.
+    //
+    // We need to unescape them here so the field path matches the metadata keys.
+    // Example: "counterparty.legal\_name" → "counterparty.legal_name"
+    //
+    // @see https://github.com/petalo/legal-markdown-js/issues/139
+    // @see src/extensions/remark/legal-markdown-processor.ts - escapeTemplateUnderscores()
+    const unescapedExpression = trimmedExpression.replace(/\\_/g, '_');
+
+    fields.push({
+      pattern: fullMatch,
+      fieldName: unescapedExpression,
+      expression: unescapedExpression,
+      startIndex: match.index,
+      endIndex: match.index + fullMatch.length,
+    });
   }
 
   // Sort by start index for proper replacement order (reverse to avoid index shifting)
@@ -962,41 +954,17 @@ function parseHandlebarsArguments(
 function processTemplateFieldsInAST(
   root: Root,
   metadata: Record<string, YamlValue>,
-  fieldPatterns: string[],
   enableFieldTracking: boolean = false,
   astFieldTracking: boolean = false,
   debug: boolean = false,
   file?: PluginFile
 ): void {
-  function toFieldMappingsMap(value: unknown): Map<string, string> {
-    if (value instanceof Map) {
-      return value as Map<string, string>;
-    }
-
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      return new Map(
-        Object.entries(value as Record<string, unknown>)
-          .filter(([, v]) => typeof v === 'string')
-          .map(([k, v]) => [k, v as string])
-      );
-    }
-
-    return new Map();
-  }
-
-  // Get field mappings from metadata if available
-  const fieldMappings = toFieldMappingsMap(metadata['_field_mappings']);
-
-  // Process text, HTML, code, and inlineCode nodes
+  // Code is not here: its text is literal
   visit(root, (node, _index, parent) => {
     void _index;
 
-    // Process text, HTML, code, and inlineCode nodes
     if (
-      (node.type === 'text' ||
-        node.type === 'html' ||
-        node.type === 'code' ||
-        node.type === 'inlineCode') &&
+      (node.type === 'text' || node.type === 'html') &&
       'value' in node &&
       typeof node.value === 'string'
     ) {
@@ -1105,7 +1073,7 @@ function processTemplateFieldsInAST(
           ? maskTemplateFieldsInsideTrackedSpans(normalizedValue)
           : normalizedValue;
 
-      const templateFields = extractTemplateFields(valueForFieldExtraction, fieldPatterns);
+      const templateFields = extractTemplateFields(valueForFieldExtraction);
 
       if (templateFields.length === 0) {
         if (transformedByAstTokens) {
@@ -1144,13 +1112,10 @@ function processTemplateFieldsInAST(
           isEmptyField
         );
 
-        // Get the original pattern if this was normalized from a custom pattern
-        const originalPattern = fieldMappings.get(field.pattern) || field.pattern;
-
         // Always track the field for statistics (regardless of highlighting)
         fieldTracker.trackField(field.fieldName, {
           value: value, // Pass the original value, not the formatted one
-          originalValue: originalPattern,
+          originalValue: field.pattern,
           hasLogic,
           mixinUsed: mixinType,
         });
@@ -1162,9 +1127,7 @@ function processTemplateFieldsInAST(
           processedText.substring(field.endIndex);
 
         if (debug) {
-          logger.debug(
-            `Replaced ${field.pattern} with "${formattedValue}" (original: ${originalPattern})`
-          );
+          logger.debug(`Replaced ${field.pattern} with "${formattedValue}"`);
         }
       }
 
@@ -1192,30 +1155,21 @@ function processTemplateFieldsInAST(
  * Remark plugin for processing template fields in Legal Markdown documents
  */
 const remarkTemplateFields: Plugin<[TemplateFieldOptions], Root> = options => {
-  const {
-    metadata,
-    debug = false,
-    fieldPatterns = [],
-    enableFieldTracking = false,
-    astFieldTracking,
-  } = options;
+  const { metadata, debug = false, enableFieldTracking = false, astFieldTracking } = options;
 
   return (tree: Root, file?: PluginFile) => {
     if (debug) {
       logger.debug('Processing template fields with remark plugin');
       logger.debug('Metadata:', metadata);
-      logger.debug('Field patterns:', fieldPatterns);
       if (enableFieldTracking) {
         logger.debug('Field tracking highlighting enabled');
       }
-      logger.debug('Code block processing enabled by default');
     }
 
     // Process all template fields in the AST with optional field tracking
     processTemplateFieldsInAST(
       tree,
       metadata,
-      fieldPatterns,
       enableFieldTracking,
       astFieldTracking ?? false,
       debug,

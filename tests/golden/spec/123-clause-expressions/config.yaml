@@ -1,3 +1,0 @@
-expectedFailure:
-  task: T41
-  reason: 'Any clause condition other than a flat key deletes the clause, and the [{{key}}text] form is printed literally (C4, F12).'
