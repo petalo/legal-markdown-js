@@ -360,7 +360,7 @@ describe('--no-imports', () => {
 });
 
 // ------------------------------------------------------------------ //
-// --no-mixins  (skips @include directives, not {{}} fields)
+// --no-mixins  (leaves {{fields}} as written)
 // ------------------------------------------------------------------ //
 describe('--no-mixins', () => {
   for (const target of TARGETS) {

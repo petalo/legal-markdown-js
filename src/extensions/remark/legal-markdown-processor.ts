@@ -51,7 +51,6 @@ import {
   remarkCrossReferences,
   remarkTemplateFields,
   remarkHeaders,
-  remarkMixins,
   remarkLegalHeadersParser,
   remarkDates,
   remarkSignatureLines,
@@ -431,8 +430,10 @@ function resolveTrackingOptions(options: {
  *
  * **CRITICAL PLUGIN ORDER:**
  * 1. Legal Headers Parser - converts `l.`, `ll.`, etc. to headings
- * 2. Mixins - Content expansion before other processing
+ * 2. Dates ({{@today}}) and signature lines
  * 3. Template fields - Field processing and tracking
+ *
+ * `noMixins` leaves out the dates and the template fields: `{{fields}}` stay as written.
  * 4. Cross-references - Reference resolution
  * 5. Headers - Final structure processing and numbering
  *
@@ -464,25 +465,18 @@ function createLegalMarkdownProcessor(
     });
   }
 
-  // Add mixins plugin (should be processed early for content expansion)
-  if (!options.noMixins) {
-    processor.use(remarkMixins, {
-      metadata,
-      basePath: options.basePath || '.',
-      debug: options.debug,
-      maxDepth: 5,
-    });
-  }
-
   // Skip loop processing plugins since we pre-process loops
   // Consolidation and loop processing now happen before remark parsing
 
-  // Add dates plugin (processes @today tokens with arithmetic and formatting)
-  processor.use(remarkDates, {
-    metadata,
-    debug: options.debug,
-    enableFieldTracking: options.enableFieldTracking,
-  });
+  // Add dates plugin (processes {{@today}} tokens with arithmetic and formatting);
+  // they are {{fields}}, so `noMixins` leaves them as written
+  if (!options.noMixins) {
+    processor.use(remarkDates, {
+      metadata,
+      debug: options.debug,
+      enableFieldTracking: options.enableFieldTracking,
+    });
+  }
 
   // Add signature lines plugin (wraps long underscore sequences with CSS class)
   processor.use(remarkSignatureLines, {
@@ -492,14 +486,16 @@ function createLegalMarkdownProcessor(
     debug: options.debug,
   });
 
-  // Add template fields plugin (processes {{field}} patterns)
-  processor.use(remarkTemplateFields, {
-    metadata,
-    enableFieldTracking: options.enableFieldTracking,
-    astFieldTracking: trackingOptions.astFieldTracking,
-    logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
-    debug: options.debug,
-  });
+  // Add template fields plugin (processes {{field}} patterns); `noMixins` leaves them as written
+  if (!options.noMixins) {
+    processor.use(remarkTemplateFields, {
+      metadata,
+      enableFieldTracking: options.enableFieldTracking,
+      astFieldTracking: trackingOptions.astFieldTracking,
+      logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
+      debug: options.debug,
+    });
+  }
 
   // Add cross-references plugin BEFORE headers (needs to extract |key| patterns before headers removes them)
   if (!options.disableCrossReferences && !options.noReferences) {
@@ -557,10 +553,9 @@ function createLegalMarkdownProcessor(
   // Build plugin order list for validation (must match actual processor.use() order above)
   // NOTE: Optional clauses (remarkClauses) are now processed in Phase 2 (string transformations)
   if (!options.noHeaders) pluginOrder.push('remarkLegalHeadersParser');
-  if (!options.noMixins) pluginOrder.push('remarkMixins');
-  pluginOrder.push('remarkDates');
+  if (!options.noMixins) pluginOrder.push('remarkDates');
   pluginOrder.push('remarkSignatureLines');
-  pluginOrder.push('remarkTemplateFields');
+  if (!options.noMixins) pluginOrder.push('remarkTemplateFields');
   if (!options.disableCrossReferences && !options.noReferences) {
     pluginOrder.push('remarkCrossReferences');
   }
@@ -795,6 +790,7 @@ export async function processLegalMarkdown(
       astFieldTracking: trackingOptions.astFieldTracking,
       logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
       noClauses: updatedOptions.noClauses,
+      noFields: updatedOptions.noMixins,
       locate: line => locateLine(sourceMap, line),
     });
 
@@ -821,7 +817,7 @@ export async function processLegalMarkdown(
     processor.use(() => literals.restoreTree);
 
     // Track which plugins are being used
-    pluginsUsed.push('remarkTemplateFields');
+    if (!updatedOptions.noMixins) pluginsUsed.push('remarkTemplateFields');
     if (!updatedOptions.disableCrossReferences && !updatedOptions.noReferences) {
       pluginsUsed.push('remarkCrossReferences');
     }

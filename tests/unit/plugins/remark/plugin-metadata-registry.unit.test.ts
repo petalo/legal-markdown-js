@@ -11,7 +11,6 @@ import { PluginOrderValidator } from '../../../../src/plugins/remark/plugin-orde
 describe('Plugin Metadata Registry', () => {
   const activePipelinePlugins = [
     'remarkLegalHeadersParser',
-    'remarkMixins',
     'remarkDates',
     'remarkSignatureLines',
     'remarkTemplateFields',
@@ -42,7 +41,6 @@ describe('Plugin Metadata Registry', () => {
 
   describe('Metadata consistency', () => {
     it('assigns expected phases for core plugins', () => {
-      expect(getPluginMetadata('remarkMixins')?.phase).toBe(ProcessingPhase.VARIABLE_EXPANSION);
       expect(getPluginMetadata('remarkTemplateFields')?.phase).toBe(
         ProcessingPhase.VARIABLE_EXPANSION
       );
@@ -57,12 +55,10 @@ describe('Plugin Metadata Registry', () => {
       expect(getPluginMetadata('remarkTemplateFields')?.required).toBe(true);
       expect(getPluginMetadata('remarkLegalHeadersParser')?.required).toBe(true);
       expect(getPluginMetadata('remarkHeaders')?.required).toBe(true);
-      expect(getPluginMetadata('remarkMixins')?.required).toBe(false);
       expect(getPluginMetadata('remarkCrossReferences')?.required).toBe(false);
     });
 
     it('keeps ordering constraints for structural plugins', () => {
-      expect(getPluginMetadata('remarkMixins')?.runBefore).toContain('remarkTemplateFields');
       expect(getPluginMetadata('remarkCrossReferences')?.runAfter).toContain(
         'remarkLegalHeadersParser'
       );
@@ -75,7 +71,6 @@ describe('Plugin Metadata Registry', () => {
       const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
       const runtimeOrder = [
         'remarkLegalHeadersParser',
-        'remarkMixins',
         'remarkDates',
         'remarkSignatureLines',
         'remarkTemplateFields',

@@ -85,8 +85,6 @@ Every allowed directory is allowed for reading and for metadata files.
   HTML references, local files included, with your permissions.
 - The HTML output keeps image and link addresses as written. Whoever opens it
   loads them.
-- `@include` looks for `<name>.md` next to the document. The name cannot contain
-  a path, but a symbolic link with that name is followed.
 - The output name that a document gives in `force_commands` is not confined in
   `legal-md ui`.
 - The check happens before the file is opened. Another process that changes links

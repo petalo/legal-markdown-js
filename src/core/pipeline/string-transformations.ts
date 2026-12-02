@@ -33,7 +33,9 @@
  * 2. Translate the optional clauses, [content]{condition} and [{{key}}content],
  *    into blocks of the template (optional-clauses.ts).
  *
- * 3. Run the template once: fields, {{#each}}, {{#if}} and the clauses.
+ * 3. Run the template once: fields, {{#each}}, {{#if}} and the clauses. With
+ *    `noFields` the template only evaluates the clauses and every other `{{ }}`
+ *    stays as written.
  *
  * @module
  * @see docs/architecture/string-transformations.md
@@ -41,7 +43,7 @@
  */
 
 import { TemplateError } from '../../errors/index.js';
-import { clauseTag, processTemplateLoops } from '../../extensions/template-loops.js';
+import { CLAUSE_HELPER, clauseTag, processTemplateLoops } from '../../extensions/template-loops.js';
 import { logger } from '../../utils/logger.js';
 import type { YamlValue } from '../../types.js';
 import { maskLiteralText, type LiteralText } from './literal-text.js';
@@ -73,6 +75,9 @@ interface StringTransformationOptions {
 
   /** Disable optional clause processing */
   noClauses?: boolean;
+
+  /** Do not substitute `{{fields}}`: fields, blocks, helpers and `{{{fields}}}` stay as written */
+  noFields?: boolean;
 
   /** Names the origin of a 1-based line of the content, for the errors */
   locate?: (line: number) => string;
@@ -140,16 +145,28 @@ export async function applyStringTransformations(
     logger.debug('Processing template loops (Handlebars)');
   }
 
-  let processedContent: string;
-  try {
-    processedContent = processTemplateLoops(
-      translated.content,
+  // With `noFields` only the clauses use the template engine, and nothing else in it
+  const runTemplate = (text: string): string =>
+    processTemplateLoops(
+      text,
       metadata,
       undefined, // context (for nested loops)
       options.enableFieldTracking || false,
       options.astFieldTracking ?? false,
       options.logicBranchHighlighting ?? false
     );
+
+  let processedContent: string;
+  try {
+    if (!options.noFields) {
+      processedContent = runTemplate(translated.content);
+    } else if (translated.clauses.length === 0) {
+      processedContent = translated.content;
+    } else {
+      processedContent = literals.showTemplates(
+        runTemplate(literals.hideTemplates(translated.content, CLAUSE_HELPER))
+      );
+    }
   } catch (error) {
     if (!(error instanceof TemplateError)) throw error;
     throwFailedCondition(translated.clauses, literals.content, metadata, locate);

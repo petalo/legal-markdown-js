@@ -315,14 +315,11 @@ run_suite() {
   subsection "13. --no-mixins"
   # ------------------------------------------------------------------ #
 
-  # --no-mixins skips @include directives (the remarkMixins plugin), NOT {{...}} template fields
-  # The fixture uses @include via with-import.md so we check the @import is NOT expanded
+  # --no-mixins leaves {{fields}} as written; it has nothing to do with @import
   OUT="$TMP_DIR/${TARGET}_no_mixins.md"
   run_cli "$TARGET" "--no-mixins \"$FIXTURE_DIR/with-import.md\" \"$OUT\""
   assert_ok "$TARGET: --no-mixins exits 0"
-  # NOTE: @import is resolved before any template (--no-imports), not remarkMixins
-  # --no-mixins is not documented to block @include; verify it completes without error
-  # (the output may still import - that's controlled by --no-imports)
+  # The output may still import: that is controlled by --no-imports
 
   # ------------------------------------------------------------------ #
   subsection "14. --no-reset"

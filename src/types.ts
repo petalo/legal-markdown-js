@@ -105,7 +105,7 @@ export interface LegalMarkdownOptions {
   noImports?: boolean;
 
   /**
-   * Skip processing mixins
+   * Do not substitute `{{fields}}`: fields, blocks, helpers and `{{{fields}}}` stay as written
    */
   noMixins?: boolean;
 

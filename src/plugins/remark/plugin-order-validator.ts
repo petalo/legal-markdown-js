@@ -28,7 +28,7 @@ import { logger } from '../../utils/logger.js';
  * ```typescript
  * const validator = new PluginOrderValidator(registry);
  * const result = validator.validate(
- *   ['remarkLegalHeadersParser', 'remarkMixins', 'remarkTemplateFields']
+ *   ['remarkLegalHeadersParser', 'remarkDates', 'remarkTemplateFields']
  * );
  *
  * if (!result.valid) {

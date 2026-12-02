@@ -23,7 +23,6 @@ vi.mock('remark-stringify', () => ({ default: vi.fn() }));
 
 vi.mock('../../../../src/plugins/remark/index', () => ({
   remarkLegalHeadersParser: vi.fn(),
-  remarkMixins: vi.fn(),
   remarkDates: vi.fn(),
   remarkSignatureLines: vi.fn(),
   remarkTemplateFields: vi.fn(),
@@ -75,7 +74,6 @@ import {
 
 import {
   remarkLegalHeadersParser,
-  remarkMixins,
   remarkDates,
   remarkSignatureLines,
   remarkTemplateFields,
@@ -134,9 +132,7 @@ describe('escapeTemplateUnderscores', () => {
   it('does not escape loop markers (#, /, else) in legacy mode', () => {
     // fn() triggers legacy detection; #my_loop and /my_loop are skipped
     const input = '{{#my_loop}} content {{/my_loop}} {{fn(x)}}';
-    expect(escapeTemplateUnderscores(input)).toBe(
-      '{{#my_loop}} content {{/my_loop}} {{fn(x)}}'
-    );
+    expect(escapeTemplateUnderscores(input)).toBe('{{#my_loop}} content {{/my_loop}} {{fn(x)}}');
   });
 
   it('does not escape {{else}} in legacy mode', () => {
@@ -167,9 +163,7 @@ describe('createLegalMarkdownProcessor', () => {
   });
 
   function getTemplateFieldsOptions() {
-    const templateFieldsCall = mockUse.mock.calls.find(
-      call => call[0] === remarkTemplateFields
-    );
+    const templateFieldsCall = mockUse.mock.calls.find(call => call[0] === remarkTemplateFields);
     return templateFieldsCall?.[1];
   }
 
@@ -181,7 +175,6 @@ describe('createLegalMarkdownProcessor', () => {
 
     // All plugins present
     expect(mockUse).toHaveBeenCalledWith(remarkLegalHeadersParser, expect.any(Object));
-    expect(mockUse).toHaveBeenCalledWith(remarkMixins, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkDates, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkSignatureLines, expect.any(Object));
     expect(mockUse).toHaveBeenCalledWith(remarkTemplateFields, expect.any(Object));
@@ -199,11 +192,12 @@ describe('createLegalMarkdownProcessor', () => {
     expect(mockUse).toHaveBeenCalledWith(remarkTemplateFields, expect.any(Object));
   });
 
-  it('skips mixins plugin when noMixins is true', () => {
+  it('skips the template fields and dates plugins when noMixins is true', () => {
     createLegalMarkdownProcessor({}, { noMixins: true });
 
-    expect(mockUse).not.toHaveBeenCalledWith(remarkMixins, expect.any(Object));
-    expect(mockUse).toHaveBeenCalledWith(remarkTemplateFields, expect.any(Object));
+    expect(mockUse).not.toHaveBeenCalledWith(remarkTemplateFields, expect.any(Object));
+    expect(mockUse).not.toHaveBeenCalledWith(remarkDates, expect.any(Object));
+    expect(mockUse).toHaveBeenCalledWith(remarkSignatureLines, expect.any(Object));
   });
 
   it('skips cross-references plugin when noReferences is true', () => {
@@ -224,26 +218,10 @@ describe('createLegalMarkdownProcessor', () => {
     createLegalMarkdownProcessor(metadata, {});
 
     expect(mockUse).toHaveBeenCalledWith(
-      remarkMixins,
-      expect.objectContaining({ metadata })
-    );
-    expect(mockUse).toHaveBeenCalledWith(
       remarkTemplateFields,
       expect.objectContaining({ metadata })
     );
-    expect(mockUse).toHaveBeenCalledWith(
-      remarkHeaders,
-      expect.objectContaining({ metadata })
-    );
-  });
-
-  it('passes basePath to the mixins plugin', () => {
-    createLegalMarkdownProcessor({}, { basePath: '/docs' });
-
-    expect(mockUse).toHaveBeenCalledWith(
-      remarkMixins,
-      expect.objectContaining({ basePath: '/docs' })
-    );
+    expect(mockUse).toHaveBeenCalledWith(remarkHeaders, expect.objectContaining({ metadata }));
   });
 
   it('returns the processor object', () => {
@@ -275,11 +253,14 @@ describe('createLegalMarkdownProcessor', () => {
   });
 
   it('respects explicit AST + logic combinations when both are provided', () => {
-    createLegalMarkdownProcessor({}, {
-      enableFieldTracking: true,
-      astFieldTracking: true,
-      logicBranchHighlighting: false,
-    });
+    createLegalMarkdownProcessor(
+      {},
+      {
+        enableFieldTracking: true,
+        astFieldTracking: true,
+        logicBranchHighlighting: false,
+      }
+    );
 
     expect(getTemplateFieldsOptions()).toEqual(
       expect.objectContaining({

@@ -21,18 +21,9 @@ import { createPluginRegistry } from './plugin-order-validator.js';
 const PLUGIN_METADATA_LIST: PluginMetadata[] = [
   // ========== PHASE 2: VARIABLE EXPANSION ==========
   {
-    name: 'remarkMixins',
-    phase: ProcessingPhase.VARIABLE_EXPANSION,
-    description: 'Expand mixin definitions ({{variable}} patterns)',
-    capabilities: ['mixins:expanded'],
-    runBefore: ['remarkTemplateFields'],
-    required: false,
-  },
-  {
     name: 'remarkTemplateFields',
     phase: ProcessingPhase.VARIABLE_EXPANSION,
     description: 'Process {{field}} template patterns and resolve values',
-    runAfter: ['remarkMixins'],
     capabilities: ['fields:expanded', 'variables:resolved'],
     required: true,
   },

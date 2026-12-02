@@ -24,9 +24,6 @@ export type { RemarkHeadersOptions } from './headers.js';
 // remarkClauses removed: Optional clauses are now processed in Phase 2 (string transformations)
 // See: src/core/pipeline/string-transformations.ts
 
-export { remarkMixins } from './mixins.js';
-export type { RemarkMixinsOptions } from './mixins.js';
-
 export { remarkLegalHeadersParser } from './legal-headers-parser.js';
 
 export { default as remarkDates } from './dates.js';

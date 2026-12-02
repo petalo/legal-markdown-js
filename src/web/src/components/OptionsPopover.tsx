@@ -136,7 +136,7 @@ export function OptionsPopover({ options, onChange }: OptionsPopoverProps) {
             <OptionRow
               id="noMixins"
               label="No mixins"
-              description="Disables @include mixin expansion"
+              description="Leaves {{fields}} as written"
               options={options}
               onChange={onChange}
             />

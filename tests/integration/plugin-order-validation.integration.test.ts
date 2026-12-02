@@ -84,7 +84,6 @@ Content with {{field}}.`;
       // This is the standard order used by legal-markdown-processor
       const correctOrder = [
         'remarkLegalHeadersParser',
-        'remarkMixins',
         'remarkDates',
         'remarkSignatureLines',
         'remarkTemplateFields',
@@ -135,7 +134,6 @@ Content with {{field}}.`;
         'remarkHeaders',
         'remarkCrossReferences',
         'remarkTemplateFields',
-        'remarkMixins',
         'remarkLegalHeadersParser',
       ];
 
