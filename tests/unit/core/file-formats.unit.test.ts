@@ -94,7 +94,7 @@ l. Header with [inline link](https://example.com)`;
 
       expect(result.content).toContain('[Link text](https://example.com)');
       expect(result.content).toContain('![Alt text](image.png)');
-      expect(result.content).toContain('# Article 1. Header with inline link');
+      expect(result.content).toContain('# Article 1. Header with [inline link](https://example.com)');
     });
   });
 

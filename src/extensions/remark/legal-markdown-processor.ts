@@ -46,6 +46,7 @@ import remarkParse from 'remark-parse';
 import type { Root } from 'mdast';
 import {
   remarkCrossReferences,
+  remarkHeaderNumbers,
   remarkHeaders,
   remarkLegalHeadersParser,
   remarkSignatureLines,
@@ -227,17 +228,18 @@ interface DocumentState {
  * proper processing dependencies:
  *
  * **CRITICAL PLUGIN ORDER:**
- * 1. Legal Headers Parser - converts `l.`, `ll.`, etc. to headings
- * 2. Signature lines
- * 3. Cross-references - Reference resolution
- * 4. Headers - Final structure processing and numbering
- * 5. The masked code and escapes, and then the printed values, in place of their markers
+ * 1. Legal Headers Parser - recognises `l.`, `ll.`, etc.
+ * 2. Header numbers - The numbering of every legal header, in `data.legalHeader.prefix`
+ * 3. Signature lines
+ * 4. Cross-references - Reference resolution
+ * 5. Headers - Writes the numbering
+ * 6. The masked code and escapes, and then the printed values, in place of their markers
  *
  * The template has already run: the tree has no `{{fields}}`, except with `noMixins`.
  * Imports are not here: the document is assembled before any template runs.
  *
  * **WARNING:** Changing this order can break functionality:
- * - If Cross-references runs before Headers, section numbering won't be available
+ * - If Cross-references runs before Header numbers, the numbering is not available
  *
  * @param metadata - Document metadata from YAML frontmatter and additional sources
  * @param options - Configuration options for processing
@@ -258,8 +260,11 @@ function createLegalMarkdownProcessor(
   // Convert l., ll., etc. to proper headers, the ones of imported files included
   // NOTE: Optional clauses are processed in Phase 2 (string transformations) before AST parsing
   if (!options.noHeaders) {
-    processor.use(remarkLegalHeadersParser, {
-      debug: options.debug,
+    processor.use(remarkLegalHeadersParser);
+    processor.use(remarkHeaderNumbers, {
+      metadata,
+      noReset: options.noReset,
+      noIndent: options.noIndent,
     });
   }
 
@@ -276,14 +281,9 @@ function createLegalMarkdownProcessor(
     });
   }
 
-  // Add headers plugin AFTER cross-references (processes headers after cross-reference extraction)
+  // Add headers plugin AFTER cross-references, which read the titles without their numbering
   if (!options.noHeaders) {
-    processor.use(remarkHeaders, {
-      metadata,
-      noReset: options.noReset,
-      noIndent: options.noIndent,
-      debug: options.debug,
-    });
+    processor.use(remarkHeaders);
   }
 
   // The values, once no other plugin reads the text. Before it, the code and the escapes
@@ -303,7 +303,7 @@ function createLegalMarkdownProcessor(
 
   // Build plugin order list for validation (must match actual processor.use() order above)
   // NOTE: Optional clauses (remarkClauses) are now processed in Phase 2 (string transformations)
-  if (!options.noHeaders) pluginOrder.push('remarkLegalHeadersParser');
+  if (!options.noHeaders) pluginOrder.push('remarkLegalHeadersParser', 'remarkHeaderNumbers');
   pluginOrder.push('remarkSignatureLines');
   if (!options.disableCrossReferences && !options.noReferences) {
     pluginOrder.push('remarkCrossReferences');

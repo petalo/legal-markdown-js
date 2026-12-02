@@ -22,14 +22,14 @@ Security controls shall be reviewed quarterly by counsel and engineering.
 
 Regional obligations supplement, but do not replace, global requirements.
 
-#######             1. Country-Specific Compliance
+1\. Country-Specific Compliance
 
 Country-level filing and retention duties are mandatory where applicable.
 
-########               1. City Schedule
+1\. City Schedule
 
 Municipal disclosure and permit obligations are tracked in this schedule.
 
-#########                 1. Site-Specific Procedure
+1\. Site-Specific Procedure
 
 Each site shall maintain a signed local procedure aligned with this agreement.

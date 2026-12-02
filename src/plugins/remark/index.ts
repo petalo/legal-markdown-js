@@ -18,8 +18,8 @@ export type { CrossReferenceOptions, CrossReferenceDefinition } from './cross-re
 export { default as remarkValues } from './values.js';
 export type { ValuesOptions } from './values.js';
 
-export { remarkHeaders } from './headers.js';
-export type { RemarkHeadersOptions } from './headers.js';
+export { remarkHeaderNumbers, remarkHeaders } from './headers.js';
+export type { HeaderNumbersOptions } from './headers.js';
 
 // remarkClauses removed: Optional clauses are now processed in Phase 2 (string transformations)
 // See: src/core/pipeline/string-transformations.ts

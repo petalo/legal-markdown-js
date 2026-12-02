@@ -7,17 +7,55 @@
  * @module plugins/remark/nodes
  */
 
-import type { Html, Link, Parent, PhrasingContent, Text } from 'mdast';
+import type { Heading, Html, Link, Paragraph, Parent, PhrasingContent, Text } from 'mdast';
+import type { Node } from 'unist';
 import type { ValueSpan } from '../../core/pipeline/value-table.js';
 import { fieldSpanProperties } from '../../extensions/tracking/field-span.js';
 
+/** The deepest level that is a heading; the ones below it are paragraphs. */
+export const MAX_HEADING_LEVEL = 6;
+
+/** What makes a legal header of a heading (levels 1 to 6) or of a paragraph (7 to 9). */
+export interface LegalHeader {
+  /** 1 for `l.`, 2 for `ll.`... up to 9 */
+  level: number;
+  /**
+   * The numbering that the header prints before its title, with no blanks at its ends:
+   * `Article 1.`. It is '' before `remarkHeaderNumbers` runs, and when the format of
+   * the level is empty.
+   */
+  prefix: string;
+  /** The blanks between the prefix and the title */
+  gap?: string;
+  /** The blanks that the Markdown of a heading has between its `#` and its text */
+  indent?: string;
+}
+
 declare module 'mdast' {
   interface HeadingData {
-    /** It comes from `l.`, `ll.`... */
-    isLegalHeader?: boolean;
-    /** The blanks that its Markdown has before the text */
-    legalIndent?: string;
+    legalHeader?: LegalHeader;
   }
+  interface ParagraphData {
+    legalHeader?: LegalHeader;
+  }
+}
+
+/** A legal header, whatever its level. */
+export type LegalHeaderNode = (Heading | Paragraph) & {
+  data: NonNullable<Heading['data']> & { legalHeader: LegalHeader };
+};
+
+/** Whether a node is a legal header. */
+export function isLegalHeader(node: Node): node is LegalHeaderNode {
+  return (node.data as Heading['data'])?.legalHeader !== undefined;
+}
+
+/** Any heading, or a legal header of the levels 7 to 9. */
+export type TitleNode = Heading | LegalHeaderNode;
+
+/** Whether a node is a title. */
+export function isTitle(node: Node): node is TitleNode {
+  return node.type === 'heading' || isLegalHeader(node);
 }
 
 /** A text and the positions of its underscores that the Markdown must escape. */
@@ -103,4 +141,18 @@ export function appendText(text: EscapedText, added: EscapedText): void {
   const escapes = added.data?.escapes ?? [];
   if (escapes.length > 0) escapesOf(text).push(...escapes.map(at => at + text.value.length));
   text.value += added.value;
+}
+
+/** Nodes without the blanks at their ends, and without the texts that only had blanks. */
+export function trimTexts(nodes: PhrasingContent[]): PhrasingContent[] {
+  const trimmed = [...nodes];
+  const [first, last] = [trimmed[0], trimmed[trimmed.length - 1]];
+  if (first?.type === 'text') {
+    trimmed[0] = sliceText(first, first.value.length - first.value.trimStart().length);
+  }
+  if (last?.type === 'text') {
+    const end = trimmed[trimmed.length - 1] as EscapedText;
+    trimmed[trimmed.length - 1] = sliceText(end, 0, end.value.trimEnd().length);
+  }
+  return trimmed.filter(node => node.type !== 'text' || node.value !== '');
 }

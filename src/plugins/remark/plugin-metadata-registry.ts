@@ -24,8 +24,17 @@ const PLUGIN_METADATA_LIST: PluginMetadata[] = [
     name: 'remarkLegalHeadersParser',
     phase: ProcessingPhase.STRUCTURE_PARSING,
     description: 'Parse legal header markers (l., ll., lll.) into structured headers',
-    runBefore: ['remarkHeaders', 'remarkCrossReferences'],
+    runBefore: ['remarkHeaderNumbers', 'remarkHeaders', 'remarkCrossReferences'],
     capabilities: ['headers:parsed'],
+    required: true,
+  },
+  {
+    name: 'remarkHeaderNumbers',
+    phase: ProcessingPhase.STRUCTURE_PARSING,
+    description: 'Compute the numbering of the legal headers',
+    runBefore: ['remarkCrossReferences', 'remarkHeaders'],
+    requiresCapabilities: ['headers:parsed'],
+    capabilities: ['headers:numbered'],
     required: true,
   },
   {
@@ -41,13 +50,12 @@ const PLUGIN_METADATA_LIST: PluginMetadata[] = [
   {
     name: 'remarkHeaders',
     phase: ProcessingPhase.STRUCTURE_PARSING,
-    description: 'Number headers and add CSS classes',
+    description: 'Write the numbering of the legal headers before their titles',
     // Note: remarkLegalHeadersParser.runBefore already declares the parser→headers dependency,
     // so we don't need to duplicate it here with runAfter: ['remarkLegalHeadersParser'].
     // Declaring dependencies from both sides causes double in-degree increments in topological sort.
     runAfter: ['remarkCrossReferences'],
-    requiresCapabilities: ['headers:parsed'],
-    capabilities: ['headers:numbered'],
+    requiresCapabilities: ['headers:numbered'],
     required: true,
   },
 

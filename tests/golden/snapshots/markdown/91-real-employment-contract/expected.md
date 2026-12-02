@@ -22,15 +22,15 @@ Material legal risks must be escalated to the General Counsel within one busines
 
 Role duties include oversight of EU data governance and policy conformance.
 
-#######             1. Country-Specific Rules
+1\. Country-Specific Rules
 
 German labor law requirements shall apply to mandatory leave and employee protections.
 
-########               1. City Office Expectations
+1\. City Office Expectations
 
 Primary place of work is Berlin, subject to agreed hybrid work policies.
 
-#########                 1. Site Procedures
+1\. Site Procedures
 
 Badge access, secure document handling, and records retention procedures are mandatory.
 

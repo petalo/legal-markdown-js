@@ -126,7 +126,7 @@ describe('heading content', () => {
   it('keeps emphasis markup and drops the l. marker', async () => {
     const out = await render('l. **Bold** title with *em*\n\nBody text\n');
 
-    expect(out).toContain('# 1. **Bold** title with _em_');
+    expect(out).toContain('# 1. **Bold** title with *em*');
     expect(out).not.toContain('l. ');
     expect(out).toContain('Body text');
   });

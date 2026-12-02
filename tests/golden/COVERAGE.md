@@ -21,9 +21,12 @@ columns is a spec fixture with a snapshot twin.
 | `31-headers-format-aliases`            | Header formats %c, %o (aliases)                                                | green                      | -                   |
 | `32-headers-format-level-refs`         | Header formats %l1-%l4, %02n, %03n, %02l1                                      | green                      | -                   |
 | `33-headers-format-parent-refs`        | Header formats %s, %t, %f, %i                                                  | green                      | -                   |
+| `34-headers-combined-tokens`           | Header formats: tokens written together                                        | green                      | -                   |
+| `35-headers-titles-that-look-numbered` | Titles that look numbered take a number                                        | green                      | -                   |
 | `36-headers-with-crossrefs`            | Cross-references defined at the start of a title, used in titles and body      | expected failure until T47 | recorded            |
 | `37-headers-parent-refs-simple`        | Header format %n.%s                                                            | green                      | -                   |
 | `38-headers-parent-refs-deep`          | Header formats %s, %t, %f, one header per level                                | green                      | -                   |
+| `39-headers-inline-content`            | Links, emphasis and code in titles and in the next line                        | green                      | -                   |
 | `40-combo-headers-and-mixins`          | Legal headers with fields                                                      | green                      | -                   |
 | `42-combo-headers-clauses-and-mixins`  | Legal headers with clauses and fields                                          | green                      | -                   |
 | `50-frontmatter-import-single`         | Import frontmatter merge: single                                               | green                      | -                   |
@@ -52,7 +55,7 @@ columns is a spec fixture with a snapshot twin.
 | `84-malformed-yaml-error`              | Invalid YAML is fatal, with line                                               | green                      | -                   |
 | `85-empty-document`                    | Empty document                                                                 | green                      | -                   |
 | `86-unicode-variables`                 | Unicode field names and values                                                 | green                      | -                   |
-| `87-all-nine-header-levels`            | All nine header levels                                                         | -                          | recorded            |
+| `87-all-nine-header-levels`            | All nine header levels                                                         | green                      | -                   |
 | `90-real-nda`                          | Real-world mutual NDA                                                          | green                      | -                   |
 | `91-real-employment-contract`          | Real-world employment contract: imports, cross-references, nine levels         | -                          | recorded            |
 | `92-helpers-string`                    | String helpers                                                                 | green                      | -                   |
