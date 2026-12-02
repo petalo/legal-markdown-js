@@ -33,8 +33,6 @@ descuento:
   comercial_porcentaje:
     texto: "cincuenta"
     numero: 0.5
-# The following duplicate 'descuento' key is intentional to test malformed YAML handling.
-descuento:
   pagos_recurrentes_maximo:
     porcentaje: 0.50
 ---
@@ -80,16 +78,11 @@ Fin del documento.
     // Verificar que el contenido del archivo importado sí está presente
     expect(result.content).toContain('Este es el contenido del archivo importado.');
 
-    // Verificar que los metadatos malformados NO se fusionan (comportamiento correcto)
-    // Solo los metadatos del documento principal deben estar presentes
-    expect(result.metadata).toEqual({
-      _cross_references: [],
-      _field_mappings: expect.any(Map),
+    // Los comentarios no dejan claves en los metadatos
+    expect(result.metadata).toMatchObject({
       title: 'Documento Principal',
       version: '1.0',
     });
-
-    // Los metadatos malformados no deben estar presentes
-    expect(result.metadata).not.toHaveProperty('descuento');
+    expect(Object.keys(result.metadata).filter(key => key.startsWith('#'))).toEqual([]);
   });
 });

@@ -220,7 +220,6 @@ l. Invalid YAML`
         inputDir,
         outputDir,
         extensions: ['.md'],
-        throwOnYamlError: true,
         recursive: false,
         onError: (file, error) => {
           // Collect errors for validation without stopping the batch

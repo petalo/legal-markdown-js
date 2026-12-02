@@ -158,7 +158,7 @@ This is a simple document without YAML frontmatter.
     expect(result.metadata._field_mappings).toBeInstanceOf(Map);
   });
 
-  it('should handle malformed YAML frontmatter gracefully', async () => {
+  it('should reject malformed YAML frontmatter', async () => {
     const content = `---
 title: Test Agreement
 invalid_yaml: [unclosed bracket
@@ -169,10 +169,6 @@ invalid_yaml: [unclosed bracket
 Content here.
 `;
 
-    const result = await processLegalMarkdown(content, {
-      throwOnYamlError: false,
-    });
-    expect(result.content).toContain('Document');
-    // Should handle the error gracefully
+    await expect(processLegalMarkdown(content)).rejects.toThrow('Invalid YAML Front Matter');
   });
 });

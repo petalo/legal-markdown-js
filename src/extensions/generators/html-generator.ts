@@ -127,47 +127,6 @@ export class HtmlGenerator {
   }
 
   /**
-   * Removes YAML frontmatter from markdown content if present
-   *
-   * @private
-   * @param {string} content - The markdown content that may contain YAML frontmatter
-   * @returns {string} Content with YAML frontmatter removed
-   * @example
-   * ```typescript
-   * const content = `---
-   * title: Document
-   * ---
-   * # Content`;
-   * const clean = this.removeYamlFrontmatter(content); // "# Content"
-   * ```
-   */
-  private removeYamlFrontmatter(content: string): string {
-    // Check if content starts with YAML frontmatter
-    if (content.startsWith('---')) {
-      // Find the closing --- delimiter (allowing for various line endings)
-      const lines = content.split('\n');
-      let endIndex = -1;
-
-      // Look for the closing --- starting from line 1 (skip the opening ---)
-      for (let i = 1; i < lines.length; i++) {
-        if (lines[i].trim() === '---') {
-          endIndex = i;
-          break;
-        }
-      }
-
-      if (endIndex !== -1) {
-        // Return content after the frontmatter (skip the closing --- line)
-        return lines
-          .slice(endIndex + 1)
-          .join('\n')
-          .trim();
-      }
-    }
-    return content;
-  }
-
-  /**
    * Generates a complete HTML document from Legal Markdown content
    *
    * This is the main method that orchestrates the conversion process:
@@ -229,11 +188,8 @@ export class HtmlGenerator {
         options,
       });
 
-      // Remove YAML frontmatter if present
-      const contentWithoutFrontmatter = this.removeYamlFrontmatter(markdownContent);
-
       // Convert markdown to HTML
-      let htmlContent = await marked.parse(contentWithoutFrontmatter);
+      let htmlContent = await marked.parse(markdownContent);
 
       // Post-process: unescape structural HTML tags (e.g., page-break divs) that were escaped in imported content
       htmlContent = this.unescapeStructuralTags(htmlContent);
@@ -462,11 +418,6 @@ export const htmlGenerator = new HtmlGenerator();
 // Exported for testing - not part of public API
 // These wrap private HtmlGenerator methods for unit test access
 const _testInstance = new HtmlGenerator();
-export function _removeYamlFrontmatter(content: string): string {
-  return (
-    _testInstance as unknown as { removeYamlFrontmatter: (c: string) => string }
-  ).removeYamlFrontmatter(content);
-}
 export function _applyDomTransformations($: cheerio.CheerioAPI): void {
   (
     _testInstance as unknown as { applyDomTransformations: ($: cheerio.CheerioAPI) => void }

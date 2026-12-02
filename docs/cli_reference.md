@@ -70,7 +70,6 @@ legal-md --version
 | `--no-mixins`                 | Skip mixin processing                                                          |
 | `--no-reset`                  | Disable header numbering reset (continuous numbering)                          |
 | `--no-indent`                 | Disable header indentation in Markdown output                                  |
-| `--throwOnYamlError`          | Throw error on invalid YAML                                                    |
 | `--enable-field-tracking`     | Add field tracking spans to markdown output                                    |
 | `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                                        |
 | `--logic-branch-highlighting` | Winner-branch logic annotations                                                |
@@ -518,9 +517,6 @@ examples.
 ### Error Handling
 
 ```bash
-# Strict YAML parsing
-legal-md --throwOnYamlError input.md output.md
-
 # Debug mode for troubleshooting
 legal-md --debug input.md output.md
 ```

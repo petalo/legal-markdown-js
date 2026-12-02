@@ -32,7 +32,7 @@
  */
 
 import { dump, load } from 'js-yaml';
-import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
+import { parseYamlFrontMatter, splitFrontMatter } from '../parsers/yaml-parser.js';
 import { DEFAULT_HEADER_PATTERNS, DEFAULT_PROPERTIES } from '../../constants/headers.js';
 
 /**
@@ -44,9 +44,6 @@ interface YamlAutoPopulationOptions {
   /** Whether to add the header levels the document does not define */
   inferMissingLevels?: boolean;
 }
-
-/** Front matter block at the very start of a document, delimiters on their own line */
-const FRONT_MATTER = /^---[ \t]*\r?\n(?:([\s\S]*?)\r?\n)?---[ \t]*(?:\r?\n|$)/;
 
 /**
  * Fills in the header patterns and processing properties a document does not define
@@ -74,14 +71,14 @@ export function autoPopulateYamlFrontMatter(
 ): string {
   const { includeProperties = true, inferMissingLevels = true } = options;
 
-  const block = FRONT_MATTER.exec(content);
-  const eol = (block ? block[0] : content).includes('\r\n') ? '\r\n' : '\n';
-  const existing = block?.[1] ?? '';
+  const block = splitFrontMatter(content);
+  const head = block ? content.slice(0, content.length - block.body.length) : content;
+  const eol = head.includes('\r\n') ? '\r\n' : '\n';
+  const bom = content.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const existing = block?.yaml ?? '';
 
-  // Strict parse: an invalid front matter stops the run instead of being replaced by defaults
-  const metadata = block
-    ? parseYamlFrontMatter(`---${eol}${existing}${eol}---${eol}`, true).metadata
-    : {};
+  // An invalid front matter stops the run instead of being replaced by defaults
+  const { metadata } = parseYamlFrontMatter(content);
 
   const additions = missingEntries(metadata, includeProperties, inferMissingLevels);
   if (block && additions.length === 0) {
@@ -89,20 +86,20 @@ export function autoPopulateYamlFrontMatter(
   }
 
   if (!block) {
-    return `---${eol}${emit(additions, eol)}---${eol}${eol}${content}`;
+    return `${bom}---${eol}${emit(additions, eol)}---${eol}${eol}${content.slice(bom.length)}`;
   }
 
-  const rest = content.slice(block[0].length);
+  const rest = block.body.replace(/^(?:\r\n?|\n)/, '');
   if (isFlowMapping(existing)) {
     // Lines cannot be appended to `{ ... }`: serialize the merged mapping instead
     const merged = {
       ...(load(existing) as object),
       ...Object.fromEntries(additions.filter(isEntry)),
     };
-    return `---${eol}${dump(merged, { quotingType: '"', lineWidth: -1 }).replace(/\n/g, eol)}---${eol}${rest}`;
+    return `${bom}---${eol}${dump(merged, { quotingType: '"', lineWidth: -1 }).replace(/\n/g, eol)}---${eol}${rest}`;
   }
   const kept = existing === '' ? '' : existing + eol;
-  return `---${eol}${kept}${emit(additions, eol)}---${eol}${rest}`;
+  return `${bom}---${eol}${kept}${emit(additions, eol)}---${eol}${rest}`;
 }
 
 type Addition = string | [string, string];

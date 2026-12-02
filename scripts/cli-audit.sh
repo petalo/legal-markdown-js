@@ -343,15 +343,14 @@ run_suite() {
   assert_file_not_contains "$TARGET: --no-indent removes indentation" "$OUT" "^  Section"
 
   # ------------------------------------------------------------------ #
-  subsection "16. --throwOnYamlError"
+  subsection "16. Invalid YAML frontmatter"
   # ------------------------------------------------------------------ #
 
-  run_cli "$TARGET" "--throwOnYamlError \"$FIXTURE_DIR/invalid-yaml.md\""
-  assert_fail "$TARGET: --throwOnYamlError exits non-0 on bad YAML"
+  run_cli "$TARGET" "\"$FIXTURE_DIR/invalid-yaml.md\""
+  assert_fail "$TARGET: exits non-0 on bad YAML"
 
-  # Valid YAML should still work with the flag
-  run_cli "$TARGET" "--throwOnYamlError \"$FIXTURE_DIR/minimal.md\""
-  assert_ok "$TARGET: --throwOnYamlError passes on valid YAML"
+  run_cli "$TARGET" "\"$FIXTURE_DIR/minimal.md\""
+  assert_ok "$TARGET: exits 0 on valid YAML"
 
   # ------------------------------------------------------------------ #
   subsection "17. --to-markdown"

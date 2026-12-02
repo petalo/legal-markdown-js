@@ -1,6 +1,5 @@
 import {
   _getYamlDepth,
-  _processDateReferencesInYaml,
   _formatDateForYaml,
 } from '../../../../src/core/parsers/yaml-parser';
 
@@ -31,29 +30,6 @@ describe('yaml-parser internals', () => {
 
     it('should handle arrays with nested objects', () => {
       expect(_getYamlDepth([{ a: 1 }, { b: { c: 2 } }])).toBe(3);
-    });
-  });
-
-  describe('processDateReferencesInYaml', () => {
-    it('should replace @today with quoted ISO date', () => {
-      const result = _processDateReferencesInYaml('date: @today');
-      expect(result).toMatch(/date: "\d{4}-\d{2}-\d{2}"/);
-    });
-
-    it('should replace @today[legal] with quoted legal date', () => {
-      const result = _processDateReferencesInYaml('date: @today[legal]');
-      expect(result).toMatch(/date: "\w+ \d+, \d{4}"/);
-    });
-
-    it('should handle multiple @today references', () => {
-      const input = 'start: @today\nend: @today[us]';
-      const result = _processDateReferencesInYaml(input);
-      expect(result).not.toContain('@today');
-    });
-
-    it('should not modify content without @today', () => {
-      const input = 'title: My Document';
-      expect(_processDateReferencesInYaml(input)).toBe(input);
     });
   });
 

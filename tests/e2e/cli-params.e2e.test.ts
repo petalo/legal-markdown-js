@@ -399,20 +399,20 @@ describe('--no-indent', () => {
 });
 
 // ------------------------------------------------------------------ //
-// --throwOnYamlError
+// Invalid YAML frontmatter
 // ------------------------------------------------------------------ //
-describe('--throwOnYamlError', () => {
+describe('invalid YAML frontmatter', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] exits 5 on invalid YAML`, async () => {
       const { exitCode } = await target.run(
-        `--throwOnYamlError "${path.join(FIXTURES, 'invalid-yaml.md')}"`
+        `"${path.join(FIXTURES, 'invalid-yaml.md')}"`
       );
       expect(exitCode).toBe(5);
     });
 
     it(`[${target.name}] exits 0 on valid YAML`, async () => {
       const { exitCode } = await target.run(
-        `--throwOnYamlError "${path.join(FIXTURES, 'minimal.md')}"`
+        `"${path.join(FIXTURES, 'minimal.md')}"`
       );
       expect(exitCode).toBe(0);
     });

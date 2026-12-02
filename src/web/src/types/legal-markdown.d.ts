@@ -10,7 +10,6 @@ export interface ProcessingOptions {
   noMixins?: boolean;
   noReset?: boolean;
   noIndent?: boolean;
-  throwOnYamlError?: boolean;
   exportMetadata?: boolean;
   exportFormat?: 'yaml' | 'json';
 }
