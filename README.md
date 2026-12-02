@@ -411,11 +411,11 @@ npm run test:e2e:cli
 - [Configuration](docs/advanced/configuration.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development Guide](docs/development/development-guide.md)
-- [Contributing](docs/development/contributing.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## Contributing
 
-See [docs/development/contributing.md](docs/development/contributing.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

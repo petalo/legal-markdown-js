@@ -4,7 +4,7 @@
 
 Each release publishes the npm package and two macOS binaries with `SHA256SUMS`
 and `install.sh`. See
-[release instructions](../development/release-instructions.md) for details.
+[releasing guide](../development/releasing.md) for details.
 
 ## 🔄 How to Generate Versions
 
