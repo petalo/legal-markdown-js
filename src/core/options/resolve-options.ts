@@ -13,17 +13,26 @@
  * there wins over `--output-name`, and a document cannot turn on the export of
  * its metadata.
  *
+ * What the caller gives and the document replaces with another value is listed in
+ * `overridden`, for a warning.
+ *
  * @module
  */
 
+import * as path from 'path';
 import type { LegalMdConfig } from '../../config/schema.js';
 import type { ProcessingOptions } from '../../types.js';
 import { COMMAND_FLAGS, type ParsedCommands } from '../parsers/force-commands-parser.js';
+import { callerStylesheetPath, documentStylesheetPath } from './document-stylesheet.js';
+
+type CommandKey = keyof ParsedCommands;
 
 /** Where the options of a run come from. */
 export interface OptionSources<T extends ProcessingOptions = ProcessingOptions> {
   /** What the caller gives. `undefined` means "not given" */
   given: T;
+  /** Corrections to `given` about what the user chose; they only affect the warnings */
+  chosen?: Partial<Pick<ProcessingOptions, CommandKey>>;
   /** Defaults of the configuration. The library has none */
   config?: LegalMdConfig;
   /** What the document asks for, when it is honoured */
@@ -35,6 +44,8 @@ export interface ResolvedOptions<T extends ProcessingOptions = ProcessingOptions
   options: T;
   /** The flags of `commands` that change something in this run */
   applied: string[];
+  /** One message for each option of the caller that `commands` replaces */
+  overridden: string[];
 }
 
 function writesDocument(options: ProcessingOptions): boolean {
@@ -68,9 +79,50 @@ function applicableCommands(
   );
 }
 
+/** A value for a message: the document's cannot add lines or control the terminal. */
+function printable(value: unknown): string {
+  const text = String(value);
+  if (/^[\p{L}\p{N}_./\\:@+~-]+$/u.test(text)) return text;
+  return JSON.stringify(text).replace(
+    /[\p{C}\p{Zl}\p{Zp}]/gu,
+    char => `\\u${char.codePointAt(0)!.toString(16).padStart(4, '0')}`
+  );
+}
+
+/** What each side asks for, as it has to be compared. `null` when they agree. */
+function conflict(
+  key: CommandKey,
+  forced: unknown,
+  given: ProcessingOptions
+): { given: unknown; forced: unknown } | null {
+  if (key !== 'css') {
+    const own = given[key];
+    return own === undefined || own === forced ? null : { given: own, forced };
+  }
+  // The wrappers of the library call it `cssPath`
+  const own = given.cssPath ?? given.css;
+  if (!own) return null;
+  const ownPath = given.cssPath ? path.resolve(own) : callerStylesheetPath(own);
+  const forcedPath = documentStylesheetPath(String(forced), given.basePath ?? '.');
+  if (ownPath === forcedPath) return null;
+  // Two files under one name: only the whole path tells them apart
+  return own === forced ? { given: ownPath, forced: forcedPath } : { given: own, forced };
+}
+
+function describeOverridden(commands: Partial<ParsedCommands>, given: ProcessingOptions): string[] {
+  return Object.entries(commands).flatMap(([name, forced]) => {
+    const key = name as CommandKey;
+    const values = conflict(key, forced, given);
+    if (!values) return [];
+    const own = `${COMMAND_FLAGS[key]} ${printable(values.given)}`;
+    return [`${own} ignored: force_commands sets ${printable(values.forced)}`];
+  });
+}
+
 /** Resolves the options of a run. See the module comment for the precedence. */
 export function resolveOptions<T extends ProcessingOptions>({
   given,
+  chosen,
   config,
   commands = {},
 }: OptionSources<T>): ResolvedOptions<T> {
@@ -110,5 +162,6 @@ export function resolveOptions<T extends ProcessingOptions>({
   return {
     options: options as T,
     applied: Object.keys(applicable).map(key => COMMAND_FLAGS[key as keyof ParsedCommands]),
+    overridden: describeOverridden(applicable, { ...given, ...chosen }),
   };
 }

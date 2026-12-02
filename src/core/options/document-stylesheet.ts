@@ -9,6 +9,17 @@ import { PATHS, RESOLVED_PATHS } from '../../constants/index.js';
 import { DEFAULT_CONFIG } from '../../config/schema.js';
 import { resolveDocumentInput, type DocumentScope } from '../../utils/path-confinement.js';
 
+/** Where the stylesheet the caller asks for is: `paths.styles`, or the working directory. */
+export function callerStylesheetPath(css: string): string {
+  return path.resolve(RESOLVED_PATHS.STYLES_DIR, css);
+}
+
+/** Where the stylesheet a document asks for is, confined or not. */
+export function documentStylesheetPath(css: string, dir: string): string {
+  const configured = PATHS.STYLES_DIR !== DEFAULT_CONFIG.paths.styles;
+  return path.resolve(configured ? RESOLVED_PATHS.STYLES_DIR : dir, css);
+}
+
 /**
  * Resolves the stylesheet named by a document. A configured `paths.styles` is
  * where stylesheets live and is allowed too; without one, the name is relative

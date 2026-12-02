@@ -43,8 +43,11 @@ import {
 import { logger } from '../utils/logger.js';
 import { assertOutputsAreNotInput, isSameFile } from '../utils/output-guard.js';
 import { resolveWithinRoots, type DocumentSource } from '../utils/path-confinement.js';
-import { resolveDocumentStylesheet } from '../core/options/document-stylesheet.js';
-import { resolveOptions } from '../core/options/resolve-options.js';
+import {
+  callerStylesheetPath,
+  resolveDocumentStylesheet,
+} from '../core/options/document-stylesheet.js';
+import { resolveOptions, type OptionSources } from '../core/options/resolve-options.js';
 import {
   describeIgnoredCommands,
   readForceCommands,
@@ -79,6 +82,8 @@ export interface CliOptions extends ProcessingOptions {
   metadataOnly?: boolean;
   /** Call the Markdown copy `<name>.processed.md` when its own name is that of the source */
   renameMarkdownOverSource?: boolean;
+  /** What the user chose, where it differs from the options above */
+  chosen?: OptionSources['chosen'];
 }
 
 /** What a run wrote. */
@@ -100,6 +105,8 @@ interface Run {
   /** Flags of `force_commands` in effect, and what it holds that is not */
   applied: string[];
   ignored: string[];
+  /** Options of the user that `force_commands` replaces, one message each */
+  overridden: string[];
   outputDir: string;
   baseName: string;
   /** HTML, PDF or DOCX */
@@ -248,8 +255,9 @@ export class CliService {
     const honored = !this.options.autoPopulateHeaders && this.options.honorForceCommands !== false;
     const force = honored ? readForceCommands(metadata ?? {}) : null;
 
-    const { options, applied } = resolveOptions<CliOptions>({
+    const { options, applied, overridden } = resolveOptions<CliOptions>({
       given: { ...this.options, output: outputPath, basePath: dir, source },
+      chosen: this.options.chosen,
       config: getConfig(),
       commands: force ? this.commandsFor(source, force.commands, outputPath) : undefined,
     });
@@ -264,6 +272,7 @@ export class CliService {
       options,
       applied,
       ignored: force?.ignored ?? [],
+      overridden,
       outputDir,
       baseName,
       formatted,
@@ -377,6 +386,7 @@ export class CliService {
     const { source, options, markdownPath } = run;
     const ignored = describeIgnoredCommands(run.ignored);
     if (ignored) logger.warn(ignored);
+    for (const message of run.overridden) logger.warn(message);
     if (run.applied.length > 0) {
       this.log(`Applied force commands: ${run.applied.join(', ')}`, 'success');
     }
@@ -500,7 +510,7 @@ export class CliService {
     // The user's --css is used as given; the one of force_commands comes from the document
     const cssPath = options.documentCss
       ? resolveDocumentStylesheet(options.documentCss, { dir, roots: options.importRoots, source })
-      : options.css && path.resolve(RESOLVED_PATHS.STYLES_DIR, options.css);
+      : options.css && callerStylesheetPath(options.css);
 
     // PHASE 1: Build processing context; the document's commands are already resolved
     const context = await buildProcessingContext(

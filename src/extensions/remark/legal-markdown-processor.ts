@@ -394,8 +394,9 @@ export interface LegalMarkdownProcessorResult {
   };
 
   /**
-   * Non-fatal problems, in order: what the plugins reported, then one entry per
-   * unresolved field. Fatal problems are thrown instead.
+   * Non-fatal problems, in order: options that `force_commands` replaces (with
+   * `honorForceCommands`), what the plugins reported, then one entry per unresolved
+   * field. Fatal problems are thrown instead.
    */
   warnings: string[];
 
@@ -754,14 +755,18 @@ export async function processLegalMarkdown(
       source: sourceMap.files[0],
     };
 
+    let overridden: string[] = [];
     const forceCommands = options.honorForceCommands ? readForceCommands(combinedMetadata) : null;
     if (forceCommands) {
-      updatedOptions = resolveOptions({
+      const resolved = resolveOptions({
         given: updatedOptions,
         commands: forceCommands.commands,
-      }).options;
+      });
+      updatedOptions = resolved.options;
+      overridden = resolved.overridden;
       const ignored = describeIgnoredCommands(forceCommands.ignored);
       if (ignored) logger.warn(ignored);
+      for (const message of overridden) logger.warn(message);
     }
 
     if (updatedOptions.debug) {
@@ -903,6 +908,7 @@ export async function processLegalMarkdown(
 
     const unresolvedFields = getUnresolved(result);
     const warnings = [
+      ...overridden,
       ...result.messages.map(message => message.reason),
       ...unresolvedFields.map(name =>
         name.startsWith('|') ? `Unresolved reference: ${name}` : `Unresolved field: {{${name}}}`

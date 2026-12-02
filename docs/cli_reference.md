@@ -484,7 +484,8 @@ The feature supports multiple naming conventions:
 
 Highest first: `force_commands`, command line, environment, project
 configuration, global configuration, defaults. One exception: an output path on
-the command line wins over `--output-name`.
+the command line wins over `--output-name`. A warning names each option given on
+the command line that `force_commands` replaces with another value.
 
 Force commands override only the options they explicitly set:
 

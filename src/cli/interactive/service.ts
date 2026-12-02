@@ -33,6 +33,9 @@ export class InteractiveService {
     const { html, pdf, docx, markdown, metadata } = outputFormats;
     // With the document in charge, not asked is not the same as answered "no"
     const honored = this.config.useDocumentCommands === true;
+    // Without a file name the questions were not asked; highlighting is asked about
+    // only for a formatted output
+    const askedHighlight = Boolean(outputFilename && (html || pdf || docx));
 
     return {
       importRoots: RESOLVED_PATHS.IMPORT_ROOTS,
@@ -57,6 +60,11 @@ export class InteractiveService {
       enableFieldTrackingInMarkdown: yes(processingOptions.fieldTracking),
       css: cssFile ? path.join(RESOLVED_PATHS.STYLES_DIR, cssFile) : undefined,
       title: outputFilename,
+      chosen: {
+        // The file name, which is not a title the user chose
+        title: undefined,
+        highlight: askedHighlight ? processingOptions.highlight : undefined,
+      },
       archiveSource: archiveOptions.enabled ? archiveOptions.directory || true : undefined,
     };
   }
