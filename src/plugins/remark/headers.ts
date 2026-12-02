@@ -38,6 +38,7 @@ import { visit } from 'unist-util-visit';
 import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
 import type { YamlValue } from '../../types.js';
 import { logger } from '../../utils/logger.js';
+import { markdownNode } from './markdown-node.js';
 
 /** Extended heading node with remark-specific data properties */
 interface LegalHeading extends Heading {
@@ -159,10 +160,7 @@ export const remarkHeaders: Plugin<[RemarkHeadersOptions], Root> = options => {
         }
 
         // Replace the heading node with an HTML node
-        const htmlNode = {
-          type: 'html',
-          value: (node as LegalHeading).__htmlContent ?? '',
-        };
+        const htmlNode = markdownNode((node as LegalHeading).__htmlContent ?? '');
 
         parent.children[index] = htmlNode as unknown as import('mdast').Content;
       }
@@ -761,12 +759,7 @@ function updateHeaderNode(node: Heading, newText: string) {
 
   if (hasFieldTracking || hasLeadingSpaces || hasMarkdownFormatting) {
     // Replace the entire children array with new HTML node
-    node.children = [
-      {
-        type: 'html',
-        value: newText,
-      } as unknown as import('mdast').PhrasingContent,
-    ];
+    node.children = [markdownNode(newText)];
   } else {
     // For headers, always use plain text to ensure clean, consistent formatting
     // This flattens all inline formatting (links, inline code, emphasis, strong)

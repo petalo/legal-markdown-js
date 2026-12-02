@@ -36,7 +36,7 @@ Some content here.`;
 
       // Validation should complete without errors (correct order)
       expect(result.content).toBeDefined();
-      expect(result.stats.pluginsUsed).toContain('remarkTemplateFields');
+      expect(result.stats.pluginsUsed).toContain('remarkValues');
     });
 
     it('should validate plugin order when debug is enabled', async () => {
@@ -84,11 +84,10 @@ Content with {{field}}.`;
       // This is the standard order used by legal-markdown-processor
       const correctOrder = [
         'remarkLegalHeadersParser',
-        'remarkDates',
         'remarkSignatureLines',
-        'remarkTemplateFields',
         'remarkCrossReferences',
         'remarkHeaders',
+        'remarkValues',
       ];
 
       const result = validator.validate(correctOrder, {
@@ -107,7 +106,7 @@ Content with {{field}}.`;
       const incorrectOrder = [
         'remarkHeaders', // Should be AFTER remarkLegalHeadersParser
         'remarkLegalHeadersParser', // Should be BEFORE remarkHeaders
-        'remarkTemplateFields',
+        'remarkValues',
       ];
 
       const result = validator.validate(incorrectOrder, {
@@ -133,7 +132,7 @@ Content with {{field}}.`;
       const reverseOrder = [
         'remarkHeaders',
         'remarkCrossReferences',
-        'remarkTemplateFields',
+        'remarkValues',
         'remarkLegalHeadersParser',
       ];
 

@@ -35,11 +35,12 @@ import { visit } from 'unist-util-visit';
 import { toString } from 'mdast-util-to-string';
 import type { Plugin } from 'unified';
 import type { Root, Heading, Text } from 'mdast';
-import { fieldTracker } from '../../extensions/tracking/field-tracker.js';
+import type { FieldTracker } from '../../extensions/tracking/field-tracker.js';
 import { fieldSpan } from '../../extensions/tracking/field-span.js';
 import { getRomanNumeral, getAlphaLabel } from '../../utils/number-utilities.js';
 import type { YamlValue } from '../../types.js';
 import { logger } from '../../utils/logger.js';
+import { markdownNode } from './markdown-node.js';
 import { reportUnresolved, reportWarning, type PluginFile } from './diagnostics.js';
 
 /** What a cross-reference key looks like between its pipes. */
@@ -82,6 +83,8 @@ interface CrossReferenceOptions {
   debug?: boolean;
   /** Enable field tracking with highlighting during AST processing */
   enableFieldTracking?: boolean;
+  /** Records the references of the document */
+  fieldTracker?: FieldTracker;
 }
 
 /**
@@ -416,7 +419,8 @@ function replaceCrossReferencesInAST(
   crossReferences: CrossReferenceDefinition[],
   metadata: Record<string, YamlValue>,
   enableFieldTracking: boolean = false,
-  file?: PluginFile
+  file?: PluginFile,
+  fieldTracker?: FieldTracker
 ): void {
   // Create lookup map for fast reference resolution
   const referenceMap = new Map<string, string>();
@@ -446,7 +450,7 @@ function replaceCrossReferencesInAST(
       const sectionNumber = referenceMap.get(trimmedKey);
       if (sectionNumber) {
         // Track the cross-reference as a field for statistics
-        fieldTracker.trackField(`crossref.${trimmedKey}`, {
+        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
           value: sectionNumber,
           originalValue: match,
           hasLogic: true,
@@ -462,7 +466,7 @@ function replaceCrossReferencesInAST(
         const resolvedValue = formatMetadataValue(metadataValue, trimmedKey, metadata);
 
         // Track metadata-based cross-reference as a field
-        fieldTracker.trackField(`crossref.${trimmedKey}`, {
+        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
           value: resolvedValue,
           originalValue: match,
           hasLogic: false,
@@ -476,7 +480,7 @@ function replaceCrossReferencesInAST(
       if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
 
       // Track unresolved reference as empty
-      fieldTracker.trackField(`crossref.${trimmedKey}`, {
+      fieldTracker?.trackField(`crossref.${trimmedKey}`, {
         value: '',
         originalValue: match,
         hasLogic: false,
@@ -494,10 +498,7 @@ function replaceCrossReferencesInAST(
       if (enableFieldTracking && modifiedValue.includes('<span')) {
         // Replace the text node with an HTML node to preserve HTML
         if (parent && typeof index === 'number') {
-          const htmlNode = {
-            type: 'html',
-            value: modifiedValue,
-          };
+          const htmlNode = markdownNode(modifiedValue);
           parent.children[index] = htmlNode as unknown as import('mdast').Content;
         }
       } else {
@@ -523,7 +524,7 @@ function replaceCrossReferencesInAST(
       const sectionNumber = referenceMap.get(trimmedKey);
       if (sectionNumber) {
         // Track the cross-reference as a field for statistics
-        fieldTracker.trackField(`crossref.${trimmedKey}`, {
+        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
           value: sectionNumber,
           originalValue: match,
           hasLogic: true,
@@ -544,7 +545,7 @@ function replaceCrossReferencesInAST(
         const resolvedValue = formatMetadataValue(metadataValue, trimmedKey, metadata);
 
         // Track metadata-based cross-reference as a field
-        fieldTracker.trackField(`crossref.${trimmedKey}`, {
+        fieldTracker?.trackField(`crossref.${trimmedKey}`, {
           value: resolvedValue,
           originalValue: match,
           hasLogic: false,
@@ -563,7 +564,7 @@ function replaceCrossReferencesInAST(
       if (REFERENCE_KEY.test(key)) reportUnresolved(file, match);
 
       // Track unresolved reference as empty
-      fieldTracker.trackField(`crossref.${trimmedKey}`, {
+      fieldTracker?.trackField(`crossref.${trimmedKey}`, {
         value: '',
         originalValue: match,
         hasLogic: false,
@@ -674,7 +675,7 @@ function formatMetadataValue(
  * Remark plugin for processing cross-references in Legal Markdown documents
  */
 const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> = options => {
-  const { metadata, debug = false, enableFieldTracking = false } = options;
+  const { metadata, debug = false, enableFieldTracking = false, fieldTracker } = options;
 
   return (tree: Root, file?: PluginFile) => {
     if (debug) {
@@ -710,7 +711,14 @@ const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> = options => 
     if (debug) {
       logger.debug('Starting cross-reference replacement in content...');
     }
-    replaceCrossReferencesInAST(tree, crossReferences, metadata, enableFieldTracking, file);
+    replaceCrossReferencesInAST(
+      tree,
+      crossReferences,
+      metadata,
+      enableFieldTracking,
+      file,
+      fieldTracker
+    );
 
     if (debug) {
       logger.debug('Cross-reference processing completed');

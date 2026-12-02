@@ -5,12 +5,14 @@
  * to avoid ESM compatibility issues in Jest for now.
  */
 
-import { fieldTracker } from '@extensions/tracking/field-tracker';
+import { FieldTracker } from '@extensions/tracking/field-tracker';
 import { getRomanNumeral, getAlphaLabel } from '@utils/number-utilities';
 
 describe('Cross-References Plugin Core Logic', () => {
+  let fieldTracker: FieldTracker;
+
   beforeEach(() => {
-    fieldTracker.clear();
+    fieldTracker = new FieldTracker();
   });
 
   describe('Section Counter Logic', () => {

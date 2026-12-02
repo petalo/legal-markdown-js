@@ -7,7 +7,7 @@ import {
   round,
   formatNumber,
 } from '../../../../src/extensions/helpers/number-helpers';
-import { compileHandlebarsTemplate } from '../../../../src/extensions/handlebars-engine';
+import { renderText } from '../../../utils/process-document';
 
 describe('Number Helpers Audit Regressions', () => {
   it('parses comma decimal strings correctly [C6]', () => {
@@ -32,7 +32,7 @@ describe('Number Helpers Audit Regressions', () => {
   });
 
   it('round defaults decimals without Handlebars options leak [C2]', () => {
-    expect(compileHandlebarsTemplate('{{round 12.34}}', {})).toBe('12');
+    expect(renderText('{{round 12.34}}', {})).toBe('12');
   });
 
   it('round supports explicit decimals', () => {
@@ -77,10 +77,10 @@ describe('Number Helpers Audit Regressions', () => {
   });
 
   it('padStart ignores Handlebars options object [C2]', () => {
-    expect(compileHandlebarsTemplate('{{padStart "7" 3}}', {})).toBe('  7');
+    expect(renderText('{{padStart "7" 3}}', {})).toBe('  7');
   });
 
   it('padEnd ignores Handlebars options object [C2]', () => {
-    expect(compileHandlebarsTemplate('{{padEnd "7" 3}}', {})).toBe('7  ');
+    expect(renderText('{{padEnd "7" 3}}', {})).toBe('7  ');
   });
 });

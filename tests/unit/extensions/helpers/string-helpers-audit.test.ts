@@ -6,7 +6,7 @@ import {
   replaceAll,
   truncate,
 } from '../../../../src/extensions/helpers/string-helpers';
-import { compileHandlebarsTemplate } from '../../../../src/extensions/handlebars-engine';
+import { renderText } from '../../../utils/process-document';
 
 describe('String Helpers Audit Regressions', () => {
   it('pluralize handles class -> classes [C4]', () => {
@@ -59,13 +59,13 @@ describe('String Helpers Audit Regressions', () => {
   });
 
   it('contains strips Handlebars options leak [C2]', () => {
-    expect(compileHandlebarsTemplate('{{contains "abc" "A"}}', {})).toBe('true');
-    expect(compileHandlebarsTemplate('{{contains "abc" "a"}}', {})).toBe('true');
+    expect(renderText('{{contains "abc" "A"}}', {})).toBe('true');
+    expect(renderText('{{contains "abc" "a"}}', {})).toBe('true');
   });
 
   it('replaceAll replaces all occurrences [C2]', () => {
     expect(replaceAll('foo-bar-baz', '-', ' ')).toBe('foo bar baz');
-    expect(compileHandlebarsTemplate('{{replaceAll "foo-bar-baz" "-" " "}}', {})).toBe(
+    expect(renderText('{{replaceAll "foo-bar-baz" "-" " "}}', {})).toBe(
       'foo bar baz'
     );
   });

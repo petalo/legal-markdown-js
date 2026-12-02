@@ -26,6 +26,7 @@ import { CLAUSE_HELPER, conditionProblem } from '../../extensions/template-loops
 /** Text with its clauses as blocks of the template. */
 export interface TranslatedClauses {
   content: string;
+  /** In order of appearance: the blocks of the template are in the same order */
   clauses: Clause[];
 }
 
@@ -34,6 +35,8 @@ export interface Clause {
   condition: string;
   /** Where the condition is, in the text before the translation */
   position: number;
+  /** Where the clause starts */
+  start: number;
 }
 
 /** An open `[`. */
@@ -115,14 +118,19 @@ export function translateClauses(
       const condition = readCondition(text, i + 1);
       if (condition !== undefined) {
         const end = i + condition.length + 3;
-        addClause([position, position + 1], [i, end], { condition, position: i });
+        addClause([position, position + 1], [i, end], { condition, position: i, start: position });
         i = end - 1;
       } else if (key && key.end < i && text[i + 1] !== '(' && text[i + 1] !== '[') {
-        addClause([position, key.end], [i, i + 1], { condition: key.name, position });
+        addClause([position, key.end], [i, i + 1], {
+          condition: key.name,
+          position,
+          start: position,
+        });
       }
     }
   }
 
+  clauses.sort((a, b) => a.start - b.start);
   return { content: applyEdits(text, edits), clauses };
 }
 

@@ -14,8 +14,9 @@
 
 import { visit } from 'unist-util-visit';
 import type { Plugin } from 'unified';
-import type { Root, Text, HTML } from 'mdast';
+import type { Root, Text } from 'mdast';
 import { logger } from '../../utils/logger.js';
+import { markdownNode } from './markdown-node.js';
 
 /**
  * Options for the signature lines plugin
@@ -141,10 +142,7 @@ const remarkSignatureLines: Plugin<[SignatureLinesOptions?], Root> = (options = 
       });
 
       // Replace the text node with an HTML node containing the wrapped signature lines
-      const htmlNode: HTML = {
-        type: 'html',
-        value: processedText,
-      };
+      const htmlNode = markdownNode(processedText);
 
       // Replace the text node with the new HTML node
       parent.children[index] = htmlNode;

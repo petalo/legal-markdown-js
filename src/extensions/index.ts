@@ -51,8 +51,6 @@ export * from './validators/index.js';
 export * from './formatters/index.js';
 export * from './utilities/index.js';
 export * from './batch-processor.js';
-export * from './template-loops.js';
-export * from './ast-mixin-processor.js';
 
 // Advanced helpers (Node.js extensions)
 export * from './helpers/index.js';

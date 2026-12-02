@@ -8,17 +8,9 @@
  * @module
  */
 
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import remarkCrossReferences from '@plugins/remark/cross-references';
-import { fieldTracker } from '@extensions/tracking/field-tracker';
+import { documentProcessor } from '../../../utils/process-document';
 
 describe('Remark Cross-References Plugin', () => {
-  beforeEach(() => {
-    // Clear field tracker before each test
-    fieldTracker.clear();
-  });
 
   describe('Header Extraction and Section Numbering', () => {
     it('should extract cross-reference definitions from headers', async () => {
@@ -38,18 +30,15 @@ Specific payment details.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       await processor.process(content);
 
       // Check metadata was populated with cross-references
-      expect(metadata['_cross_references']).toBeDefined();
-      expect(metadata['_cross_references']).toHaveLength(3);
+      expect(processor.metadata['_cross_references'] as any).toBeDefined();
+      expect(processor.metadata['_cross_references'] as any).toHaveLength(3);
       
-      const refs = metadata['_cross_references'];
+      const refs = processor.metadata['_cross_references'] as any;
       expect(refs[0]).toEqual({
         key: 'intro',
         sectionNumber: 'Article 1.',
@@ -81,14 +70,11 @@ Specific payment details.
         'level-two': 'Art. %n -',
       };
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       await processor.process(content);
 
-      const refs = metadata['_cross_references'];
+      const refs = processor.metadata['_cross_references'] as any;
       expect(refs[0]).toEqual({
         key: 'terms',
         sectionNumber: 'CONTRATO 1.',
@@ -119,14 +105,11 @@ Specific payment details.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       await processor.process(content);
 
-      const refs = metadata['_cross_references'];
+      const refs = processor.metadata['_cross_references'] as any;
       expect(refs).toHaveLength(6);
       
       // Check hierarchical numbering resets correctly
@@ -154,10 +137,7 @@ The terms in |payment| are binding.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -179,15 +159,12 @@ See |defs| for more information.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata, enableFieldTracking: true });
 
       await processor.process(content);
 
       // Check that field was tracked
-      const fields = fieldTracker.getFields();
+      const fields = processor.fields;
       expect(fields.has('crossref.defs')).toBe(true);
       
       const field = fields.get('crossref.defs');
@@ -209,20 +186,17 @@ Reference to |contract| applies throughout.
         provider_name: 'Service Ltd',
       };
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata, enableFieldTracking: true });
 
       const result = await processor.process(content);
-      const processedContent = String(result);
+      const processedContent = String(result).replace(/<\/?span[^>]*>/g, '');
 
       // Check mixed resolution
       expect(processedContent).toContain('between Acme Corp and Service Ltd');
       expect(processedContent).toContain('Reference to Article 1. applies');
       
       // Check field tracking for both types
-      const fields = fieldTracker.getFields();
+      const fields = processor.fields;
       expect(fields.has('crossref.contract')).toBe(true);
       expect(fields.has('crossref.client_name')).toBe(true);
       expect(fields.has('crossref.provider_name')).toBe(true);
@@ -240,10 +214,7 @@ Reference to |known| and |unknown| references.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -251,7 +222,9 @@ Reference to |known| and |unknown| references.
       expect(processedContent).toContain('Reference to Article 1. and |unknown| references');
       
       // Check field tracking for unresolved reference
-      const fields = fieldTracker.getFields();
+      const tracked = documentProcessor({ metadata, enableFieldTracking: true });
+      await tracked.process(content);
+      const { fields } = tracked;
       expect(fields.has('crossref.unknown')).toBe(true);
       expect(fields.get('crossref.unknown')?.value).toBe('');
     });
@@ -269,10 +242,7 @@ Content referencing |section_a| and |section_b|.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -297,15 +267,12 @@ Reference to |simple|.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
 
-      expect(metadata['_cross_references']).toBeDefined();
-      expect(metadata['_cross_references']).toHaveLength(1);
+      expect(processor.metadata['_cross_references'] as any).toBeDefined();
+      expect(processor.metadata['_cross_references'] as any).toHaveLength(1);
       expect(String(result)).toContain('Reference to Article 1.');
     });
 
@@ -318,15 +285,12 @@ No cross-references here.
 
       const metadata: Record<string, any> = {};
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       await processor.process(content);
 
-      expect(metadata['_cross_references']).toBeDefined();
-      expect(metadata['_cross_references']).toHaveLength(0);
+      expect(processor.metadata['_cross_references'] as any).toBeDefined();
+      expect(processor.metadata['_cross_references'] as any).toHaveLength(0);
     });
   });
 
@@ -352,14 +316,11 @@ No cross-references here.
         'level-six': 'Annex %R', // Roman (uppercase)
       };
       
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       await processor.process(content);
 
-      const refs = metadata['_cross_references'];
+      const refs = processor.metadata['_cross_references'] as any;
       expect(refs[3].sectionNumber).toBe('(i)');      // level 4 roman
       expect(refs[4].sectionNumber).toBe('(Ia)');     // level 5 roman + alpha
       expect(refs[5].sectionNumber).toBe('Annex I');  // level 6 roman uppercase
@@ -381,10 +342,7 @@ Reference to |test-section| and |another-section|.
         'level-two': 'Section %n.',
       };
 
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -403,10 +361,7 @@ Reference to |test.section| works.
         'level-one': 'Article %n.',
       };
 
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -426,10 +381,7 @@ Reference to |contract| applies throughout.
         client_name: 'ACME Corporation',
       };
 
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -449,10 +401,7 @@ This refers to |valid| and |undefined_section|.
 
       const metadata: Record<string, any> = {};
 
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
 
       const result = await processor.process(content);
       const processedContent = String(result);
@@ -470,10 +419,7 @@ This refers to |valid| and |undefined_section|.
     it('should append ⚠️ badge when |key| appears in heading but not at the end', async () => {
       const content = `# Primary Section |sec-primary| some trailing text\n\nSome body.`;
       const metadata: Record<string, unknown> = {};
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
       const result = await processor.process(content);
       // remark-stringify may escape * characters, so check for the badge in either form
       const output = String(result);
@@ -484,13 +430,10 @@ This refers to |valid| and |undefined_section|.
     it('should NOT append badge when |key| is correctly at the end of the heading', async () => {
       const content = `# Primary Section |sec-primary|\n\nSome body.`;
       const metadata: Record<string, unknown> = {};
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkCrossReferences, { metadata })
-        .use(remarkStringify);
+      const processor = documentProcessor({ metadata });
       const result = await processor.process(content);
       expect(String(result)).not.toContain('⚠️');
-      expect(metadata['_cross_references']).toHaveLength(1);
+      expect(processor.metadata['_cross_references'] as any).toHaveLength(1);
     });
   });
 });

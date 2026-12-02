@@ -16,7 +16,7 @@
  * @example
  * ```typescript
  * const plugin: PluginMetadata = {
- *   name: 'remarkTemplateFields',
+ *   name: 'remarkValues',
  *   phase: ProcessingPhase.VARIABLE_EXPANSION,
  *   description: 'Expand variable patterns',
  * };
@@ -72,9 +72,9 @@ export enum ProcessingPhase {
  *
  * @example
  * ```typescript
- * export const remarkDatesMetadata: PluginMetadata = {
- *   name: 'remarkDates',
- *   runBefore: ['remarkTemplateFields'],
+ * export const remarkHeadersMetadata: PluginMetadata = {
+ *   name: 'remarkHeaders',
+ *   runBefore: ['remarkValues'],
  *   description: 'Resolve date tokens'
  * };
  * ```
@@ -82,7 +82,7 @@ export enum ProcessingPhase {
 export interface PluginMetadata {
   /**
    * Unique identifier for the plugin
-   * Should match the plugin function name (e.g., 'remarkDates')
+   * Should match the plugin function name (e.g., 'remarkHeaders')
    */
   name: string;
 
@@ -142,8 +142,8 @@ export interface PluginMetadata {
    * must be executed before them.
    *
    * @example
-   * // remarkDates must run before remarkTemplateFields
-   * runBefore: ['remarkTemplateFields']
+   * // remarkHeaders must run before remarkValues
+   * runBefore: ['remarkValues']
    */
   runBefore?: string[];
 
@@ -154,8 +154,8 @@ export interface PluginMetadata {
    * must be executed after them.
    *
    * @example
-   * // remarkTemplateFields must run after remarkDates
-   * runAfter: ['remarkDates']
+   * // remarkValues must run after remarkHeaders
+   * runAfter: ['remarkHeaders']
    */
   runAfter?: string[];
 
