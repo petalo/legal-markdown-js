@@ -1,8 +1,9 @@
 /**
  * Remark plugin that puts the printed values in place of their markers.
  *
- * It runs after every other plugin, so nothing reads a value as a directive. What
- * a value becomes depends on the node its marker is in:
+ * It runs after every other plugin, so nothing reads a value as a directive. With
+ * tracking, the tree keeps a second one with the review markup, `data.highlighted`:
+ * the tree itself is the same as without tracking. What a value becomes depends on the node its marker is in:
  *
  * - in text, literal text, inside a tracking span when tracking is on. The value
  *   of `{{{field}}}` is read as inline Markdown: emphasis, links and code. Anything
@@ -113,6 +114,18 @@ const PARAGRAPH_LIMIT = 'paragraphLimit';
 
 /** Puts the values in a Markdown tree. */
 const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracking = false }) => {
+  return tree => {
+    const tracked = enableFieldTracking ? structuredClone(tree) : undefined;
+    putValues(tree, values, false);
+    if (!tracked) return;
+    putValues(tracked, values, true);
+    pairBoundaries(tracked);
+    escapeNextToSpans(tracked);
+    tree.data = { ...tree.data, highlighted: tracked };
+  };
+};
+
+function putValues(tree: Root, values: ValueTable, enableFieldTracking: boolean): void {
   const spanOf = (entry: ValueEntry): ValueSpan | undefined =>
     enableFieldTracking ? entry.span : undefined;
 
@@ -145,6 +158,30 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
     });
   };
 
+  /** A text with a marker in the place of each limit that it has. */
+  const withMarkers = (text: EscapedText): EscapedText => {
+    const marks = [...(text.data?.marks ?? [])].sort((a, b) => a.at - b.at);
+    const marked: EscapedText = { type: 'text', value: '', position: text.position };
+    let position = 0;
+    const add = (end: number): void => {
+      const part = sliceText(text, position, end);
+      delete part.data?.marks;
+      appendText(marked, part);
+      position = end;
+    };
+    if (enableFieldTracking) {
+      for (const { at, boundary: limit } of marks) {
+        add(at);
+        marked.value += values.add({
+          type: limit.type === 'spanStart' ? 'start' : 'end',
+          span: limit.span,
+        });
+      }
+    }
+    add(text.value.length);
+    return marked;
+  };
+
   const textNodes = (text: EscapedText, place: Place): PhrasingContent[] => {
     let position = 0;
     const nodes = values.split(text.value).flatMap((piece): PhrasingContent[] => {
@@ -174,7 +211,10 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
       } else if (place === 'tag') {
         written += escapeUnquoted(value);
       } else {
-        const span = place === 'text' && isShown(piece) ? spanOf(piece) : undefined;
+        // A limit may also be where a tag has just started
+        const isInTag = piece.type !== 'value' && /<[/!?]?$/.test(written);
+        const isText = place === 'text' && !isInTag;
+        const span = isText && isShown(piece) ? spanOf(piece) : undefined;
         if (span && piece.type !== 'end') written += fieldSpanStart(span);
         // In Markdown, a blank line would be the end of the HTML
         written += escapeHtml(value).replace(BLANK_LINES, lines => lines.replace(/\n/g, '&#10;'));
@@ -185,7 +225,11 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
   };
 
   const resolveHtml = (node: TrackedHtml): void => {
-    const { value } = node;
+    const marks = node.data?.marks;
+    const { value } = marks
+      ? withMarkers({ type: 'text', value: node.value, data: { marks } })
+      : node;
+    removeLimits(node, ['marks']);
     node.value = inHtml(value, () => true);
     if (!enableFieldTracking || node.value === value) return;
     const entries = entriesOf(value);
@@ -193,7 +237,6 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
       type === 'value' || entries.filter(entry => entry.span === span).length === 2;
     node.data = {
       ...node.data,
-      untracked: inHtml(value, () => false),
       highlighted: inHtml(value, isWhole),
       boundaries: entries.filter(entry => !isWhole(entry)).flatMap(boundary),
     };
@@ -203,6 +246,7 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
     values.split(text).filter(piece => typeof piece !== 'string');
 
   const resolve = (node: Node, place: Place): void => {
+    if (!enableFieldTracking && node.data) removeLimits(node);
     if (node.type === 'html') return resolveHtml(node as TrackedHtml);
 
     // Destinations, titles, labels and code
@@ -213,7 +257,10 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
       if (entries.length === 0) continue;
       fields[key] = values.toText(value);
       const boundaries = entries.flatMap(boundary);
-      if (boundaries.length > 0) ((node.data ??= {}) as SpanData).boundaries = boundaries;
+      if (boundaries.length > 0) {
+        const data = (node.data ??= {}) as SpanData;
+        data.boundaries = [...(data.boundaries ?? []), ...boundaries];
+      }
       // What it shows is no longer what the document wrote
       if (node.type === 'link') delete (node as LiteralLink).data?.literal;
     }
@@ -230,9 +277,15 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
     const parent = node as Parent;
     parent.children = parent.children.flatMap((child): RootContent[] => {
       if (child.type === 'text') {
-        return entriesOf(child.value).length > 0 ? textNodes(child, inside) : [child];
+        const text = child.data && 'marks' in child.data ? withMarkers(child) : child;
+        return entriesOf(text.value).length > 0 ? textNodes(text, inside) : [text];
       }
+      const { spanBefore = [], spanAfter = [] } = (child.data ?? {}) as SpanData;
       resolve(child, inside);
+      if (spanBefore.length + spanAfter.length > 0) {
+        const limits = [spanBefore, spanAfter] as unknown as RootContent[][];
+        return enableFieldTracking ? [...limits[0], child, ...limits[1]] : [child];
+      }
       const parts = child.type === 'paragraph' ? paragraphs(child) : [child];
       // An item with several paragraphs is not compact
       if (parts.length > 1 && node.type === 'listItem') (node as ListItem).spread = true;
@@ -240,8 +293,75 @@ const remarkValues: Plugin<[ValuesOptions], Root> = ({ values, enableFieldTracki
     });
   };
 
-  return tree => resolve(tree, { singleLine: false, inLink: false });
-};
+  resolve(tree, { singleLine: false, inLink: false });
+}
+
+/** Where a node keeps the limits of the tracked stretches. */
+const LIMITS = ['boundaries', 'marks', 'spanBefore', 'spanAfter'] as const;
+
+function removeLimits(node: Node, keys: readonly (keyof SpanData)[] = LIMITS): void {
+  const data = node.data as SpanData | undefined;
+  if (!data) return;
+  for (const key of keys) delete data[key];
+  if (Object.keys(data).length === 0) delete node.data;
+}
+
+/** Leaves the first start of each stretch, and the first end after it. */
+function pairBoundaries(tree: Root): void {
+  const ends = new Map<ValueSpan, unknown>();
+  const open = new Set<ValueSpan>();
+  const kept = new Set<unknown>();
+  visit(tree, node => {
+    const own = node as unknown as SpanBoundary;
+    const limits = LIMIT_NODES.has(node.type)
+      ? [own]
+      : ((node.data as SpanData | undefined)?.boundaries ?? []);
+    for (const limit of limits) {
+      if (limit.type === 'spanEnd') {
+        if (!open.has(limit.span) || ends.has(limit.span)) continue;
+        ends.set(limit.span, limit);
+      } else if (open.has(limit.span)) {
+        continue;
+      } else {
+        open.add(limit.span);
+      }
+      kept.add(limit);
+    }
+  });
+  const isKept = (limit: SpanBoundary): boolean => kept.has(limit) && ends.has(limit.span);
+  visit(tree, node => {
+    const data = node.data as SpanData | undefined;
+    if (data?.boundaries) data.boundaries = data.boundaries.filter(isKept);
+    if (!('children' in node)) return;
+    node.children = (node.children as Node[]).filter(
+      child => !LIMIT_NODES.has(child.type) || isKept(child as unknown as SpanBoundary)
+    ) as never;
+  });
+}
+
+/**
+ * Escapes the underscores next to a tag, where the Markdown could read them as emphasis:
+ * with a letter in the place of the tag, as in `{{field}}_x_`, they are text.
+ */
+function escapeNextToSpans(tree: Root): void {
+  const isTag = (node: Node | undefined, parent: Parent): boolean =>
+    node === undefined
+      ? (parent.type as string) === 'trackedSpan'
+      : LIMIT_NODES.has(node.type) || (node.type as string) === 'trackedSpan';
+  visit(tree, 'text', (node: EscapedText, index, parent) => {
+    for (const { index: start, 0: run } of node.value.matchAll(/^_+|_+$/g)) {
+      const end = start + run.length;
+      const before = start === 0 && isTag(parent!.children[index! - 1], parent!);
+      const after = end === node.value.length && isTag(parent!.children[index! + 1], parent!);
+      if (!(before && /^\S|^$/.test(node.value.slice(end)))) {
+        if (!(after && /\S$|^$/.test(node.value.slice(0, start)))) continue;
+      }
+      escapesOf(node).push(...underscoresOf(run).map(at => at + start));
+    }
+  });
+}
+
+const LIMIT_NODES = new Set(['spanStart', 'spanEnd']);
 
 /** The paragraphs of one whose values have blank lines. */
 function paragraphs(paragraph: Paragraph): Paragraph[] {

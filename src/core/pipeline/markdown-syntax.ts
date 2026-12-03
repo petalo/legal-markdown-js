@@ -87,6 +87,7 @@ function joinTexts(parent: Parent, index: number): void {
     const [text, next] = [parent.children[at - 1], parent.children[at]];
     if (text?.type !== 'text' || next?.type !== 'text') continue;
     appendText(text, next);
+    if (text.position && next.position) text.position.end = next.position.end;
     parent.children.splice(at, 1);
   }
 }

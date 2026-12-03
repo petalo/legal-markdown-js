@@ -17,7 +17,13 @@ import type { Plugin } from 'unified';
 import type { Paragraph, PhrasingContent, Root } from 'mdast';
 import { SIGNATURE_LENGTH } from '../../core/pipeline/markdown-syntax.js';
 import type { PluginFile } from './diagnostics.js';
-import { signatureLine, sliceText, type EscapedText } from './nodes.js';
+import {
+  signatureLine,
+  sliceText,
+  type EscapedText,
+  type SpanBoundary,
+  type SpanData,
+} from './nodes.js';
 
 const CLASS_NAME = 'signature-line';
 const RUN = `_{${SIGNATURE_LENGTH},}`;
@@ -33,7 +39,8 @@ const remarkSignatureLines: Plugin<[], Root> = () => (tree: Root, file?: PluginF
     const { start, end } = node.position ?? {};
     const line = source.slice(start?.offset ?? 0, end?.offset ?? 0);
     if (!ALONE.test(line)) return;
-    const children = [signatureLine(line.trim(), CLASS_NAME)];
+    const limits = (node.data as SpanData | undefined)?.boundaries ?? [];
+    const children = [withLimits(signatureLine(line.trim(), CLASS_NAME), limits)];
     parent!.children[index!] = { type: 'paragraph', children } satisfies Paragraph;
   });
 
@@ -45,13 +52,32 @@ const remarkSignatureLines: Plugin<[], Root> = () => (tree: Root, file?: PluginF
     let position = 0;
     for (const { index: start, 0: line } of matches) {
       if (start > position) nodes.push(sliceText(node, position, start));
-      nodes.push(signatureLine(line, CLASS_NAME));
       position = start + line.length;
+      const limits = (node.data?.marks ?? [])
+        .filter(({ at }) => at >= start && at <= position)
+        // The ones of the texts around it are theirs
+        .filter(({ at, boundary: { type } }) =>
+          type === 'spanStart' ? at < position : at > start
+        );
+      nodes.push(
+        withLimits(
+          signatureLine(line, CLASS_NAME),
+          limits.map(({ boundary }) => boundary)
+        )
+      );
     }
     if (position < node.value.length) nodes.push(sliceText(node, position));
     parent!.children.splice(index!, 1, ...nodes);
     return index! + nodes.length;
   });
 };
+
+/** A line with the limits of the tracked stretches that start or end in it. */
+function withLimits(line: PhrasingContent, limits: SpanBoundary[]): PhrasingContent {
+  if (limits.length === 0) return line;
+  const spanBefore = limits.filter(({ type }) => type === 'spanStart');
+  const spanAfter = limits.filter(({ type }) => type === 'spanEnd');
+  return { ...line, data: { ...line.data, spanBefore, spanAfter } as never };
+}
 
 export default remarkSignatureLines;

@@ -178,7 +178,7 @@ function visibleText(raw: string, values: ValueTable): VisibleText {
   const visible: VisibleText = { text: '', offsets: [], hidden: [] };
   let at = 0;
   for (const { raw: piece, entry } of values.pieces(raw)) {
-    if (entry && (entry.type !== 'value' || entry.line !== undefined)) {
+    if (entry && lineOf(entry) !== undefined) {
       visible.hidden.push({ at, raw: piece, entry });
     } else {
       visible.text += piece;
@@ -199,12 +199,15 @@ function replaceText(
   let position = 0;
   for (const { start, end, text } of replacements) {
     const [from, to] = [offsets[start], offsets[end - 1] + 1];
-    const marks = hidden.filter(({ at }) => at >= from && at < to);
-    const firstEnd = marks.findIndex(({ entry }) => entry.type === 'end');
+    const lines = hidden.filter(({ at }) => at >= from && at < to).map(({ raw }) => raw);
+    const marks = (node.data?.marks ?? []).filter(({ at }) => at > from && at < to);
+    const firstEnd = marks.findIndex(({ boundary }) => boundary.type === 'spanEnd');
     const opened = firstEnd < 0 ? marks.length : firstEnd;
-    const write = (part: typeof marks): string => part.map(({ raw }) => raw).join('');
+    const before = marks.slice(0, opened).map(mark => ({ ...mark, at: 0 }));
+    const value = lines.join('') + text;
+    const after = marks.slice(opened).map(mark => ({ ...mark, at: value.length }));
     appendText(replaced, sliceText(node, position, from));
-    replaced.value += write(marks.slice(0, opened)) + text + write(marks.slice(opened));
+    appendText(replaced, { type: 'text', value, data: { marks: [...before, ...after] } });
     position = to;
   }
   appendText(replaced, sliceText(node, position));
