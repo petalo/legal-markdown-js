@@ -174,7 +174,10 @@ export async function applyStringTransformations(
   }
 
   const values = new ValueTable(literals.valueAlphabet);
-  const template = markDefinitions(translated.content, literals.mark, values);
+  const template = markTrailingKeys(
+    markDefinitions(translated.content, literals.mark, values),
+    values
+  );
   const unresolved = new Set<string>();
   const reads = new Map<string, string[]>();
   const droppedValues = new Set<number>();
@@ -271,4 +274,30 @@ function markDefinitions(text: string, mark: string, values: ValueTable): string
     position = offset;
     return match + values.add({ type: 'value', text: '', markdown: false, line });
   });
+}
+
+/** A line that may be a title: a legal header, or a Markdown heading. */
+const TITLE_LINE = /(?<![\p{L}\p{N}])l{1,9}\.[ \t]|^ {0,3}#{1,6}[ \t]/u;
+const KEY_OR_TAG = /\{\{[^{}]*\}\}|(?<!\\)\|[\p{L}\p{M}\p{N}_.-]+\|/gu;
+
+/**
+ * Puts a marker, which prints nothing, after the last `|key|` of each line that may be a
+ * title: it says the line of the document, and that nothing is escaped there. If the key
+ * ends up at the end of a title that defines nothing, the warning has them. What is
+ * inside a template tag stays as it is, and an escaped pipe is no key.
+ */
+function markTrailingKeys(text: string, values: ValueTable): string {
+  return text
+    .split('\n')
+    .map((line, index) => {
+      if (!TITLE_LINE.test(line)) return line;
+      const key = [...line.matchAll(KEY_OR_TAG)]
+        .filter(([found]) => !found.startsWith('{{'))
+        .at(-1);
+      if (!key) return line;
+      const end = key.index + key[0].length;
+      const marker = values.add({ type: 'value', text: '', markdown: false, line: index + 1 });
+      return line.slice(0, end) + marker + line.slice(end);
+    })
+    .join('\n');
 }

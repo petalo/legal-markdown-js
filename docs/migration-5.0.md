@@ -71,7 +71,8 @@ A key is defined only at the start of the title of a header, `l. |pay| Payment`.
 key at the end of the title and in a Markdown heading (`# Payment |pay|`); on 5.0 a key there defines
 nothing and stays in the title, and every `|key|` that is not a definition is a reference. 5.0 warns about the references that no header defines, which stay as written (and are
 fatal with `--strict`). A key has letters, digits, `_`, `.` and `-`. References in raw HTML blocks
-are not replaced.
+are not replaced. A `|key|` at the end of a title also gets a warning with the file and line and the
+way to write it.
 
 ```markdown
 l. Payment |pay|

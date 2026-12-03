@@ -240,6 +240,8 @@ interface DocumentState {
   tracker: FieldTracker;
   /** Names the origin of a line of the assembled document */
   locate: (line: number) => string;
+  /** The text of a line of the assembled document */
+  lineText: (line: number) => string | undefined;
   /** How many reference keys are defined */
   crossReferences: number;
   /** The tree that the Markdown is written from, once the plugins have run */
@@ -277,7 +279,7 @@ function createLegalMarkdownProcessor(
   options: LegalMarkdownProcessorOptions,
   document: DocumentState
 ) {
-  const { literals, values, tracker, locate } = document;
+  const { literals, values, tracker, locate, lineText } = document;
   const processor = unified()
     .use(remarkParse)
     .use(legalMarkdownSyntax)
@@ -309,6 +311,7 @@ function createLegalMarkdownProcessor(
       values,
       fieldTracker: tracker,
       locate,
+      lineText,
     });
   }
 
@@ -580,6 +583,7 @@ export async function processLegalMarkdown(
       locate,
     });
 
+    const lines = contentWithoutYaml.split('\n');
     const preprocessedContent = stringTransformResult.content;
     const { literals, values } = stringTransformResult;
     for (const message of stringTransformResult.warnings) logger.warn(message);
@@ -600,6 +604,7 @@ export async function processLegalMarkdown(
       boundaries,
       tracker,
       locate,
+      lineText: line => lines[line - 1],
       crossReferences: 0,
     };
     const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);

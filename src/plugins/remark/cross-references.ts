@@ -11,10 +11,14 @@
  * reference to a key that no header defines stays too, and counts as unresolved. Any
  * other text between pipes, such as `wire | cheque | cash`, is prose.
  *
+ * A key at the end of a title that no header defines is the mistake of writing the
+ * definition at the end (`l. Intro |intro|`): it is a reference like any other, and it
+ * also gets a warning that says where and how to write it.
+ *
  * @module plugins/remark/cross-references
  */
 
-import type { Root } from 'mdast';
+import type { Parent, Root } from 'mdast';
 import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { ValueEntry, ValueTable } from '../../core/pipeline/value-table.js';
@@ -24,9 +28,11 @@ import { reportUnresolved, reportWarning, type PluginFile } from './diagnostics.
 import {
   appendText,
   isLegalHeader,
+  isTitle,
   sliceText,
   type EscapedText,
   type LegalHeaderNode,
+  type TitleNode,
 } from './nodes.js';
 
 /** Options of {@link remarkCrossReferences}. */
@@ -39,6 +45,8 @@ export interface CrossReferenceOptions {
   fieldTracker?: FieldTracker;
   /** Names the origin of a line of the assembled document, for the errors */
   locate: (line: number) => string;
+  /** The text of a line of the assembled document, as the author wrote it */
+  lineText: (line: number) => string | undefined;
 }
 
 interface Definition {
@@ -52,6 +60,7 @@ const DEFINITION = new RegExp(`^(\\s*)\\|(${KEY})\\|(\\s+|$)`, 'u');
 const PIPED_KEY = new RegExp(`\\|(${KEY})\\|`, 'gu');
 /** Only the first pipe is taken: the last one may be the first of another reference */
 const REFERENCE = new RegExp(`\\|(?=(${KEY})\\|)`, 'gu');
+const TRAILING_KEY = new RegExp(`\\|(${KEY})\\|\\s*$`, 'u');
 
 /** A text as it is read, without the marks that print nothing. */
 interface VisibleText {
@@ -70,7 +79,7 @@ interface Replacement {
 
 /** Resolves the cross-references of a document. */
 const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> =
-  ({ onDefinitions, values, fieldTracker, locate }) =>
+  ({ onDefinitions, values, fieldTracker, locate, lineText }) =>
   (tree: Root, file?: PluginFile) => {
     const definitions = new Map<string, Definition>();
     visit(tree, isLegalHeader, (header: LegalHeaderNode) => {
@@ -79,6 +88,17 @@ const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> =
       const previous = definitions.get(found.key);
       if (previous) throw duplicateError(found.key, found.line, previous.line, locate);
       definitions.set(found.key, { header, line: found.line });
+    });
+
+    // A loop repeats a line: one warning for each place
+    const told = new Set<string>();
+    visit(tree, isTitle, (title: TitleNode) => {
+      const found = trailingKey(title, values);
+      if (!found || definitions.has(found.key)) return;
+      const message = misplacedKey(found.key, found.line, locate, lineText);
+      if (told.has(message)) return;
+      told.add(message);
+      reportWarning(file, message);
     });
 
     const warned = new Set<string>();
@@ -151,6 +171,66 @@ function takeDefinition(
     .filter(({ at }) => at > from && at < to)
     .map(({ entry }) => lineOf(entry));
   return { key, line: lines.find(line => line !== undefined) };
+}
+
+/**
+ * The key that ends a title, if it has one: the marker that says its line comes right
+ * after it, so an escaped key, or one in code, is not one. A key that is the whole
+ * title is a reference with no title, not a definition at the end.
+ */
+function trailingKey(
+  title: TitleNode,
+  values: ValueTable
+): { key: string; line: number } | undefined {
+  const leaves = leavesOf(title);
+  const last = leaves.at(-1) as EscapedText | undefined;
+  if (last?.type !== 'text') return undefined;
+  const visible = visibleText(last.value, values);
+  const match = TRAILING_KEY.exec(visible.text);
+  if (!match) return undefined;
+  const hasTitle = leaves.length > 1 || visible.text.slice(0, match.index).trim() !== '';
+  if (!hasTitle) return undefined;
+
+  const end = visible.offsets[match.index + match[0].trimEnd().length - 1] + 1;
+  const marker = visible.hidden.find(({ at }) => at === end);
+  const line = marker && lineOf(marker.entry);
+  return line === undefined ? undefined : { key: match[1], line };
+}
+
+/** The nodes of a title that hold no others, in order. */
+function leavesOf(node: Parent): Parent['children'] {
+  return node.children.flatMap(child => ('children' in child ? leavesOf(child) : [child]));
+}
+
+/** What to tell about a key at the end of a title: where, and how to write it. */
+function misplacedKey(
+  key: string,
+  line: number,
+  locate: (line: number) => string,
+  lineText: (line: number) => string | undefined
+): string {
+  const proposal = proposedHeader(key, lineText(line) ?? '');
+  const how = proposal === undefined ? '' : `; write "${proposal}"`;
+  return `${locate(line)}: "|${key}|" at the end of a title does not define a reference${how}`;
+}
+
+/**
+ * The header with its key at the start, written with the text of the document. A
+ * Markdown heading has no such form (only `l.` defines a key), and a title that is not
+ * plain text in the line, such as one cut by a template block, is not rewritten.
+ */
+function proposedHeader(key: string, text: string): string | undefined {
+  const leader = /(?<![\p{L}\p{N}])(l{1,9})\.[ \t]+/u.exec(text);
+  const end = text.lastIndexOf(`|${key}|`);
+  if (!leader || end < leader.index + leader[0].length) return undefined;
+  const title = text.slice(leader.index + leader[0].length, end).trim();
+  const isPlain =
+    title !== '' &&
+    !/\{\{[#/^!>]/.test(title) &&
+    !PIPED_KEY.test(title) &&
+    title.split('[').length === title.split(']').length;
+  PIPED_KEY.lastIndex = 0;
+  return isPlain ? `${leader[1]}. |${key}| ${title}` : undefined;
 }
 
 function lineOf(entry: ValueEntry): number | undefined {
