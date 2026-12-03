@@ -115,20 +115,30 @@ jobs:
           # unprivileged user namespaces, so the sandbox cannot start there.
           LEGAL_MD_NO_SANDBOX: '1'
 
-      # A date of a document never depends on the zone it is processed in (F19).
+      # A date of a document never depends on the zone it is processed in (F19). The tests
+      # that start a browser and the e2e ones have run above: they do not read dates.
       - name: Test (TZ=America/Los_Angeles)
         if: matrix.node-version == 24
-        run: npx vitest run
+        run: >-
+          npx vitest run tests/unit tests/integration tests/golden
+          --exclude "**/pdf-*.integration.test.ts"
+          --exclude "**/no-reprocessing.integration.test.ts"
+          --exclude "**/field-tracking-highlighting.integration.test.ts"
+          --exclude "**/system-chrome-exit.integration.test.ts"
         env:
           TZ: America/Los_Angeles
           VITEST_TEST_TIMEOUT: 45000
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
           LEGAL_MD_NO_SANDBOX: '1'
 
-      # A date of a document never depends on the zone it is processed in (F19).
       - name: Test (TZ=Pacific/Auckland)
         if: matrix.node-version == 24
-        run: npx vitest run
+        run: >-
+          npx vitest run tests/unit tests/integration tests/golden
+          --exclude "**/pdf-*.integration.test.ts"
+          --exclude "**/no-reprocessing.integration.test.ts"
+          --exclude "**/field-tracking-highlighting.integration.test.ts"
+          --exclude "**/system-chrome-exit.integration.test.ts"
         env:
           TZ: Pacific/Auckland
           VITEST_TEST_TIMEOUT: 45000
