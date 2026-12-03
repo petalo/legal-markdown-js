@@ -15,6 +15,8 @@
  *
  * `[{{key}}text]` takes a simple key, and followed by `(` or `[` it is a link.
  *
+ * A `[` that stays open in front of a clause may have cut it (`unpaired-brackets.ts`).
+ *
  * The code and the escapes of the text must be masked before (`literal-text.ts`).
  *
  * @module core/pipeline/optional-clauses
@@ -22,12 +24,15 @@
 
 import { TemplateError } from '../../errors/index.js';
 import { CLAUSE_HELPER, conditionProblem } from '../../extensions/template-loops.js';
+import { checkLooseBrackets, lineCounter, type LooseBracket } from './unpaired-brackets.js';
 
 /** Text with its clauses as blocks of the template. */
 export interface TranslatedClauses {
   content: string;
   /** In order of appearance: the blocks of the template are in the same order */
   clauses: Clause[];
+  /** Clauses that may not be what they seem */
+  warnings: string[];
 }
 
 /** A clause found in the text. */
@@ -37,6 +42,10 @@ export interface Clause {
   position: number;
   /** Where the clause starts */
   start: number;
+  /** Where the clause ends */
+  end: number;
+  /** For `[{{key}}text]`, the key */
+  key?: string;
 }
 
 /** An open `[`. */
@@ -47,6 +56,8 @@ interface Bracket {
   /** A `]` is right before the `[` */
   afterBracket: boolean;
   lineStart: number;
+  /** How many clauses had been found before it */
+  clausesBefore: number;
 }
 
 /** A stretch of the text to replace. */
@@ -69,18 +80,22 @@ const DEFINITION = /^ {0,3}\[((?:[^[\]\\\n]|\\.)+)\]:/gm;
  * @param text - Text with its literal parts masked
  * @param mark - Character that is not in the text
  * @param locate - Names a 1-based line of the text
- * @throws {TemplateError} When a condition cannot be evaluated
+ * @param restore - Puts the literal parts of a text back, for the messages
+ * @throws {TemplateError} When a condition cannot be evaluated, or a bracket without
+ * pair has cut a clause
  */
 export function translateClauses(
   text: string,
   mark: string,
-  locate: (line: number) => string
+  locate: (line: number) => string,
+  restore: (text: string) => string = masked => masked
 ): TranslatedClauses {
   const labels = definedLabels(text);
   const findEnd = tagFinder(text);
   const open: Bracket[] = [];
   const edits: Edit[] = [];
   const clauses: TranslatedClauses['clauses'] = [];
+  const loose: LooseBracket[] = [];
   let lineStart = 0;
 
   // `open` and `close` are the stretches of the text that become tags
@@ -108,7 +123,7 @@ export function translateClauses(
     } else if (char === '[') {
       const afterBracket = text[i - 1] === ']' && text[i - 2] !== '\\';
       const key = readKey(text, i + 1, findEnd);
-      open.push({ position: i, key, afterBracket, lineStart });
+      open.push({ position: i, key, afterBracket, lineStart, clausesBefore: clauses.length });
       if (key) i = key.end - 1;
     } else if (char === ']') {
       const bracket = open.pop();
@@ -118,20 +133,48 @@ export function translateClauses(
       const condition = readCondition(text, i + 1);
       if (condition !== undefined) {
         const end = i + condition.length + 3;
-        addClause([position, position + 1], [i, end], { condition, position: i, start: position });
+        addClause([position, position + 1], [i, end], {
+          condition,
+          position: i,
+          start: position,
+          end,
+        });
         i = end - 1;
       } else if (key && key.end < i && text[i + 1] !== '(' && text[i + 1] !== '[') {
         addClause([position, key.end], [i, i + 1], {
           condition: key.name,
           position,
           start: position,
+          end: i + 1,
+          key: key.name,
         });
+      } else if (clauses.length > bracket.clausesBefore) {
+        loose.push({ position, close: i });
       }
     }
   }
 
   clauses.sort((a, b) => a.start - b.start);
-  return { content: applyEdits(text, edits), clauses };
+  for (const { position } of open) loose.push({ position });
+  loose.sort((a, b) => a.position - b.position);
+  const warnings = checkLooseBrackets(text, loose, clauses, locate, restore);
+  return { content: applyEdits(text, edits), clauses, warnings };
+}
+
+/** The warnings of the `[{{key}}text]` clauses whose value is not a yes or a no. */
+export function droppedValueWarnings(
+  text: string,
+  clauses: Clause[],
+  locate: (line: number) => string
+): string[] {
+  if (clauses.length === 0) return [];
+  const lineAt = lineCounter(text);
+  return clauses.map(
+    ({ key, start }) =>
+      `${locate(lineAt(start))}: "[{{${key}}}text]" is an optional clause and does not print ` +
+      `the value of "${key}"; to print it, write "\\[{{${key}}}, text]" or ` +
+      `"{{${key}}}[, text]{${key}}"`
+  );
 }
 
 /**

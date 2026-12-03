@@ -115,7 +115,7 @@ export function normalizeLineEndings(text: string): string {
  */
 export function assembleDocument(text: string, options: AssembleOptions = {}): AssembledDocument {
   const normalized = normalizeLineEndings(text);
-  const { metadata, lines, firstLine } = readBody(normalized);
+  const { metadata, lines, firstLine } = readBody(normalized, options.source?.name);
   const source = options.source ?? { name: 'document', text };
   const dir = options.basePath || '.';
 

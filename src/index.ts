@@ -75,7 +75,7 @@ function resolveWrapperOptions<T extends ProcessingOptions>(
 ): T {
   const source = given.source ?? { name: 'document', text: content };
   const force = given.honorForceCommands
-    ? readForceCommands(parseYamlFrontMatter(content).metadata ?? {})
+    ? readForceCommands(parseYamlFrontMatter(content, source.name).metadata ?? {})
     : null;
   const ignored = force && describeIgnoredCommands(force.ignored);
   if (ignored) logger.warn(ignored);

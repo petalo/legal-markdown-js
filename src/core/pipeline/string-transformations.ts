@@ -56,7 +56,12 @@ import { logger } from '../../utils/logger.js';
 import type { YamlValue } from '../../types.js';
 import { TemplateError } from '../../errors/index.js';
 import { maskLiteralText, type LiteralText } from './literal-text.js';
-import { conditionError, finishClauses, translateClauses } from './optional-clauses.js';
+import {
+  conditionError,
+  droppedValueWarnings,
+  finishClauses,
+  translateClauses,
+} from './optional-clauses.js';
 import { ValueTable } from './value-table.js';
 
 /**
@@ -109,6 +114,9 @@ interface StringTransformationResult {
 
   /** Fields and helper calls without a value, in order of appearance */
   unresolvedFields: string[];
+
+  /** Non-fatal problems of the optional clauses, one per place */
+  warnings: string[];
 }
 
 /**
@@ -151,8 +159,8 @@ export async function applyStringTransformations(
 
   const literals = maskLiteralText(content, metadata);
   const translated = options.noClauses
-    ? { content: literals.content, clauses: [] }
-    : translateClauses(literals.content, literals.mark, locate);
+    ? { content: literals.content, clauses: [], warnings: [] }
+    : translateClauses(literals.content, literals.mark, locate, literals.restore);
 
   if (options.debug) {
     logger.debug(`Found ${translated.clauses.length} optional clauses`);
@@ -162,6 +170,7 @@ export async function applyStringTransformations(
   const values = new ValueTable(literals.valueAlphabet);
   const template = markDefinitions(translated.content, literals.mark, values);
   const unresolved = new Set<string>();
+  const droppedValues = new Set<number>();
 
   // With `noFields` only the clauses use the template engine, and nothing else in it
   const runTemplate = (text: string): string =>
@@ -170,6 +179,11 @@ export async function applyStringTransformations(
       values,
       tracker: options.fieldTracker,
       onUnresolved: name => unresolved.add(name),
+      onClause: (clause, value) => {
+        if (translated.clauses[clause]?.key !== undefined && isNotYesOrNo(value)) {
+          droppedValues.add(clause);
+        }
+      },
       valueRules: { bracketedAsPending: options.bracketedAsPending },
       highlightBranches: options.enableFieldTracking && options.logicBranchHighlighting,
     });
@@ -208,7 +222,23 @@ export async function applyStringTransformations(
     literals,
     values,
     unresolvedFields: [...unresolved],
+    // An import can repeat a place
+    warnings: [
+      ...new Set([
+        ...translated.warnings,
+        ...droppedValueWarnings(
+          literals.content,
+          translated.clauses.filter((_clause, index) => droppedValues.has(index)),
+          locate
+        ),
+      ]),
+    ],
   };
+}
+
+/** A text, a number, a date, a list or an object: more than `[{{key}}text]` asks for. */
+function isNotYesOrNo(value: unknown): boolean {
+  return value !== undefined && value !== null && typeof value !== 'boolean';
 }
 
 /**

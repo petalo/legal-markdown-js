@@ -127,6 +127,11 @@ describe('legal-md-ui', () => {
       '---\n\ninternal_note: SECRET\n\n---\n\nBody.\n',
       'at line 3: there is a blank line',
     ],
+    [
+      'frontmatter after blank lines',
+      '\n---\ninternal_note: SECRET\n---\n\nBody.\n',
+      'contract.md" at line 2: there are blank lines',
+    ],
   ])('stops with code 5 on %s, before any question', async (_name, doc, message) => {
     fs.writeFileSync(script.inputFile, doc);
     const result = await run();

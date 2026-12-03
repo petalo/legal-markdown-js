@@ -250,7 +250,7 @@ export class CliService {
 
   /** Takes every decision of a run: options, names and destinations. Writes nothing. */
   private prepare(source: DocumentSource, dir: string, outputPath?: string): Run {
-    const { metadata } = parseYamlFrontMatter(source.text);
+    const { metadata } = parseYamlFrontMatter(source.text, source.name);
     // --headers works on the source of the document, it does not produce it
     const honored = !this.options.autoPopulateHeaders && this.options.honorForceCommands !== false;
     const force = honored ? readForceCommands(metadata ?? {}) : null;

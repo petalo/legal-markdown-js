@@ -185,7 +185,8 @@ export interface LegalMarkdownProcessorResult {
 
   /**
    * Non-fatal problems, in order: options that `force_commands` replaces (with
-   * `honorForceCommands`), what the plugins reported, then one entry per unresolved
+   * `honorForceCommands`), optional clauses that may not be what they seem, what the
+   * plugins reported, then one entry per unresolved
    * field. Fatal problems are thrown instead.
    */
   warnings: string[];
@@ -401,7 +402,7 @@ export async function processLegalMarkdown(
     const assembled = assembleDocument(content, {
       basePath: options.basePath,
       importRoots: options.importRoots,
-      source: options.source ?? { name: 'document', text: content },
+      source: options.source,
       noImports: options.noImports || options.yamlOnly,
       importTracing: options.importTracing,
     });
@@ -545,6 +546,7 @@ export async function processLegalMarkdown(
 
     const preprocessedContent = stringTransformResult.content;
     const { literals, values } = stringTransformResult;
+    for (const message of stringTransformResult.warnings) logger.warn(message);
     const restore = (text: string): string => values.toText(literals.restore(text));
 
     if (updatedOptions.debug) {
@@ -644,6 +646,7 @@ export async function processLegalMarkdown(
     ];
     const warnings = [
       ...overridden,
+      ...stringTransformResult.warnings,
       ...result.messages.map(message => restore(message.reason)),
       ...unresolvedFields.map(name =>
         name.startsWith('|') ? `Unresolved reference: ${name}` : `Unresolved field: {{${name}}}`
