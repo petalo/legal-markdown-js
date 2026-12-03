@@ -525,6 +525,7 @@ Hello {{field}} on {{@today}}. @include parts/party.md
 - The PDF of the command prints the logo of `--logo-filename`, with every connector. 4.x printed it
   only from the library with `puppeteer`.
 - A dot that is not a document extension is part of the name: `"v1.2" --html` writes `v1.2.html`, not `v1.html`. The list of written files includes the metadata.
+- `--highlight` puts no tracking spans in a Markdown output; `--enable-field-tracking` does.
 - `--html --stdout --highlight` prints the highlighted variant, without writing a file.
 
 <!-- file: contract.md -->
@@ -1174,7 +1175,8 @@ output has: add --export-yaml or --export-json
 ### 4.2 Chrome and PDF
 
 Installing the package no longer prepares a browser, and nothing installs one while a PDF is made.
-Run `legal-md install-browser`, install Chrome, or use WeasyPrint (`--pdf-connector weasyprint`).
+The dependency is `puppeteer-core`; `import 'puppeteer'` needs your own. Run
+`legal-md install-browser`, install Chrome, or use WeasyPrint (`--pdf-connector weasyprint`).
 Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
 `LEGAL_MD_NO_SANDBOX=1`. See [PDF generation](output/pdf-generation.md).
 

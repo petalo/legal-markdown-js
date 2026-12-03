@@ -151,6 +151,8 @@ export function resolveOptions<T extends ProcessingOptions>({
   }
 
   if (options.highlight) {
+    // The Markdown is no variant: it has spans only when they are asked for
+    if (!options.enableFieldTracking) options.enableFieldTrackingInMarkdown ??= false;
     options.enableFieldTracking = true;
     options.includeHighlighting ??= true;
   }
