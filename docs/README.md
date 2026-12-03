@@ -9,6 +9,10 @@ navigate through all available documentation.
 
 - [Quick Start Guide](getting_started.md) - Get up and running in minutes
 - [CLI Reference](cli_reference.md) - Complete command-line documentation
+- [Migrating from 4.x to 5.0](migration-5.0.md) - Every incompatible change and
+  how to adapt
+- [Migrating Templates to the Handlebars Syntax](handlebars-migration.md) -
+  Translate the 3.x function-call syntax
 
 ### 📋 Core Features
 

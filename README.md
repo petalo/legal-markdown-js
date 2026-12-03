@@ -24,7 +24,8 @@ Core syntax supported:
 - Imports (`@import path/to/file.md`)
 
 Check the [features overview](docs/features/README.md) document for more
-details.
+details. Coming from 4.x? Read
+[Migrating from 4.x to 5.0](docs/migration-5.0.md).
 
 ![Legal Markdown JS Playground](docs/playground-master-services-agreement.png)
 
@@ -404,6 +405,7 @@ npm run test:e2e:cli
 
 - [Getting Started](docs/getting_started.md)
 - [CLI Reference](docs/cli_reference.md)
+- [Migrating from 4.x to 5.0](docs/migration-5.0.md)
 - [Features Overview](docs/features/README.md)
 - [Output Guides](docs/output/README.md)
 - [PDF Generation](docs/output/pdf-generation.md)

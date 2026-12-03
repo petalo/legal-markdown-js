@@ -8,7 +8,8 @@ the line.
 [error] TEMPLATE_ERROR: contract.md:12: {{formatCurrency(license_fee, currency)}}: Legacy template syntax detected. Please migrate to Handlebars syntax.
 ```
 
-This page translates each old form. Helpers are described in the [helpers section](helpers/README.md).
+This page translates each old form. The other incompatible changes of 5.0 are in
+[Migrating from 4.x to 5.0](migration-5.0.md). Helpers are described in the [helpers section](helpers/README.md).
 Every example with an output on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`).
 
 ## Translation table
