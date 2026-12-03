@@ -304,6 +304,19 @@ Other changes of the numbering, all described in [Headers and numbering](feature
 - Letters go on after `z` with `aa`, `ab`; 4.x printed `{`.
 - Zero padding in a format (`%02n`) is at most 20 digits.
 - Levels 7 to 9 are numbered paragraphs, with no `#`, and have their own CSS class.
+- A hard break ends a header: the lines after it are the text that follows, not part of the title.
+  4.x glued them onto the title (`# 1. Partiesthe rest`).
+
+```markdown
+l. Parties\
+the rest
+```
+
+```text
+# 1. Parties
+
+the rest
+```
 
 ```markdown
 ---
@@ -506,6 +519,34 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   stylesheet does not ask for a logo from the network.
 - The Markdown that is written next to an HTML, PDF or DOCX is indented by level, unless
   `--no-indent`. 4.x wrote it flat.
+- The HTML generator no longer looks for front matter in the text it receives. 4.x took a text that
+  starts with a `---` line as front matter and dropped everything up to the next `---` line, so a
+  document that began with a thematic break lost the text between its first two breaks in the
+  HTML.
+
+<!-- file: breaks.md -->
+
+```markdown
+---
+title: Terms
+---
+
+---
+
+Kept in 5.0.
+
+---
+
+Final text.
+```
+
+```bash
+legal-md breaks.md --html
+```
+
+```text
+file has: breaks.html | Kept in 5.0.
+```
 
 <!-- file: contract.md -->
 
@@ -546,6 +587,22 @@ file has: contract.processed.md | ## 1. Scope
 | `@import` outside the directory of the document and the allowed roots                                            | read the file                               | exit 3 (see 4.1)                                                               |
 | `@import path` followed by more text on the line                                                                 | imported the file in the middle of the line | exit 6                                                                         |
 | `date-format` that is not a named format or a pattern with a date token                                          | ignored it                                  | exit 5                                                                         |
+| A date that does not exist, such as `2025-02-30`                                                                 | moved it to the next month (March 2)        | exit 5 with the file and the line                                              |
+
+A date that is not on the calendar is an error. 4.x rolled it over to the next month, so
+`2025-02-30` printed `2025-03-02`:
+
+```markdown
+---
+signed: 2025-02-30
+---
+
+{{signed}}
+```
+
+```text
+Error (exit 5): Invalid date: 2025-02-30
+```
 
 The `---` fences of the frontmatter must be lines of their own. `@import` is a directive only on a
 line that holds nothing else. In a sentence, a list item or a
@@ -577,6 +634,29 @@ Text
 
 ```text
 Error (exit 5): there are blank lines before the first "---" line
+```
+
+Padded text that is not YAML is not front matter. 4.x dropped it when the document started with
+two `---` lines; 5.0 keeps it as text between two thematic breaks:
+
+```markdown
+---
+
+Padded text, not YAML.
+
+---
+
+More text
+```
+
+```text
+---
+
+Padded text, not YAML.
+
+---
+
+More text
 ```
 
 ```markdown
@@ -618,6 +698,7 @@ Error (exit 6): @import
 | Arithmetic with a text that is not a number                                                                                                                                   | printed `NaN`                                                                  | exit 6                                                       |
 | An ambiguous number such as `"1.500"`                                                                                                                                         | read it as 1.5                                                                 | exit 6                                                       |
 | `formatDate` with a format that has no date token                                                                                                                             | printed the format                                                             | exit 6 (exit 5 in the frontmatter)                           |
+| `addDays`, `addMonths` or `addYears` with an amount that is not a number                                                                                                      | printed `Invalid Date`                                                         | exit 6                                                       |
 
 ```markdown
 l. |same| One
@@ -729,6 +810,18 @@ Not decreasing. Grouped by hand.
 
 ```text
 Error (exit 6): Ambiguous number "1.500"
+```
+
+```markdown
+---
+start: 2025-01-15
+---
+
+{{addDays start "abc"}}
+```
+
+```text
+Error (exit 6): addDays needs a number
 ```
 
 ### 2.3 Input and output
