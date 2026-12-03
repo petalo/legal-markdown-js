@@ -1242,6 +1242,7 @@ output has: archive directory
   `UnresolvedFieldsError`...), each with a `code`, instead of a plain `Error` with an `originalError`.
   It returns `result.warnings` with what is not fatal.
 - In `fieldReport`, a field inside `#with` or `#each` is under its path in the data (`client.name`, `items.0.name`) instead of the name it has there, and a field that only decides a condition, a clause or a block is `logic` instead of `declared`.
+- `result.metadata` has no `_cross_references`; `result.stats.crossReferencesFound` is how many keys the document defines.
 - Metadata dates and the results of the date helpers are `CalendarDate`, not `Date`, and `@today`
   gives a `CalendarDate`, not a string.
 - `parseYamlFrontMatter` takes the name of the source as its second parameter.

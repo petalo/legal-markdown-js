@@ -58,7 +58,7 @@ A `l.` line is a request for a number, so every legal header takes one, whatever
 
 ### Cross-references
 
-`l. |pay| Payment` defines the key `pay`. Elsewhere, `|pay|` prints what the header prints before its title (`LegalHeader.prefix`): there is no other numbering, so the reference and the header cannot disagree. A key has letters, digits, `_`, `.` and `-`; it is defined only at the start of a title and never falls back to metadata. Only a key that is defined is replaced, and only in text: code, HTML, addresses and the values of fields stay as they are. A reference to a key that no header defines stays literal and counts as unresolved. Any other text between pipes, such as `wire | cheque | cash`, is prose. A key defined twice throws `TemplateError` with both lines. The plugin also stores `_cross_references` in the metadata.
+`l. |pay| Payment` defines the key `pay`. Elsewhere, `|pay|` prints what the header prints before its title (`LegalHeader.prefix`): there is no other numbering, so the reference and the header cannot disagree. A key has letters, digits, `_`, `.` and `-`; it is defined only at the start of a title and never falls back to metadata. Only a key that is defined is replaced, and only in text: code, HTML, addresses and the values of fields stay as they are. A reference to a key that no header defines stays literal and counts as unresolved. Any other text between pipes, such as `wire | cheque | cash`, is prose. A key defined twice throws `TemplateError` with both lines.
 
 ### Signature lines
 

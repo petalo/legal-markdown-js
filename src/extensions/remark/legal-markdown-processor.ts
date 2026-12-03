@@ -240,6 +240,8 @@ interface DocumentState {
   tracker: FieldTracker;
   /** Names the origin of a line of the assembled document */
   locate: (line: number) => string;
+  /** How many reference keys are defined */
+  crossReferences: number;
   /** The tree that the Markdown is written from, once the plugins have run */
   tree?: Root;
 }
@@ -301,7 +303,9 @@ function createLegalMarkdownProcessor(
   // Add cross-references plugin BEFORE headers, which write the numbering before the titles
   if (!options.disableCrossReferences && !options.noReferences) {
     processor.use(remarkCrossReferences, {
-      metadata,
+      onDefinitions: count => {
+        document.crossReferences = count;
+      },
       values,
       fieldTracker: tracker,
       locate,
@@ -589,7 +593,14 @@ export async function processLegalMarkdown(
 
     // Create and configure processor
     const { boundaries } = stringTransformResult;
-    const document: DocumentState = { literals, values, boundaries, tracker, locate };
+    const document: DocumentState = {
+      literals,
+      values,
+      boundaries,
+      tracker,
+      locate,
+      crossReferences: 0,
+    };
     const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);
 
     // Track which plugins are being used
@@ -605,21 +616,8 @@ export async function processLegalMarkdown(
     // Process the content (field highlighting is now done during AST processing)
     const result = await processor.process(preprocessedContent);
     const processedContent = String(result);
-    if (Array.isArray(combinedMetadata._cross_references)) {
-      // A title the plugins have read may contain code and values
-      combinedMetadata._cross_references = combinedMetadata._cross_references.map(reference =>
-        Object.fromEntries(
-          Object.entries(reference as Record<string, string>).map(([key, text]) => [
-            key,
-            restore(text),
-          ])
-        )
-      );
-    }
-
     // Extract processing statistics
-    const crossRefsValue = combinedMetadata['_cross_references'];
-    const crossReferencesFound = Array.isArray(crossRefsValue) ? crossRefsValue.length : 0;
+    const crossReferencesFound = document.crossReferences;
     const fieldsTracked = updatedOptions.enableFieldTracking ? tracker.getTotalOccurrences() : 0;
 
     // Generate field report if field tracking is enabled

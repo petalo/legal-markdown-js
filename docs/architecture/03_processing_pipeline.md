@@ -85,7 +85,7 @@ The source map describes the assembled text. A step that adds or removes lines (
 | Field              | Content                                                                                                 |
 | ------------------ | ------------------------------------------------------------------------------------------------------- |
 | `content`          | The processed Markdown                                                                                  |
-| `metadata`         | The merged front matter, plus `_cross_references` when there are references                             |
+| `metadata`         | The merged front matter                                                                                 |
 | `sourceMap`        | Where each line of the assembled document comes from                                                    |
 | `ast`              | The tree; HTML, PDF and DOCX are made from it                                                           |
 | `warnings`         | Non-fatal problems: replaced options, doubtful clauses, plugin messages, one entry per unresolved field |

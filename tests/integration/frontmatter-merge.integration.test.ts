@@ -229,7 +229,6 @@ Signature: ___________________ Date: ___________
         liability_cap: 500000,
         payment_schedule: 'monthly',
         governing_law: 'State of California',
-        _cross_references: [],
       });
       expect(result.content).toContain('Liability is capped at $500,000.00.');
       expect(result.content).toContain('Payment shall be made monthly');
@@ -388,7 +387,6 @@ End of document.`;
 
       // Only main document frontmatter should be present
       expect(result.metadata).toEqual({
-        _cross_references: [],
         main_field: 'main document',
         shared_field: 'main value',
       });
@@ -421,7 +419,6 @@ config:
 
         const result = await processLegalMarkdown(mainContent, { basePath: testDir });
         expect(result.metadata).toEqual({
-          _cross_references: [],
           count: 42,
           config: { debug: true, level: 'high' },
           valid_field: 'string',
@@ -468,7 +465,6 @@ End of main content.`;
 
       // Verify frontmatter is still merged
       expect(result.metadata).toEqual({
-        _cross_references: [],
         main_field: 'main value',
         traced_field: 'traced value',
       });
@@ -551,7 +547,6 @@ This document should be safe.`;
 
       // Verify only safe fields are merged
       expect(result.metadata).toEqual({
-        _cross_references: [],
         title: 'Safe Document', // Main document wins
         document_type: 'Service Agreement',
         'level-one': 'Article %n.', // Main document preserved

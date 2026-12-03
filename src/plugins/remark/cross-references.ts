@@ -15,13 +15,11 @@
  */
 
 import type { Root } from 'mdast';
-import { toString } from 'mdast-util-to-string';
 import type { Plugin } from 'unified';
 import { visit } from 'unist-util-visit';
 import type { ValueEntry, ValueTable } from '../../core/pipeline/value-table.js';
 import { TemplateError } from '../../errors/index.js';
 import type { FieldTracker } from '../../extensions/tracking/field-tracker.js';
-import type { YamlValue } from '../../types.js';
 import { reportUnresolved, reportWarning, type PluginFile } from './diagnostics.js';
 import {
   appendText,
@@ -33,8 +31,8 @@ import {
 
 /** Options of {@link remarkCrossReferences}. */
 export interface CrossReferenceOptions {
-  /** The definitions are left here, in `_cross_references` */
-  metadata: Record<string, YamlValue>;
+  /** Receives how many keys the document defines */
+  onDefinitions?: (count: number) => void;
   /** The values of the document: what a reference prints is one more */
   values: ValueTable;
   /** Records the references of the document */
@@ -72,7 +70,7 @@ interface Replacement {
 
 /** Resolves the cross-references of a document. */
 const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> =
-  ({ metadata, values, fieldTracker, locate }) =>
+  ({ onDefinitions, values, fieldTracker, locate }) =>
   (tree: Root, file?: PluginFile) => {
     const definitions = new Map<string, Definition>();
     visit(tree, isLegalHeader, (header: LegalHeaderNode) => {
@@ -128,10 +126,7 @@ const remarkCrossReferences: Plugin<[CrossReferenceOptions], Root> =
       }
     });
 
-    metadata['_cross_references'] = [...definitions].map(([key, { header }]) => {
-      const { prefix } = header.data.legalHeader;
-      return { key, sectionNumber: prefix, sectionText: `${prefix} ${toString(header)}`.trim() };
-    });
+    onDefinitions?.(definitions.size);
   };
 
 /** Takes the definition of a key out of the title of a header, if it has one. */
