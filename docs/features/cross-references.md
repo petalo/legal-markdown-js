@@ -66,7 +66,8 @@ periods: `see 1..`. Formats without the final period read well in a sentence: `A
 - A citation of a key that no header defines stays as written and counts as an unresolved field:
   the CLI warns, and `--strict` exits with code 7.
 - A `|key|` in the middle or at the end of a title is a citation, not a definition. If nothing
-  defines it, it is unresolved. Put the key first.
+  defines it, it is unresolved. Put the key first. At the end of a title, the warning also gives the
+  file, the line and how to write it.
 
 ```markdown
 l. |a| One
