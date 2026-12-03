@@ -94,7 +94,6 @@ export interface FormatGenerationOptions {
 
   pdfConnector?: PdfConnector;
 
-  givenPdfMargin?: ProcessingOptions['givenPdfMargin'];
   pdfMargin?: {
     top: string;
     bottom: string;
@@ -167,7 +166,6 @@ export function buildFormatGenerationOptions(
     landscape: contextOptions.landscape ?? baseOptions.landscape,
     pdfConnector: baseOptions.pdfConnector,
     pdfMargin: baseOptions.pdfMargin,
-    givenPdfMargin: contextOptions.givenPdfMargin ?? baseOptions.givenPdfMargin,
     docxHeaderTemplate: baseOptions.docxHeaderTemplate,
     docxFooterTemplate: baseOptions.docxFooterTemplate,
 
@@ -662,7 +660,6 @@ async function generatePdfFormats(
       bottom: version ? '1.5cm' : '1cm',
       left: '1cm',
     },
-    givenMargin: options.givenPdfMargin,
     landscape: options.landscape,
     logo: logo ?? undefined,
     version: version === undefined || version === null ? undefined : String(version),

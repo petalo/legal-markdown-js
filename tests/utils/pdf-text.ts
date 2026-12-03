@@ -77,7 +77,7 @@ export interface PdfPageLayout {
   width: number;
   height: number;
   rotate: number;
-  texts: { text: string; x: number; y: number }[];
+  texts: { text: string; x: number; y: number; width: number }[];
 }
 
 /**
@@ -104,7 +104,7 @@ export async function extractPdfLayout(file: string): Promise<PdfPageLayout[]> {
         texts: items.flatMap(item => {
           if (!('str' in item) || !item.str.trim()) return [];
           const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
-          return [{ text: item.str, x, y }];
+          return [{ text: item.str, x, y, width: item.width }];
         }),
       });
     }

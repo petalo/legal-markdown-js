@@ -160,7 +160,8 @@ use.
 
 A `@page` rule with a `margin` in a stylesheet of yours wins over `pdf.margin` with
 `puppeteer` and `weasyprint`. Its `size` does not: the size and the orientation are
-those of `--format` and `--landscape`.
+those of `--format` and `--landscape`. The default stylesheet has no `@page` rule: an
+HTML printed from a browser takes the paper and the margins of the print dialog.
 
 ## Header, footer and logo
 

@@ -60,37 +60,16 @@ export function withPageCss(html: string, css: string): string {
   return `<html><head><style>${css}</style></head><body>${html}</body></html>`;
 }
 
-/** The page rule of the default stylesheet, for an HTML that is printed as it is. */
-const DEFAULT_PAGE_RULE = /@page\s*\{\s*size:\s*A4;\s*margin:\s*20mm 15mm 15mm 15mm;\s*\}/;
-
-/** The margins that were asked for, each side on its own. */
-function givenDeclarations(margin: PageMargin): string {
-  return (['top', 'right', 'bottom', 'left'] as const)
-    .filter(side => margin[side] !== undefined)
-    .map(side => ` margin-${side}: ${cssLength(margin[side])};`)
-    .join('');
-}
-
 /**
  * Puts the page size in a document, where it wins over a `@page` size of its
  * stylesheets: that one would keep the paper upright whatever the caller asks for.
- *
- * The margins are a default: those of a `@page` rule win. Over the rule of the default
- * stylesheet, the ones that were asked for (`givenMargin`) win.
+ * The margins are a default: those of a `@page` rule of the stylesheets win.
  */
 export function withPageDefaults(
   html: string,
-  options: Pick<PdfOptions, 'format' | 'landscape' | 'version' | 'logo' | 'givenMargin'> & {
-    margin: PageMargin;
-  }
+  options: Pick<PdfOptions, 'format' | 'landscape' | 'version' | 'logo'> & { margin: PageMargin }
 ): string {
   const sized = withPageCss(html, `@page { ${sizeDeclaration(options)}${pageBoxes(options)} }`);
-  const given = givenDeclarations(options.givenMargin ?? {});
-  const withGiven = given
-    ? sized.replace(DEFAULT_PAGE_RULE, rule => `${rule} @page {${given} }`)
-    : sized;
-  return withGiven.replace(
-    /<head(?:\s[^>]*)?>/i,
-    head => `${head}<style>@page { ${marginDeclaration(options.margin)} }</style>`
-  );
+  const margins = `<style>@page { ${marginDeclaration(options.margin)} }</style>`;
+  return sized.replace(/<head(?:\s[^>]*)?>/i, head => head + margins);
 }

@@ -8,8 +8,6 @@ export interface PdfConnector {
 export interface PdfOptions {
   format: 'A4' | 'Letter' | 'Legal';
   margin: { top: string; bottom: string; left: string; right: string };
-  /** The sides of `margin` that were asked for: they win over those of the default stylesheet */
-  givenMargin?: Partial<PdfOptions['margin']>;
   landscape?: boolean;
   headerTemplate?: string;
   footerTemplate?: string;

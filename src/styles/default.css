@@ -261,10 +261,6 @@ th {
   border: none;
 }
 
-.signatures th {
-  display: none; /* Hide headers while maintaining structure */
-}
-
 .signatures th,
 .signatures td {
   padding: var(--spacing-medium);
@@ -391,12 +387,6 @@ th {
 /* Print optimizations
    ========================================================================== */
 @media print {
-  /* Page setup */
-  @page {
-    size: A4;
-    margin: 20mm 15mm 15mm 15mm;
-  }
-
   body {
     font-size: 11pt;
     color: black;
@@ -420,13 +410,6 @@ th {
   a[data-internal-link='true'] {
     color: var(--color-link) !important;
     text-decoration: none !important;
-  }
-
-  /* Show URLs after external links */
-  a[href^='http']:after {
-    content: ' (' attr(href) ')';
-    font-size: 90%;
-    color: var(--color-muted);
   }
 
   /* Page break control */

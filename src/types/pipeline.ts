@@ -32,8 +32,6 @@ export interface ProcessingOptions extends LegalMarkdownOptions {
   landscape?: boolean;
   pdfConnector?: LegalMdConfig['pdf']['connector'];
   pdfMargin?: LegalMdConfig['pdf']['margin'];
-  /** The sides of `pdfMargin` that were asked for; the others are defaults */
-  givenPdfMargin?: Partial<LegalMdConfig['pdf']['margin']>;
   additionalMetadata?: Record<string, YamlValue>;
   includeHighlighting?: boolean;
   cssPath?: string;

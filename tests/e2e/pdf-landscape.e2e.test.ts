@@ -28,9 +28,15 @@ const execFileAsync = promisify(execFile);
 const cli = getBestCliPath();
 
 /** Sizes of the upright pages, in points. */
-const SIZES = { A4: [595, 842], Letter: [612, 792], Legal: [612, 1008] } as const;
-const TWIPS = { A4: [11906, 16838], Letter: [12240, 15840], Legal: [12240, 20160] } as const;
+const SIZES = { A3: [842, 1191], A4: [595, 842], Letter: [612, 792], Legal: [612, 1008] } as const;
+const TWIPS = {
+  A3: [16838, 23811],
+  A4: [11906, 16838],
+  Letter: [12240, 15840],
+  Legal: [12240, 20160],
+} as const;
 type Format = keyof typeof SIZES;
+const CM = 72 / 2.54;
 
 const connectors = [
   { name: 'puppeteer', available: async () => true },
@@ -111,12 +117,10 @@ describe('E2E: landscape pages', () => {
           await cliRun('doc.md', '--pdf-connector', name);
           const pages = await extractPdfLayout(at('doc.pdf'));
           expectSize(pages, turned(format));
-        }
-        // One side asked for: it wins over the one of the default stylesheet
-        fs.writeFileSync(at('.legalmdrc.yaml'), 'pdf:\n  margin:\n    left: 1in\n');
-        await cliRun('doc.md', '--pdf-connector', name);
-        for (const page of await extractPdfLayout(at('doc.pdf'))) {
-          expect(Math.abs(Math.min(...page.texts.map(t => t.x)) - 72)).toBeLessThan(3);
+          // pdf.margin: 1in
+          for (const page of pages) {
+            expect(Math.abs(Math.min(...page.texts.map(t => t.x)) - 72)).toBeLessThan(3);
+          }
         }
       }, 120000);
 
@@ -130,6 +134,72 @@ describe('E2E: landscape pages', () => {
           expectSize(await extractPdfLayout(at('on.pdf')), turned(format));
         }
       }, 180000);
+
+      it('the text box: 1 in from the CLI, and the table of pdf-generation.md from the API', async ctx => {
+        if (!(await available())) return ctx.skip();
+        const words = 'Lorem ipsum dolor sit amet consectetur adipiscing elit sed do eiusmod. ';
+        const text = Array.from({ length: 30 }, () => words.repeat(4)).join('\n\n');
+        const expectBox = async (file: string, top: number, side: number, bottom: number) => {
+          const [page] = await extractPdfLayout(file);
+          const body = page.texts.filter(
+            t => !/^(?:Pg:|[\d/ ]+$)/.test(t.text) && !/Pg:/.test(t.text)
+          );
+          const left = Math.min(...body.map(t => t.x));
+          const right = Math.max(...body.map(t => t.x + t.width));
+          const first = Math.min(...body.map(t => t.y));
+          const last = Math.max(...body.map(t => t.y));
+          const box = JSON.stringify({
+            file: path.basename(file),
+            left,
+            right,
+            first,
+            last,
+            ...page,
+            texts: 0,
+          });
+          expect(Math.abs(left - side), box).toBeLessThan(2);
+          expect(page.width - right, box).toBeGreaterThan(side - 2);
+          expect(page.width - right, box).toBeLessThan(side + 60);
+          expect(first - top, box).toBeGreaterThan(0);
+          expect(first - top, box).toBeLessThan(40);
+          expect(page.height - last, box).toBeGreaterThan(bottom - 2);
+          expect(page.height - last, box).toBeLessThan(bottom + 90);
+        };
+        const long = Array.from({ length: 4 }, () => text).join('\n\n');
+
+        fs.writeFileSync(at('doc.md'), `---\nforce_commands: --landscape\n---\n\n${long}\n`);
+        fs.writeFileSync(at('up.md'), `${long}\n`);
+        for (const doc of ['doc', 'up']) {
+          await cliRun(`${doc}.md`, '--pdf', '--pdf-connector', name, '--format', 'Letter');
+          await expectBox(at(`${doc}.pdf`), 72, 72, 72);
+        }
+
+        const automatic = name === 'puppeteer';
+        for (const format of ['A4', 'A3', 'Legal'] as const) {
+          for (const landscape of [false, true]) {
+            const file = at(`${format}-${landscape}.pdf`);
+            await generatePdf(long, file, {
+              // Not in the type, but the connectors know it
+              format: format as 'A4',
+              landscape,
+              pdfConnector: name,
+            });
+            expectSize(await extractPdfLayout(file), landscape ? turned(format) : SIZES[format]);
+            const vertical = automatic ? 3 * CM : CM;
+            await expectBox(file, vertical, CM, vertical);
+          }
+        }
+        fs.writeFileSync(
+          at('l.css'),
+          `:root { --logo-filename: "${at('logo.png')}"; }\nbody { margin: 0 }\n`
+        );
+        await generatePdf(long, at('logo.pdf'), {
+          cssPath: at('l.css'),
+          pdfConnector: name,
+          basePath: dir,
+        });
+        await expectBox(at('logo.pdf'), 3 * CM, CM, automatic ? 3 * CM : CM);
+      }, 300000);
 
       it('library: generatePdfVersions, in a directory that does not exist', async ctx => {
         if (!(await available())) return ctx.skip();
