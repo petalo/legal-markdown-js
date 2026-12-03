@@ -47,6 +47,39 @@ Silver, or 5000 and over.
 A text is not a number: `"5"` is not equal to `5`. Write numbers unquoted in the frontmatter if you
 compare them.
 
+Comparisons cannot be chained: `a > b > c` is an error (exit code 6) in `{{#if}}`, `{{else if}}`,
+`{{#unless}}` and an optional clause, because it would compare `true` or `false` with a number. Write
+`a > b && b > c`. The result of a comparison can be compared when it is in parentheses, as in
+`(a > b) == c`.
+
+```markdown
+---
+a: 3
+b: 2
+c: 5
+---
+
+{{#if a > b > c}}Never printed.{{/if}}
+```
+
+```text
+Error: comparisons cannot be chained; write "a > b && b > c"
+```
+
+```markdown
+---
+a: 3
+b: 2
+c: 5
+---
+
+{{#if a > b && b > c}}Decreasing.{{else}}Not decreasing.{{/if}}
+```
+
+```text
+Not decreasing.
+```
+
 An expression that cannot be evaluated is an error with exit code 6 and the line, never read as
 false.
 

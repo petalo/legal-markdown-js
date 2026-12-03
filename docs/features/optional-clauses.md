@@ -106,7 +106,7 @@ Support is available all day.
 ```
 
 Brackets inside a clause are allowed, and so are other clauses. Every `[` needs its `]`: write a lone
-one as `\[`.
+one as `\[` or `\]`.
 
 ### A bracket without a pair
 
@@ -153,6 +153,45 @@ A `[` that only a `]` of another paragraph closes, with no condition after it, c
 pair in its own: it is the error when a clause follows in its paragraph, and the warning when the `[`
 starts the paragraph or the clause is in a later one. Brackets in code, HTML tags, HTML comments and
 the address of a link do not count, and neither does a `[` with no clause after it.
+
+### A `]` without a pair
+
+It is the same on the other side. In `A [one ] two]{x} B` the first `]` closes the clause, and the
+condition would apply to nothing. So a `]{condition}` that has no `[` left, with another bracket or
+clause closed before it in the same paragraph, is an error (exit code 6) that names the file and the
+line of both brackets. Put a backslash before the one that is plain text:
+
+```markdown
+---
+x: false
+---
+
+A [one ] two]{x} B
+```
+
+```text
+Error: has no pair: another "]" closes the bracket
+```
+
+```markdown
+---
+x: false
+y: true
+---
+
+A [one \] two]{x} B [one \] two]{y}
+```
+
+```text
+A  B one ] two
+```
+
+That includes a clause that is complete, as in `[a]{x} b]{y}`: the second text has lost its `[`.
+
+Between paragraphs (or items, cells, headers) it is the same error when a closed bracket starts its
+paragraph and the `]{condition}` ends a later one, and a warning otherwise. A `]` with no condition
+after it, a `]{condition}` with no `[` before it, and the brackets of links, references, notes, tasks,
+code and HTML tags do not count.
 
 ## `[{{field}}text]`: the form of the original specification
 

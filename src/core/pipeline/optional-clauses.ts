@@ -15,7 +15,8 @@
  *
  * `[{{key}}text]` takes a simple key, and followed by `(` or `[` it is a link.
  *
- * A `[` that stays open in front of a clause may have cut it (`unpaired-brackets.ts`).
+ * A `[` that stays open in front of a clause, or a `]{condition}` with no `[` left for
+ * it, may have cut it (`unpaired-brackets.ts`).
  *
  * The code and the escapes of the text must be masked before (`literal-text.ts`).
  *
@@ -24,7 +25,13 @@
 
 import { TemplateError } from '../../errors/index.js';
 import { CLAUSE_HELPER, conditionProblem } from '../../extensions/template-loops.js';
-import { checkLooseBrackets, lineCounter, type LooseBracket } from './unpaired-brackets.js';
+import {
+  checkLooseBrackets,
+  checkStrayEnds,
+  lineCounter,
+  type LooseBracket,
+  type StrayEnd,
+} from './unpaired-brackets.js';
 
 /** Text with its clauses as blocks of the template. */
 export interface TranslatedClauses {
@@ -96,6 +103,10 @@ export function translateClauses(
   const edits: Edit[] = [];
   const clauses: TranslatedClauses['clauses'] = [];
   const loose: LooseBracket[] = [];
+  // The `]` without `[`, and the brackets that another one has closed
+  const unopened: number[] = [];
+  const strays: StrayEnd[] = [];
+  const pairs: number[] = [];
   let lineStart = 0;
 
   // `open` and `close` are the stretches of the text that become tags
@@ -127,9 +138,18 @@ export function translateClauses(
       if (key) i = key.end - 1;
     } else if (char === ']') {
       const bracket = open.pop();
-      if (!bracket || isMarkdown(text, bracket, i, labels)) continue;
+      if (!bracket) {
+        unopened.push(i);
+        const condition = readCondition(text, i + 1);
+        if (condition !== undefined) {
+          strays.push({ position: i, end: i + condition.length + 3, pairsBefore: pairs.length });
+        }
+        continue;
+      }
+      if (isMarkdown(text, bracket, i, labels)) continue;
 
       const { position, key } = bracket;
+      pairs.push(position);
       const condition = readCondition(text, i + 1);
       if (condition !== undefined) {
         const end = i + condition.length + 3;
@@ -157,7 +177,17 @@ export function translateClauses(
   clauses.sort((a, b) => a.start - b.start);
   for (const { position } of open) loose.push({ position });
   loose.sort((a, b) => a.position - b.position);
-  const warnings = checkLooseBrackets(text, loose, clauses, locate, restore);
+  const warnings = [
+    ...checkLooseBrackets(text, loose, clauses, locate, restore),
+    ...checkStrayEnds(
+      text,
+      strays,
+      pairs,
+      [...unopened, ...open.map(({ position }) => position)],
+      locate,
+      restore
+    ),
+  ];
   return { content: applyEdits(text, edits), clauses, warnings };
 }
 

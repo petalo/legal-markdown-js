@@ -122,6 +122,7 @@ export function renderTemplate(template: string, context: RenderContext): string
   );
   const source = new TemplateSource(template, content);
   rejectLegacySyntax(source);
+  rejectChainedComparisons(source);
   const prepared = new TemplatePreparation(parseTemplate(content, source), source);
   const run = new TemplateRun(prepared, context);
 
@@ -237,6 +238,17 @@ const LEGACY_SYNTAX = [
   /\{\{\s*["'][^"']*["']\s*[+\-*/]\s*[\w.]+\s*\}\}/,
   /\{\{\s*[\w.]+\s*[+\-*/]\s*["'][^"']*["']\s*\}\}/,
 ];
+
+function rejectChainedComparisons(source: TemplateSource): void {
+  for (const { line, text } of source.list()) {
+    const condition = CONDITION_TAG.exec(text)?.[1];
+    const problem = condition && chainedComparison(condition);
+    if (problem) throw source.error(line, problem, { tag: text });
+  }
+}
+
+/** A tag whose condition may have operators; the clauses are checked before. */
+const CONDITION_TAG = /^\{\{\s*(?:#if|#unless|else\s+if)\s+([^}]+)\}\}$/;
 
 function parseTemplate(content: string, source: TemplateSource): TemplateNode {
   try {
@@ -844,6 +856,8 @@ export function valueAt(scope: unknown, path: string[]): unknown {
  * false, so it is not a problem; a syntax error or an unknown helper is.
  */
 export function conditionProblem(condition: string): string | undefined {
+  const chained = chainedComparison(condition);
+  if (chained) return chained;
   const template = preprocessConditionalComparisons(
     normalizeTodayVariable(`{{#${CLAUSE_HELPER} ${condition}}}{{/${CLAUSE_HELPER}}}`, undefined)
   );
@@ -880,6 +894,46 @@ function preprocessConditionalComparisons(content: string): string {
   });
 }
 
+/** The operators of a comparison and their helpers; the long ones go first. */
+const COMPARATORS: Array<[string, string]> = [
+  ['>=', 'gte'],
+  ['<=', 'lte'],
+  ['==', 'eq'],
+  ['!=', 'neq'],
+  ['>', 'gt'],
+  ['<', 'lt'],
+];
+
+/**
+ * The problem of a condition with `a > b > c` in it: it would compare `b > c`, which is
+ * true or false, and not `b`. With parentheses, `(a > b) == c`, it is what is written.
+ */
+function chainedComparison(condition: string): string | undefined {
+  const expression = stripOuterParentheses(condition);
+  for (const operator of ['||', '&&']) {
+    const split = splitAtTopLevelOperator(expression, operator);
+    if (split) return chainedComparison(split[0]) ?? chainedComparison(split[1]);
+  }
+
+  const parts = comparisonParts(expression);
+  if (parts.length > 3) {
+    const pairs: string[] = [];
+    for (let i = 0; i + 2 < parts.length; i += 2) pairs.push(parts.slice(i, i + 3).join(' '));
+    return `comparisons cannot be chained; write "${pairs.join(' && ')}"`;
+  }
+  if (parts.length === 3) return chainedComparison(parts[0]) ?? chainedComparison(parts[2]);
+  return expression.startsWith('!') ? chainedComparison(expression.slice(1)) : undefined;
+}
+
+/** The operands of a comparison, with the operators between them. */
+function comparisonParts(expression: string): string[] {
+  for (const [operator] of COMPARATORS) {
+    const split = splitAtTopLevelOperator(expression, operator);
+    if (split) return [...comparisonParts(split[0]), operator, ...comparisonParts(split[1])];
+  }
+  return [expression];
+}
+
 function preprocessConditionalExpression(expression: string): string | null {
   const normalized = stripOuterParentheses(expression.trim());
   if (!normalized) return null;
@@ -896,16 +950,7 @@ function preprocessConditionalExpression(expression: string): string | null {
     return `(and ${toConditionalOperand(left)} ${toConditionalOperand(right)})`;
   }
 
-  const comparators: Array<[string, string]> = [
-    ['>=', 'gte'],
-    ['<=', 'lte'],
-    ['==', 'eq'],
-    ['!=', 'neq'],
-    ['>', 'gt'],
-    ['<', 'lt'],
-  ];
-
-  for (const [operator, helper] of comparators) {
+  for (const [operator, helper] of COMPARATORS) {
     const split = splitAtTopLevelOperator(normalized, operator);
     if (!split) continue;
 
