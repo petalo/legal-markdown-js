@@ -64,16 +64,20 @@ ${{formatCurrency project.budget project.currency}} over {{project.duration}}.
 
 l. Project Scope
 
-ll. Project Overview The **{{project.name}}** is {{project.description}}
-scheduled to run from {{project.start_date}} to {{project.end_date}}.
+ll. Project Overview
+
+The **{{project.name}}** is {{project.description}} scheduled to run from
+{{project.start_date}} to {{project.end_date}}.
 
 - **Project Manager:** {{project.project_manager}}
 - **Duration:** {{project.duration}}
 - **Budget:** ${{formatCurrency project.budget project.currency}}
   {{project.currency}}
 
-ll. Deliverables Project deliverables and milestones will be defined in separate
-Statements of Work (SOW) that reference this master agreement.
+ll. Deliverables
+
+Project deliverables and milestones will be defined in separate Statements of
+Work (SOW) that reference this master agreement.
 
 ---
 
@@ -91,14 +95,19 @@ Statements of Work (SOW) that reference this master agreement.
 
 l. Financial Terms
 
-ll. Project Budget The total project budget is
+ll. Project Budget
+
+The total project budget is
 **${{formatCurrency project.budget project.currency}} {{project.currency}}**
 payable according to the payment schedule defined in individual SOWs.
 
-ll. Payment Terms  
+ll. Payment Terms
+
 Payment terms for this agreement are **{{payment_terms}}** from invoice date.
 
-ll. Liability Cap Total liability under this agreement is capped at
+ll. Liability Cap
+
+Total liability under this agreement is capped at
 **${{formatCurrency liability_cap project.currency}}**.
 
 {{#if liability_cap}} _Note: This liability cap represents the final agreed

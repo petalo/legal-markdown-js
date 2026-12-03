@@ -9,3 +9,9 @@ docs/audits/
 
 # The loops of this example need their own lines: Prettier would join them.
 examples/mixins/template-loops/items-list.md
+
+# A header is one line, and the clause of these has no title of its own: Prettier
+# would wrap it and glue the rest of the sentence under the header.
+examples/advanced/complex-nda/nda-with-data.md
+examples/optional-clauses/boolean-logic/complex-conditions.md
+examples/optional-clauses/conditional-content/nda-template.md

@@ -5,28 +5,46 @@ level-two: 'Section %n.'
 level-three: '(%n)'
 ---
 
-l. Definitions This article contains the definitions used throughout this
-agreement.
+l. Definitions
 
-ll. Software The term "Software" means the computer program licensed under this
-Agreement.
+This article contains the definitions used throughout this agreement.
 
-ll. License The term "License" means the permission granted to use the Software.
+ll. Software
 
-l. License Grant This article describes the license granted to the user.
+The term "Software" means the computer program licensed under this Agreement.
 
-ll. Scope of License The license granted is limited in scope as described
-herein.
+ll. License
 
-lll. Permitted Uses User may install and use the Software on a single computer.
+The term "License" means the permission granted to use the Software.
 
-lll. Prohibited Uses User may not distribute, modify, or reverse engineer the
-Software.
+l. License Grant
 
-ll. Duration This license remains in effect until terminated.
+This article describes the license granted to the user.
 
-l. Termination This article describes termination conditions.
+ll. Scope of License
 
-ll. Termination by User User may terminate this agreement at any time.
+The license granted is limited in scope as described herein.
 
-ll. Termination by Licensor Licensor may terminate for material breach.
+lll. Permitted Uses
+
+User may install and use the Software on a single computer.
+
+lll. Prohibited Uses
+
+User may not distribute, modify, or reverse engineer the Software.
+
+ll. Duration
+
+This license remains in effect until terminated.
+
+l. Termination
+
+This article describes termination conditions.
+
+ll. Termination by User
+
+User may terminate this agreement at any time.
+
+ll. Termination by Licensor
+
+Licensor may terminate for material breach.

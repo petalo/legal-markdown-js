@@ -18,19 +18,27 @@ This Services Agreement (the "Agreement") is entered into as of
 
 l. SERVICES
 
-ll. Scope of Services Service Provider agrees to provide Client with consulting
-services as described in Exhibit A attached hereto (the "Services").
+ll. Scope of Services
 
-ll. Performance Service Provider shall perform the Services in a professional
-and workmanlike manner and in accordance with industry standards.
+Service Provider agrees to provide Client with consulting services as described
+in Exhibit A attached hereto (the "Services").
+
+ll. Performance
+
+Service Provider shall perform the Services in a professional and workmanlike
+manner and in accordance with industry standards.
 
 l. COMPENSATION
 
-ll. Fees Client shall pay Service Provider the sum of ${{payment_amount}} as
-compensation for the Services.
+ll. Fees
 
-ll. Payment Terms Payment shall be made within 30 days of receiving an invoice
-from Service Provider.
+Client shall pay Service Provider the sum of ${{payment_amount}} as compensation
+for the Services.
+
+ll. Payment Terms
+
+Payment shall be made within 30 days of receiving an invoice from Service
+Provider.
 
 [l. CONFIDENTIALITY
 
@@ -40,11 +48,14 @@ from Service Provider.
 
 l. GENERAL PROVISIONS
 
-ll. Governing Law This Agreement shall be governed by the laws of the State of
-{{jurisdiction}}.
+ll. Governing Law
 
-ll. Entire Agreement This Agreement constitutes the entire agreement between the
-parties with respect to the subject matter hereof.
+This Agreement shall be governed by the laws of the State of {{jurisdiction}}.
+
+ll. Entire Agreement
+
+This Agreement constitutes the entire agreement between the parties with respect
+to the subject matter hereof.
 
 IN WITNESS WHEREOF, the parties hereto have executed this Agreement as of the
 date first above written.
