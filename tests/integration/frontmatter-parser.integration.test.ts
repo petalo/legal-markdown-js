@@ -125,7 +125,7 @@ describe('invalid YAML is fatal (F7, U3, P5, C32)', () => {
     expect(result.exitCode).toBe(5);
     expect(result.stdout).toBe('');
     expect(result.stderr).toMatch(
-      /^\[error\] YAML_PARSING_ERROR: Invalid YAML Front Matter at line 2: unexpected end/
+      /^\[error\] YAML_PARSING_ERROR: Invalid YAML Front Matter in "bad\.md" at line 2: unexpected end/
     );
     expect(fs.readdirSync(dir)).toEqual(['bad.md']);
   });
@@ -194,7 +194,7 @@ describe('fences padded with blank lines', () => {
     expect(result.exitCode).toBe(5);
     expect(result.stdout).toBe('');
     expect(result.stderr.trim()).toBe(
-      `[error] YAML_PARSING_ERROR: Invalid YAML Front Matter at line 3: ${message}`
+      `[error] YAML_PARSING_ERROR: Invalid YAML Front Matter in "in.md" at line 3: ${message}`
     );
     expect(written()).toEqual([]);
   });

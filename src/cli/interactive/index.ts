@@ -45,7 +45,7 @@ const version = getPackageVersion();
 
 /** What a document asks for in `force_commands`, or `null`. */
 function readDocumentRequest(inputFile: string): ForceCommands | null {
-  const { metadata } = parseYamlFrontMatter(readFileSyncUtil(inputFile));
+  const { metadata } = parseYamlFrontMatter(readFileSyncUtil(inputFile), inputFile);
   return readForceCommands(metadata ?? {});
 }
 

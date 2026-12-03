@@ -79,6 +79,7 @@ interface FrontMatterBlock {
   body: string;
 }
 
+const LEADING_BLANK_LINES = /^\s*[\r\n]/;
 const OPENING_FENCE = /^---[ \t]*(?:\r\n?|\n)/;
 const CLOSING_FENCE = /(?:^|\r\n?|\n)---[ \t]*(?=[\r\n]|$)/;
 const STARTS_WITH_BLANK_LINE = /^[ \t]*(?:\r|\n)/;
@@ -111,22 +112,35 @@ function invalidFrontMatter(reason: string, line: number, source?: string): Yaml
  * it is an error: printing it could publish private metadata and dropping it
  * could lose text. Otherwise the fences are thematic breaks.
  *
+ * A block after nothing but blank lines is not front matter either, but for the same
+ * reason it is an error when it looks like it.
+ *
  * @param content - The document
  * @param source - File the content comes from, named in the error
  * @returns The block, or `null` when the document has no front matter
- * @throws {YamlParsingError} When the fences are ambiguous
+ * @throws {YamlParsingError} When it is not clear whether there is front matter
  */
 export function splitFrontMatter(content: string, source?: string): FrontMatterBlock | null {
   const text = stripBom(content);
 
-  const opening = OPENING_FENCE.exec(text);
+  const blank = LEADING_BLANK_LINES.exec(text)?.[0] ?? '';
+  const opening = OPENING_FENCE.exec(text.slice(blank.length));
   if (!opening) return null;
 
-  const rest = text.slice(opening[0].length);
+  const rest = text.slice(blank.length + opening[0].length);
   const closing = CLOSING_FENCE.exec(rest);
   if (!closing) return null;
 
   const yamlText = rest.slice(0, closing.index);
+  if (blank) {
+    if (!looksLikeMapping(yamlText)) return null;
+    throw invalidFrontMatter(
+      'there are blank lines before the first "---" line; remove those blank lines ' +
+        'if this is front matter, or use "***" if the "---" lines are thematic breaks',
+      blank.split(LINE_BREAK).length,
+      source
+    );
+  }
   const isPadded =
     yamlText.trim() !== '' &&
     STARTS_WITH_BLANK_LINE.test(yamlText) &&

@@ -19,7 +19,7 @@ Text that a template or a regular expression has rewritten cannot be told apart 
 
 ### 2. Parse the front matter
 
-`parseYamlFrontMatter` (`src/core/parsers/yaml-parser.ts`) reads the YAML with `js-yaml` and a schema that knows calendar dates: an unquoted `2026-03-04` is a `CalendarDate`, a day with no time zone, and `@today` is the local day of whoever runs the tool. Size, depth and alias limits apply (see `13_security.md`). Invalid YAML throws `YamlParsingError`, which the CLI reports with exit code 5.
+`parseYamlFrontMatter` (`src/core/parsers/yaml-parser.ts`) reads the YAML with `js-yaml` and a schema that knows calendar dates: an unquoted `2026-03-04` is a `CalendarDate`, a day with no time zone, and `@today` is the local day of whoever runs the tool. Size, depth and alias limits apply (see `13_security.md`). Invalid YAML, and a block that looks like front matter after blank lines or between padded fences, throws `YamlParsingError`, which the CLI reports with exit code 5.
 
 ### 3. Assemble the imports and the source map
 
@@ -48,7 +48,7 @@ The source map describes the assembled text. A step that adds or removes lines (
 
 ### 5. Scan the optional clauses
 
-`translateClauses` (`src/core/pipeline/optional-clauses.ts`) finds `[text]{condition}` and `[{{key}}text]` with a linear scan over a stack of brackets, with no regular expression over the whole text, and writes each as a block of the template.
+`translateClauses` (`src/core/pipeline/optional-clauses.ts`) finds `[text]{condition}` and `[{{key}}text]` with a linear scan over a stack of brackets, with no regular expression over the whole text, and writes each as a block of the template. A `[` without pair in front of a clause is checked against the blocks of the text (`src/core/pipeline/unpaired-brackets.ts`): an error when it has cut the clause, a warning when it may have.
 
 ### 6. One template pass
 
@@ -82,17 +82,17 @@ The source map describes the assembled text. A step that adds or removes lines (
 
 `processLegalMarkdown` returns a `LegalMarkdownProcessorResult`:
 
-| Field              | Content                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------------- |
-| `content`          | The processed Markdown                                                                  |
-| `metadata`         | The merged front matter, plus `_cross_references` when there are references             |
-| `sourceMap`        | Where each line of the assembled document comes from                                    |
-| `ast`              | The tree; HTML, PDF and DOCX are made from it                                           |
-| `warnings`         | Non-fatal problems: replaced options, plugin messages, one entry per unresolved field   |
-| `unresolvedFields` | Fields (`a.b`), helper calls (`upper a.b`) and references (`\|key\|`) that stay literal |
-| `fieldReport`      | With field tracking: every field with its status                                        |
-| `exportedFiles`    | With `exportMetadata`: the files written                                                |
-| `stats`            | Time, plugins used, references found, fields tracked                                    |
+| Field              | Content                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `content`          | The processed Markdown                                                                                  |
+| `metadata`         | The merged front matter, plus `_cross_references` when there are references                             |
+| `sourceMap`        | Where each line of the assembled document comes from                                                    |
+| `ast`              | The tree; HTML, PDF and DOCX are made from it                                                           |
+| `warnings`         | Non-fatal problems: replaced options, doubtful clauses, plugin messages, one entry per unresolved field |
+| `unresolvedFields` | Fields (`a.b`), helper calls (`upper a.b`) and references (`\|key\|`) that stay literal                 |
+| `fieldReport`      | With field tracking: every field with its status                                                        |
+| `exportedFiles`    | With `exportMetadata`: the files written                                                                |
+| `stats`            | Time, plugins used, references found, fields tracked                                                    |
 
 Two early returns skip steps 4 to 9: `yamlOnly` (`--yaml`) and the combination of `noHeaders`, `noReferences` and `noMixins` without field tracking. Both return the assembled text.
 

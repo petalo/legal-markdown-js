@@ -36,13 +36,15 @@ The mask is why `` `{{client.name}}` `` in a document prints the braces and why 
 `translateClauses` (`src/core/pipeline/optional-clauses.ts`) recognises two forms:
 
 - `[text]{condition}`: the text appears when the condition holds
-- `[{{key}}text]`: the text appears when `key` has a value; this is the optional clause that depends on a field
+- `[{{key}}text]`: the text appears when `key` is true; the value is not printed, and one that is not a yes or a no gives a warning
 
 The scanner goes through the text once with a stack of open brackets: a `]` closes the last `[`. It skips template tags and escaped brackets. These are ordinary Markdown and are left alone:
 
 - the label of a reference link (`[text][label]{x}`), and `[label]{x}` when the document defines `label`
 - a footnote (`[^1]{x}`)
 - the box of a task item (`- [ ]{x}`)
+
+A `[` that stays open in front of a clause may have cut it: `checkLooseBrackets` (`src/core/pipeline/unpaired-brackets.ts`) parses the text once, only when there is such a bracket, and throws `TemplateError` when both are in the same block or the bracket has the form of a clause of several blocks. In the other cases it is a warning.
 
 Each clause becomes the block `{{#__lmClause ...}}...{{/__lmClause}}` (the helper name is `CLAUSE_HELPER`). The condition is the one that `{{#if}}` evaluates, so there is a single evaluator: comparisons, `&&`, `||` and helper calls in parentheses work the same way in both. A condition that cannot be evaluated throws `TemplateError` with the file and line of the clause, found through the source map. `--no-clauses` skips this step.
 

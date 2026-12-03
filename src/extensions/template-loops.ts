@@ -52,6 +52,8 @@ export interface RenderContext {
   tracker?: FieldTracker;
   /** Receives each expression without a value, as written between its braces */
   onUnresolved?: (expression: string) => void;
+  /** Receives the value of the condition of each optional clause that is evaluated */
+  onClause?: (clause: number, value: unknown) => void;
   /** How values are read */
   valueRules?: ValueRules;
   /** Surround what `{{#if}}` and `{{#unless}}` print with a tracking span */
@@ -570,7 +572,8 @@ class TemplateRun {
       each: this.counting(each),
       blockHelperMissing: this.counting(blockHelperMissing),
     };
-    const { values, highlightBranches } = this.context;
+    const { values, highlightBranches, onClause } = this.context;
+    const { clauseOf } = this.prepared;
     const print = this.print.bind(this);
     const { prints } = this.prepared;
     if (highlightBranches) {
@@ -580,6 +583,12 @@ class TemplateRun {
     for (const [name, helper] of Object.entries(all)) {
       all[name] = BLOCK_HELPERS.has(name) ? this.deciding(helper) : this.resolving(name, helper);
     }
+    const decideClause = all[CLAUSE_HELPER];
+    all[CLAUSE_HELPER] = function (value: unknown, options: { loc?: TemplateNode['loc'] }) {
+      const clause = clauseOf.get(placeOf(options.loc));
+      if (clause !== undefined) onClause?.(clause, value);
+      return decideClause.call(this, value, options);
+    };
     all[PRINT_HELPER] = function (value: unknown, id: number) {
       return print(prints[id], value, this);
     };

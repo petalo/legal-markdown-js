@@ -246,7 +246,7 @@ describe('limits (S15)', () => {
     const { content, clauses } = translateClauses('[a\nb]{c ==\n"d"} e\nf', '\uE100', String);
     expect(content.split('\n')).toHaveLength(4);
     expect(content.split('\n')[3]).toBe('f');
-    expect(clauses).toEqual([{ condition: 'c == "d"', position: 4, start: 0 }]);
+    expect(clauses).toEqual([{ condition: 'c == "d"', position: 4, start: 0, end: 15 }]);
   });
 
   it('bounds the zero padding of a header format', async () => {
