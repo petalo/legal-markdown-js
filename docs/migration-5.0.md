@@ -1179,6 +1179,7 @@ The dependency is `puppeteer-core`; `import 'puppeteer'` needs your own. Run
 `legal-md install-browser`, install Chrome, or use WeasyPrint (`--pdf-connector weasyprint`).
 Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
 `LEGAL_MD_NO_SANDBOX=1`. See [PDF generation](output/pdf-generation.md).
+A landscape DOCX has a page wider than it is high, and a `@page` size of a stylesheet no longer sets the paper of a PDF, which is that of `--format` and `--landscape`.
 
 ### 4.3 Configuration and `force_commands`
 

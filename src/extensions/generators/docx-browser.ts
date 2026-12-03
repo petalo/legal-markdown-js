@@ -66,9 +66,11 @@ export async function generateDocxBuffer(
 
   const selectedFormat = options.format ?? 'A4';
   const pageDims = PAGE_SIZES[selectedFormat] ?? PAGE_SIZES.A4;
-  const size: IPageSizeAttributes = options.landscape
-    ? { width: pageDims.height, height: pageDims.width, orientation: PageOrientation.LANDSCAPE }
-    : { width: pageDims.width, height: pageDims.height, orientation: PageOrientation.PORTRAIT };
+  // The size of the upright page: docx turns it with the orientation
+  const size: IPageSizeAttributes = {
+    ...pageDims,
+    orientation: options.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+  };
 
   const margins: IPageMarginAttributes = {
     top: 1440,

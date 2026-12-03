@@ -48,6 +48,7 @@ import {
   PdfDependencyError,
   PipelineError,
 } from '../../errors/index.js';
+import { withPageDefaults } from './pdf-connectors/page-footer.js';
 import { NO_BROWSER } from './pdf-connectors/ways-out.js';
 import { resolveNoSandbox, SANDBOX_HINT } from './pdf-connectors/sandbox.js';
 import type * as Puppeteer from 'puppeteer-core';
@@ -156,6 +157,26 @@ function cachedChromePath(versionDir: string): string | null {
 
 /** Template that prints nothing, so the browser does not fall back to its own header or footer. */
 const BLANK_PDF_TEMPLATE = '<div></div>';
+
+/** The document with the page size and the margins that the options ask for. */
+function withPage(html: string, options: PdfGeneratorOptions, margin: PageMargin): string {
+  // Asked for: the size of the stylesheets is the one of the page
+  if (options.preferCSSPageSize) return html;
+  return withPageDefaults(html, {
+    format: options.format || 'A4',
+    landscape: options.landscape,
+    margin,
+  });
+}
+
+type PageMargin = NonNullable<PdfGeneratorOptions['margin']>;
+
+/** The margins of the page; with the automatic header and footer there is room for them. */
+function pageMargin(options: PdfGeneratorOptions, automatic: boolean): PageMargin {
+  if (options.margin) return options.margin;
+  const vertical = automatic ? '3cm' : '1cm';
+  return { top: vertical, right: '1cm', bottom: vertical, left: '1cm' };
+}
 
 /**
  * PDF Generator for Legal Markdown Documents
@@ -520,7 +541,12 @@ Original error: ${original}
       // Private per-run directory: the document is not left in the working
       // directory, nor readable by other users, nor shared with another render
       tempDir = await createPrivateTempDir();
-      tempHtmlPath = await tempDir.writeFile('document.html', htmlContent);
+      const automatic = !options.headerTemplate && !options.footerTemplate;
+      const margin = pageMargin(options, automatic);
+      tempHtmlPath = await tempDir.writeFile(
+        'document.html',
+        withPage(htmlContent, options, margin)
+      );
 
       const puppeteer = await loadPuppeteer();
 
@@ -557,33 +583,18 @@ Original error: ${original}
         printBackground: options.printBackground !== false,
         displayHeaderFooter: false, // Will be set based on logo detection
         preferCSSPageSize: options.preferCSSPageSize || false,
-        margin: options.margin || {
-          top: '1cm',
-          right: '1cm',
-          bottom: '1cm',
-          left: '1cm',
-        },
+        margin,
       };
 
       // Generate header and footer templates
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
-      if (!headerTemplate && !footerTemplate) {
+      if (automatic) {
         // Auto-generate templates based on logo detection and version
         headerTemplate = PdfTemplates.generateHeaderTemplate(logo?.toString('base64'));
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
         pdfOptions.displayHeaderFooter = true;
-
-        // Increase margins to make room for header/footer
-        if (!options.margin) {
-          pdfOptions.margin = {
-            top: '3cm',
-            right: '1cm',
-            bottom: '3cm',
-            left: '1cm',
-          };
-        }
 
         logger.debug('Auto-generated header/footer templates', {
           hasLogo: !!logo,
@@ -604,12 +615,18 @@ Original error: ${original}
         pdfOptions.footerTemplate = footerTemplate;
       }
 
+      // Puppeteer writes the file, and it does not create the directory
+      try {
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
+      } catch (error) {
+        throw new OutputWriteError(outputPath, error);
+      }
+
       // Generate PDF
       logger.debug('Generating PDF with options', { pdfOptions });
       const pdfBuffer = await page.pdf(pdfOptions);
 
       try {
-        await fs.mkdir(path.dirname(outputPath), { recursive: true });
         await fs.writeFile(outputPath, pdfBuffer);
       } catch (error) {
         throw new OutputWriteError(outputPath, error);
@@ -695,7 +712,13 @@ Original error: ${original}
       // Private per-run directory: the document is not left in the working
       // directory, nor readable by other users, nor shared with another render
       tempDir = await createPrivateTempDir();
-      tempHtmlPath = await tempDir.writeFile('document.html', htmlContent);
+      const automatic =
+        !options.headerTemplate && !options.footerTemplate && options.displayHeaderFooter !== false;
+      const margin = pageMargin(options, automatic);
+      tempHtmlPath = await tempDir.writeFile(
+        'document.html',
+        withPage(htmlContent, options, margin)
+      );
 
       const puppeteer = await loadPuppeteer();
 
@@ -736,33 +759,18 @@ Original error: ${original}
         printBackground: options.printBackground !== false,
         displayHeaderFooter: false,
         preferCSSPageSize: options.preferCSSPageSize || false,
-        margin: options.margin || {
-          top: '1cm',
-          right: '1cm',
-          bottom: '1cm',
-          left: '1cm',
-        },
+        margin,
       };
 
       // Generate header and footer templates
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
-      if (!headerTemplate && !footerTemplate && options.displayHeaderFooter !== false) {
+      if (automatic) {
         // Auto-generate templates based on logo detection and version
         headerTemplate = PdfTemplates.generateHeaderTemplate(logo?.toString('base64'));
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
         pdfOptions.displayHeaderFooter = true;
-
-        // Increase margins to make room for header/footer
-        if (!options.margin) {
-          pdfOptions.margin = {
-            top: '3cm',
-            right: '1cm',
-            bottom: '3cm',
-            left: '1cm',
-          };
-        }
 
         logger.debug('Auto-generated header/footer templates', {
           hasLogo: !!logo,

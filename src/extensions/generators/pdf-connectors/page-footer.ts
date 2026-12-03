@@ -9,18 +9,23 @@ function cssString(value: string): string {
     .replace(/</g, '\\3C ')}"`;
 }
 
-/**
- * CSS for connectors that print through the page rules instead of header and
- * footer templates (system Chrome, WeasyPrint): the page size and margins, the
- * logo at the top right and, when the document has a version, a footer line with `v<version>` on the left and
- * `Pg: <n> / <total>` on the right. Without a version or a logo the page carries nothing.
- *
- * @param options - PDF options; `version` asks for the footer and `logo` for the logo
- * @returns A stylesheet with one `@page` rule
- */
-export function buildPageCss(options: PdfOptions): string {
-  const size = options.landscape ? `${options.format} landscape` : options.format;
-  const { top, right, bottom, left } = options.margin;
+/** A length of the caller for a CSS declaration: without a unit it is in pixels, as in Puppeteer. */
+function cssLength(value: string | undefined): string {
+  const length = String(value ?? '').trim() || '0';
+  return /^[\d.]+$/.test(length) && Number(length) !== 0 ? `${length}px` : length;
+}
+
+type PageMargin = Partial<PdfOptions['margin']>;
+
+function marginDeclaration({ top, right, bottom, left }: PageMargin): string {
+  return `margin: ${[top, right, bottom, left].map(cssLength).join(' ')};`;
+}
+
+function sizeDeclaration(options: Pick<PdfOptions, 'format' | 'landscape'>): string {
+  return `size: ${options.landscape ? `${options.format} landscape` : options.format};`;
+}
+
+function pageBoxes(options: Pick<PdfOptions, 'version' | 'logo'>): string {
   const boxes = options.version
     ? ` @bottom-left { content: ${cssString(`v${options.version}`)}; font-size: 8px; color: #666; font-family: Arial, sans-serif; }` +
       ` @bottom-right { content: "Pg: " counter(page) " / " counter(pages); font-size: 10px; font-family: Arial, sans-serif; }`
@@ -31,5 +36,46 @@ export function buildPageCss(options: PdfOptions): string {
       ` background: url("data:image/png;base64,${options.logo.toString('base64')}") no-repeat right center;` +
       ` background-size: auto ${PDF_TEMPLATE_CONSTANTS.LOGO_HEIGHT}; }`
     : '';
-  return `@page { size: ${size}; margin: ${top} ${right} ${bottom} ${left};${logo}${boxes} }`;
+  return logo + boxes;
+}
+
+/**
+ * CSS for connectors that print through the page rules instead of header and
+ * footer templates (system Chrome, WeasyPrint): the page size and margins, the
+ * logo at the top right and, when the document has a version, a footer line with `v<version>` on the left and
+ * `Pg: <n> / <total>` on the right. Without a version or a logo the page carries nothing.
+ *
+ * @param options - PDF options; `version` asks for the footer and `logo` for the logo
+ * @returns A stylesheet with one `@page` rule
+ */
+export function buildPageCss(options: PdfOptions): string {
+  return `@page { ${sizeDeclaration(options)} ${marginDeclaration(options.margin)}${pageBoxes(options)} }`;
+}
+
+/** Puts a stylesheet after those of the document, so that it wins over them. */
+export function withPageCss(html: string, css: string): string {
+  if (html.includes('</head>')) {
+    return html.replace('</head>', () => `<style>${css}</style></head>`);
+  }
+  return `<html><head><style>${css}</style></head><body>${html}</body></html>`;
+}
+
+/** The page rule of the default stylesheet, for an HTML that is printed as it is. */
+const DEFAULT_PAGE_RULE = /@page\s*\{\s*size:\s*A4;\s*margin:\s*20mm 15mm 15mm 15mm;\s*\}/;
+
+/**
+ * Puts the page size in a document, where it wins over a `@page` size of its
+ * stylesheets: that one would keep the paper upright whatever the caller asks for.
+ * The margins take the place of those of the default stylesheet: a `@page` rule of
+ * the stylesheet of the user wins over them.
+ */
+export function withPageDefaults(
+  html: string,
+  options: Pick<PdfOptions, 'format' | 'landscape' | 'version' | 'logo'> & { margin: PageMargin }
+): string {
+  const sized = withPageCss(html, `@page { ${sizeDeclaration(options)}${pageBoxes(options)} }`);
+  const margins = `@page { ${marginDeclaration(options.margin)} }`;
+  return DEFAULT_PAGE_RULE.test(sized)
+    ? sized.replace(DEFAULT_PAGE_RULE, () => margins)
+    : sized.replace(/<head(?:\s[^>]*)?>/i, head => `${head}<style>${margins}</style>`);
 }

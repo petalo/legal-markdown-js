@@ -209,14 +209,12 @@ describe('WeasyprintConnector - generatePdf', () => {
     expect(execPath).toBe('/usr/local/bin/weasyprint');
     expect(args[0]).toBe('--media-type');
     expect(args[1]).toBe('print');
-    expect(args[2]).toBe('--stylesheet');
-    // args[3] is the temp CSS path
-    // args[4] is the temp HTML path
-    // args[5] is the resolved output path
-    expect(args).toHaveLength(6);
+    // args[2] is the temp HTML path, with the page rules in it
+    // args[3] is the resolved output path
+    expect(args).toHaveLength(4);
   });
 
-  it('writes HTML and CSS temp files', async () => {
+  it('writes the HTML with the page rules in it', async () => {
     makeExecFileMock({ ...makeWhichFound() });
     makeSpawnSuccess();
 
@@ -232,7 +230,7 @@ describe('WeasyprintConnector - generatePdf', () => {
     );
     expect(htmlWrite).toBeDefined();
 
-    // Should write CSS content with @page rule
+    // With the @page rule
     const cssWrite = writeFileMock.mock.calls.find(
       (call: unknown[]) => typeof call[1] === 'string' && call[1].includes('@page')
     );

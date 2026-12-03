@@ -609,7 +609,7 @@ describe('PdfGenerator', () => {
 
       expect(mockedFs.writeFile).toHaveBeenCalledWith(
         path.join(PRIVATE_DIR, 'document.html'),
-        htmlContent,
+        expect.stringContaining(htmlContent.trim()),
         { mode: 0o600 }
       );
     });

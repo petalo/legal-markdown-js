@@ -294,8 +294,8 @@ body { font-family: Arial; font-size: 12pt; }`
     const documentXml = await readZipXml(outputPath, 'word/document.xml');
 
     expect(documentXml).toContain('w:orient="landscape"');
-    expect(documentXml).toContain('w:w="12240"');
-    expect(documentXml).toContain('w:h="20160"');
+    expect(documentXml).toContain('w:w="20160"');
+    expect(documentXml).toContain('w:h="12240"');
     expect(documentXml).toContain('w:top="1134"');
     expect(documentXml).toContain('w:right="850"');
     expect(documentXml).toContain('w:bottom="1701"');
