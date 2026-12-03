@@ -43,6 +43,7 @@ import type { ExportFormat, YamlValue } from '../../types.js';
 import { MetadataExportResult } from '../../types.js';
 import { exportFile, exportFormats } from './export-target.js';
 import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
+import { hasFileSystem } from '../../utils/runtime-environment.js';
 import {
   canonicalPath,
   locateInSource,
@@ -100,8 +101,14 @@ export function exportMetadata(
   metadata: Record<string, YamlValue>,
   format?: ExportFormat | readonly ExportFormat[],
   outputPath?: string,
-  scope: DocumentScope = { dir: process.cwd() }
+  scope: DocumentScope = { dir: '.' }
 ): MetadataExportResult {
+  if (!hasFileSystem()) {
+    throw new MetadataExportError(
+      'The metadata cannot be written to a file in the browser: it is in the result',
+      outputPath ?? ''
+    );
+  }
   const exportedFiles: string[] = [];
   const formats = exportFormats(format);
   const requestedFile = exportFile(outputPath);

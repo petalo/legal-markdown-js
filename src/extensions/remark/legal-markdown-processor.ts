@@ -79,6 +79,7 @@ import {
 } from '../../core/parsers/force-commands-parser.js';
 import { resolveOptions } from '../../core/options/resolve-options.js';
 import { logger } from '../../utils/logger.js';
+import { documentLocaleWarning } from '../../utils/locale.js';
 import { LegalMarkdownError, ProcessingError, YamlParsingError } from '../../errors/index.js';
 
 /**
@@ -185,9 +186,8 @@ export interface LegalMarkdownProcessorResult {
 
   /**
    * Non-fatal problems, in order: options that `force_commands` replaces (with
-   * `honorForceCommands`), optional clauses that may not be what they seem, what the
-   * plugins reported, then one entry per unresolved
-   * field. Fatal problems are thrown instead.
+   * `honorForceCommands`), an unknown `locale`, optional clauses that may not be what they
+   * seem, what the plugins reported, then one entry per unresolved field. Fatal problems are thrown instead.
    */
   warnings: string[];
 
@@ -518,6 +518,9 @@ export async function processLegalMarkdown(
       logger.debug('Milestones structure', JSON.stringify(combinedMetadata.milestones, null, 2));
     }
 
+    const localeWarning = documentLocaleWarning(combinedMetadata);
+    if (localeWarning) logger.warn(localeWarning);
+
     const trackingOptions = resolveTrackingOptions(updatedOptions);
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -646,6 +649,7 @@ export async function processLegalMarkdown(
     ];
     const warnings = [
       ...overridden,
+      ...(localeWarning ? [localeWarning] : []),
       ...stringTransformResult.warnings,
       ...result.messages.map(message => restore(message.reason)),
       ...unresolvedFields.map(name =>

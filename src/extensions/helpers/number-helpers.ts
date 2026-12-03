@@ -31,6 +31,7 @@
 
 import { getConfig } from '../../config/index.js';
 import { TemplateError } from '../../errors/index.js';
+import { outputLocale } from '../../utils/locale.js';
 
 /** Declared format of a number written as text. */
 export type NumberInputFormat = 'en' | 'eu';
@@ -307,10 +308,10 @@ export function formatCurrency(
   const num = parseNumber(value, inputFormat);
   if (isNaN(num)) return String(value);
 
-  const lang = locale || getConfig().processing.locale || 'en';
+  const lang = outputLocale(locale || getConfig().processing.locale);
   const safeDecimals = clampDecimals(decimals, 2);
 
-  if (lang.toLowerCase().startsWith('en')) {
+  if (lang.split('-')[0] === 'en') {
     return manualCurrencyFormat(num, currency, safeDecimals);
   }
 
@@ -324,6 +325,7 @@ export function formatCurrency(
       maximumFractionDigits: safeDecimals,
     }).format(rounded);
   } catch {
+    // Not a currency code
     return manualCurrencyFormat(num, currency, safeDecimals);
   }
 }
@@ -668,7 +670,7 @@ export function ordinal(n: number, locale?: string): string {
   const num = parseNumber(n);
   if (isNaN(num)) return String(n);
   const i = Math.trunc(num);
-  const lang = (locale || getConfig().processing.locale || 'en').split('-')[0];
+  const lang = outputLocale(locale || getConfig().processing.locale).split('-')[0];
   const rule = ORDINAL_RULES[lang] || ORDINAL_RULES['en'];
   return rule(i);
 }

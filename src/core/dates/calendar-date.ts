@@ -10,6 +10,7 @@
 
 import { getConfig } from '../../config/index.js';
 import { ValidationError } from '../../errors/index.js';
+import { documentLocale, outputLocale } from '../../utils/locale.js';
 
 const ISO_FORMAT = 'YYYY-MM-DD';
 
@@ -223,7 +224,7 @@ export function formatCalendarDate(date: CalendarDate, format: string, locale?: 
   const pattern = resolveDateFormat(format);
   const { year, month, day } = date;
   const pad = (value: number) => String(value).padStart(2, '0');
-  const lang = () => locale || getConfig().processing.locale || 'en';
+  const lang = () => outputLocale(locale || getConfig().processing.locale);
 
   const tokens: Record<string, () => string> = {
     YYYY: () => String(year),
@@ -245,15 +246,9 @@ export function formatCalendarDate(date: CalendarDate, format: string, locale?: 
 }
 
 function monthName(month: number, locale: string, style: 'long' | 'short'): string {
-  const name = (lang: string) =>
-    new Intl.DateTimeFormat(lang, { month: style, timeZone: 'UTC' }).format(
-      utcDate(2025, month, 1)
-    );
-  try {
-    return name(locale);
-  } catch {
-    return name('en'); // Not a locale
-  }
+  return new Intl.DateTimeFormat(locale, { month: style, timeZone: 'UTC' }).format(
+    utcDate(2025, month, 1)
+  );
 }
 
 function ordinalSuffix(day: number): string {
@@ -270,7 +265,7 @@ function ordinalSuffix(day: number): string {
 export function withDocumentDates<T extends Record<string, unknown>>(metadata: T): T {
   const dateFormat = documentDateFormat(metadata);
   if (dateFormat) resolveDateFormat(dateFormat);
-  const locale = typeof metadata['locale'] === 'string' ? metadata['locale'].trim() : '';
+  const locale = documentLocale(metadata);
 
   // YAML aliases make the metadata a graph: each object is copied once
   const copies = new Map<object, unknown>();

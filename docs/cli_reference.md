@@ -225,7 +225,8 @@ legal-md input.md  # Same as above when no output file specified
 
 Notes:
 
-- `--docx --stdout` is rejected (DOCX is binary).
+- `--pdf --stdout` and `--docx --stdout` are rejected (PDF and DOCX are binary), also with `--html`
+  or `--highlight`.
 - `--stdin --pdf --stdout` and `--stdin --docx --stdout` are rejected (binary
   outputs must go to files).
 
@@ -780,7 +781,7 @@ legal-md config show
 legal-md config get paths.input
 
 # Set one value
-legal-md config set processing.validationMode strict
+legal-md config set processing.locale es-ES
 ```
 
 ### Supported project config files
@@ -816,8 +817,7 @@ processing:
   enableFieldTracking: false
   astFieldTracking: false
   logicBranchHighlighting: false
-  validationMode: auto # strict | permissive | auto
-  locale: en-US
+  locale: en
 
 pdf:
   connector: auto # auto | puppeteer | system-chrome | weasyprint

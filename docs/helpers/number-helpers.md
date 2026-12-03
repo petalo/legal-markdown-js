@@ -44,6 +44,8 @@ Formats a number as currency.
 - **`currency`** - `"USD"`, `"EUR"` or `"GBP"` (default `"EUR"`)
 - **`decimals`** - optional, default 2
 
+The amount is written as in the `locale` of the document, or in English.
+
 ### Examples
 
 ```handlebars
@@ -76,8 +78,9 @@ $1,500
 
 ## `formatDollar`, `formatEuro`, `formatPound`
 
-Shorthands for `formatCurrency` with `USD`, `EUR` and `GBP`. They take the
-amount, optional `decimals` and `inputFormat`.
+Shorthands for `formatCurrency` with `USD`, `EUR` and `GBP`, in the same locale
+and with the same rounding. They take the amount, optional `decimals` and
+`inputFormat`.
 
 ### Examples
 

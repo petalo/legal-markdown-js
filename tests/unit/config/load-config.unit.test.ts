@@ -15,7 +15,6 @@ const ENV_KEYS = [
   'DEFAULT_INPUT_DIR',
   'DEFAULT_OUTPUT_DIR',
   'ARCHIVE_DIR',
-  'LEGAL_MD_VALIDATION_MODE',
   'LEGAL_MD_PDF_CONNECTOR',
 ] as const;
 
@@ -110,7 +109,6 @@ describe('loadConfig', () => {
     process.env.DEFAULT_INPUT_DIR = 'in';
     process.env.DEFAULT_OUTPUT_DIR = 'out';
     process.env.ARCHIVE_DIR = 'arch';
-    process.env.LEGAL_MD_VALIDATION_MODE = 'strict';
     process.env.LEGAL_MD_PDF_CONNECTOR = 'weasyprint';
     const { loadConfig } = await freshConfigModule();
 
@@ -124,14 +122,12 @@ describe('loadConfig', () => {
       output: 'out',
       archive: 'arch',
     });
-    expect(config.processing.validationMode).toBe('strict');
     expect(config.pdf.connector).toBe('weasyprint');
   });
 
   it('ignores environment values outside the allowed sets', async () => {
     process.env.LOG_LEVEL = 'loud';
     process.env.DEBUG = 'maybe';
-    process.env.LEGAL_MD_VALIDATION_MODE = 'sloppy';
     process.env.LEGAL_MD_PDF_CONNECTOR = 'imaginary';
     const { loadConfig, DEFAULT_CONFIG } = await freshConfigModule();
 
@@ -139,7 +135,6 @@ describe('loadConfig', () => {
 
     expect(config.logging.level).toBe(DEFAULT_CONFIG.logging.level);
     expect(config.logging.debug).toBe(DEFAULT_CONFIG.logging.debug);
-    expect(config.processing.validationMode).toBe(DEFAULT_CONFIG.processing.validationMode);
     expect(config.pdf.connector).toBe(DEFAULT_CONFIG.pdf.connector);
   });
 

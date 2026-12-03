@@ -91,7 +91,9 @@ function safeSerialize(data: unknown): string {
 
 function writeToStderr(prefix: string, message: string, data?: unknown): void {
   const dataPart = data !== undefined ? ` ${safeSerialize(data)}` : '';
-  process.stderr.write(`${prefix} ${message}${dataPart}\n`);
+  const line = `${prefix} ${message}${dataPart}`;
+  if (typeof process !== 'undefined' && process.stderr) process.stderr.write(`${line}\n`);
+  else console.warn(line); // A browser has no stderr
 }
 
 export const logger = {

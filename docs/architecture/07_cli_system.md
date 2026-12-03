@@ -81,7 +81,7 @@ Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/index.
 
 ## The Playground Server
 
-`legal-md playground` serves the built playground (`dist/web`, or the assets embedded in the binary) from a static HTTP server on `127.0.0.1`, port 7891 or the next free one, and opens a browser. It looks for the files next to the module, next to the binary, and in the working directory, in that order.
+`legal-md playground` serves the built playground (`dist/web`, or the assets embedded in the binary) from a static HTTP server on `127.0.0.1`, port 7891 (`--port`) or the next free one, and opens a browser (`--no-open`). It checks its arguments as the other subcommands do. It looks for the files next to the module, next to the binary, and in the working directory, in that order.
 
 ## Configuration
 

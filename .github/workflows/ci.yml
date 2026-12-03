@@ -135,6 +135,20 @@ jobs:
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
           LEGAL_MD_NO_SANDBOX: '1'
 
+      # Amounts, dates and ordinals never follow the language of the machine.
+      # The first command makes sure that the variable reaches Intl here.
+      - name: Test (LC_ALL=es_ES.UTF-8)
+        if: matrix.node-version == 24
+        run: |
+          test "$(node -p 'new Intl.NumberFormat().resolvedOptions().locale')" = es-ES
+          npx vitest run tests/unit tests/integration tests/golden
+        env:
+          LC_ALL: es_ES.UTF-8
+          TZ: UTC
+          VITEST_TEST_TIMEOUT: 45000
+          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          LEGAL_MD_NO_SANDBOX: '1'
+
       - name: Upload coverage to Codecov
         if: matrix.node-version == 24
         uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5

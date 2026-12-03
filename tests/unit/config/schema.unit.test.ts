@@ -7,7 +7,7 @@ describe('config schema', () => {
       expect(DEFAULT_CONFIG.pdf.format).toBe('A4');
       expect(DEFAULT_CONFIG.logging.level).toBe('warn');
       expect(DEFAULT_CONFIG.logging.debug).toBe(false);
-      expect(DEFAULT_CONFIG.processing.validationMode).toBe('auto');
+      expect(DEFAULT_CONFIG.processing.locale).toBe('en');
       expect(DEFAULT_CONFIG.processing.astFieldTracking).toBe(false);
       expect(DEFAULT_CONFIG.processing.logicBranchHighlighting).toBe(false);
     });
@@ -29,11 +29,11 @@ describe('config schema', () => {
     it('accepts valid enum values', () => {
       const result = validateConfig({
         logging: { level: 'debug' },
-        processing: { validationMode: 'strict' },
+        processing: { locale: 'es-ES' },
         pdf: { connector: 'puppeteer', format: 'Letter' },
       });
       expect(result.logging.level).toBe('debug');
-      expect(result.processing.validationMode).toBe('strict');
+      expect(result.processing.locale).toBe('es-ES');
       expect(result.pdf.connector).toBe('puppeteer');
       expect(result.pdf.format).toBe('Letter');
     });

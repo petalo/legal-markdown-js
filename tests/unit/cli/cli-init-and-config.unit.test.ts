@@ -50,7 +50,7 @@ describe('legal-md init', () => {
   const script = (scope?: string) => {
     if (scope) answers.select.push(scope);
     answers.input.push('imgs', 'css', 'in', 'out', 'arch');
-    answers.select.push('warn', 'strict');
+    answers.select.push('warn');
     answers.confirm.push(true);
   };
 
@@ -70,7 +70,8 @@ describe('legal-md init', () => {
       archive: 'arch',
     });
     expect(written.logging).toMatchObject({ level: 'warn', debug: true });
-    expect(written.processing.validationMode).toBe('strict');
+    expect(written.processing).not.toHaveProperty('validationMode');
+    expect(written.processing.locale).toBe('en');
   });
 
   it('skips the scope question with --global and writes the global file', async () => {
@@ -122,6 +123,63 @@ describe('legal-md config set value handling', () => {
       expect.stringMatching(/^\[error\] USAGE_ERROR: .*logging\.level must be one of/),
     ]);
     expect(fs.readFileSync(path.join(dir, '.legalmdrc.yaml'), 'utf8')).toBe(before);
+  });
+
+  const INVALID = [
+    ...['banana', '5', '10em', '10%', '-1in', '1 in', '1in 2in', 'in'].flatMap(value =>
+      ['top', 'bottom', 'left', 'right'].map(side => [`pdf.margin.${side}`, value])
+    ),
+    ...['xx', 'zz-ES', 'es_ES', 'not_a_locale', 'English'].map(v => ['processing.locale', v]),
+    ['processing.validationMode', 'strict'],
+    ['processing.highlight', 'yes'],
+    ['logging.debug', '1'],
+    ['pdf.format', 'A3'],
+    ['pdf.connector', 'chrome'],
+    ['paths.imports', '[5]'],
+    ['paths.input', ' '],
+  ];
+
+  it.each(INVALID)('rejects %s %s with code 2 and writes nothing', async (key, value) => {
+    const result = await run(['config', 'set', key, '--', value]);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain(key);
+    expect(fs.existsSync(path.join(dir, '.legalmdrc.yaml'))).toBe(false);
+  });
+
+  it.each([
+    ...['0', '1in', '2.5cm', '25mm', '96px', '72pt', '.5in', '1IN'].map(v => ['pdf.margin.top', v]),
+    ...['es', 'es-ES', 'ES', 'en-GB', 'zh-Hans-CN'].map(v => ['processing.locale', v]),
+  ])('accepts %s %s, and so does the file', async (key, value) => {
+    const result = await run(['config', 'set', key, value]);
+    expect({ code: result.exitCode, stderr: result.stderr }).toEqual({ code: 0, stderr: '' });
+    expect((await run(['config', 'get', key])).stdout.trim()).toBe(value);
+  });
+
+  it.each([
+    ['pdf: { margin: { left: banana } }', 'pdf.margin.left must be 0 or a length'],
+    ['pdf: { margin: { left: 5 } }', 'pdf.margin.left must be 0 or a length'],
+    ['processing: { locale: es_ES }', 'processing.locale must be'],
+    ['processing: { locale: xx }', 'processing.locale must be'],
+    ['processing: { locale: 5 }', 'processing.locale must be'],
+  ])('a file with %s is the error of any other invalid value', async (config, message) => {
+    fs.writeFileSync(path.join(dir, '.legalmdrc.yaml'), config);
+    const input = path.join(dir, 'doc.md');
+    fs.writeFileSync(input, 'Text.\n');
+    const result = await run([input, '--stdout']);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toContain('Invalid legal-md configuration');
+    expect(result.stderr).toContain(message);
+  });
+
+  it('ignores the validationMode of an old file, as any other unknown key', async () => {
+    fs.writeFileSync(
+      path.join(dir, '.legalmdrc.yaml'),
+      'processing: { validationMode: bogus, other: 1, locale: es }\npdf: { margin: { top: 0 } }\n'
+    );
+    const shown = await run(['config', 'show']);
+    expect(shown.exitCode).toBe(0);
+    expect(shown.stdout).toMatch(/processing\.locale\s+es\s+\(set\)/);
+    expect(shown.stdout).not.toContain('validationMode');
   });
 
   it('shows both the global and the project source when both exist', async () => {

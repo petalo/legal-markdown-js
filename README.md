@@ -183,8 +183,8 @@ legal-md-playground
 legal-md playground
 ```
 
-The server listens on `127.0.0.1` only. Use `--port=3000` to pick a port and
-`--no-open` to skip opening the browser.
+The server listens on `127.0.0.1` only. Use `--port 3000` to pick a port and
+`--no-open` to skip opening the browser; `--help` lists the options.
 
 If you are working from this repository:
 
@@ -362,7 +362,6 @@ Configuration loading supports:
 Useful env overrides:
 
 - `LEGAL_MD_PDF_CONNECTOR`
-- `LEGAL_MD_VALIDATION_MODE`
 - `LOG_LEVEL`
 - `DEBUG`
 - `IMAGES_DIR`

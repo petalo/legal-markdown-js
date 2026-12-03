@@ -106,19 +106,17 @@ processing:
   enableFieldTracking: false
   astFieldTracking: false
   logicBranchHighlighting: false
-  validationMode: auto
   locale: es-ES
 ```
 
-| Key                                  | Type              | Values                       | Default       | Description                                          |
-| ------------------------------------ | ----------------- | ---------------------------- | ------------- | ---------------------------------------------------- |
-| `processing.highlight`               | `boolean`         | `true` `false`               | `false`       | Also write the HIGHLIGHT variant of HTML/PDF/DOCX    |
-| `processing.enableFieldTracking`     | `boolean`         | `true` `false`               | `false`       | Add tracking spans in markdown output                |
-| `processing.astFieldTracking`        | `boolean`         | `true` `false`               | `false`       | AST-first tracking route (Phase 2 tokens -> Phase 3) |
-| `processing.logicBranchHighlighting` | `boolean`         | `true` `false`               | `false`       | Winner-branch annotations for conditionals           |
-| `processing.bracketedAsPending`      | `boolean`         | `true` `false`               | `false`       | Count values such as `[To be defined]` as unresolved |
-| `processing.validationMode`          | `string` (enum)   | `strict` `permissive` `auto` | `auto`        | YAML validation strictness                           |
-| `processing.locale`                  | `string` (BCP 47) | -                            | system locale | Locale for number and date formatting                |
+| Key                                  | Type              | Values         | Default | Description                                          |
+| ------------------------------------ | ----------------- | -------------- | ------- | ---------------------------------------------------- |
+| `processing.highlight`               | `boolean`         | `true` `false` | `false` | Also write the HIGHLIGHT variant of HTML/PDF/DOCX    |
+| `processing.enableFieldTracking`     | `boolean`         | `true` `false` | `false` | Add tracking spans in markdown output                |
+| `processing.astFieldTracking`        | `boolean`         | `true` `false` | `false` | AST-first tracking route (Phase 2 tokens -> Phase 3) |
+| `processing.logicBranchHighlighting` | `boolean`         | `true` `false` | `false` | Winner-branch annotations for conditionals           |
+| `processing.bracketedAsPending`      | `boolean`         | `true` `false` | `false` | Count values such as `[To be defined]` as unresolved |
+| `processing.locale`                  | `string` (BCP 47) | -              | `en`    | Language of amounts, dates and ordinals              |
 
 #### `processing.locale`
 
@@ -136,17 +134,11 @@ processing:
   locale: pt-BR    # Portuguese (Brazil) - 1.234.567,89 - 2 de marco de 2026
 ```
 
-If not set, defaults to the system locale detected at startup via
-`Intl.DateTimeFormat().resolvedOptions().locale`. Setting it explicitly in the
-config ensures consistent output regardless of where the document is processed.
-
-#### `processing.validationMode`
-
-| Value        | Behavior                                                     |
-| ------------ | ------------------------------------------------------------ |
-| `auto`       | Permissive for most fields, strict for known reserved fields |
-| `strict`     | Fails on any YAML type mismatch or unknown field             |
-| `permissive` | Accepts any YAML structure without errors                    |
+If not set, amounts, dates and ordinals are in English. The language of the
+machine (`LC_ALL`, `LANG`) and of the browser is never used. The `locale` of a
+document wins over this one. A tag that is not one, or of a language there is no
+data for, is an error in the configuration. In a document it is a warning and
+the output is in English.
 
 ### `pdf`
 
@@ -163,14 +155,14 @@ pdf:
     right: 1in
 ```
 
-| Key                 | Type                  | Values                                          | Default | Description           |
-| ------------------- | --------------------- | ----------------------------------------------- | ------- | --------------------- |
-| `pdf.connector`     | `string` (enum)       | `auto` `puppeteer` `system-chrome` `weasyprint` | `auto`  | PDF rendering backend |
-| `pdf.format`        | `string` (enum)       | `A4` `Letter`                                   | `A4`    | Page size, PDF/DOCX   |
-| `pdf.margin.top`    | `string` (CSS length) | -                                               | `1in`   | Top margin            |
-| `pdf.margin.bottom` | `string` (CSS length) | -                                               | `1in`   | Bottom margin         |
-| `pdf.margin.left`   | `string` (CSS length) | -                                               | `1in`   | Left margin           |
-| `pdf.margin.right`  | `string` (CSS length) | -                                               | `1in`   | Right margin          |
+| Key                 | Type              | Values                                          | Default | Description           |
+| ------------------- | ----------------- | ----------------------------------------------- | ------- | --------------------- |
+| `pdf.connector`     | `string` (enum)   | `auto` `puppeteer` `system-chrome` `weasyprint` | `auto`  | PDF rendering backend |
+| `pdf.format`        | `string` (enum)   | `A4` `Letter`                                   | `A4`    | Page size, PDF/DOCX   |
+| `pdf.margin.top`    | `string` (length) | -                                               | `1in`   | Top margin            |
+| `pdf.margin.bottom` | `string` (length) | -                                               | `1in`   | Bottom margin         |
+| `pdf.margin.left`   | `string` (length) | -                                               | `1in`   | Left margin           |
+| `pdf.margin.right`  | `string` (length) | -                                               | `1in`   | Right margin          |
 
 #### `pdf.connector`
 
@@ -181,9 +173,11 @@ pdf:
 | `system-chrome` | Chrome/Chromium installed  | Uses system browser, no extra install                           |
 | `weasyprint`    | `weasyprint` CLI installed | Python-based, best CSS support                                  |
 
-#### `pdf.margin` CSS length units
+#### `pdf.margin` units
 
-Accepted units: `in` (inches), `cm`, `mm`, `px`, `pt`.
+A margin is `0` or a positive number followed by its unit, with no space:
+`in` (inches), `cm`, `mm`, `px` or `pt`. Anything else (`5`, `10em`, `-1in`) is
+an error, in a configuration file and in `config set`.
 
 ```yaml
 pdf:
@@ -199,17 +193,15 @@ pdf:
 Environment variables take precedence over config files. Useful for CI/CD or
 temporary overrides without modifying config files.
 
-| Variable                   | Config key                  | Values                                          |
-| -------------------------- | --------------------------- | ----------------------------------------------- |
-| `LOG_LEVEL`                | `logging.level`             | `error` `warn` `info` `debug`                   |
-| `DEBUG`                    | `logging.debug`             | `true` `1`                                      |
-| `IMAGES_DIR`               | `paths.images`              | any path                                        |
-| `STYLES_DIR`               | `paths.styles`              | any path                                        |
-| `DEFAULT_INPUT_DIR`        | `paths.input`               | any path                                        |
-| `DEFAULT_OUTPUT_DIR`       | `paths.output`              | any path                                        |
-| `ARCHIVE_DIR`              | `paths.archive`             | any path                                        |
-| `LEGAL_MD_VALIDATION_MODE` | `processing.validationMode` | `strict` `permissive` `auto`                    |
-| `LEGAL_MD_PDF_CONNECTOR`   | `pdf.connector`             | `auto` `puppeteer` `system-chrome` `weasyprint` |
+| Variable             | Config key      | Values                        |
+| -------------------- | --------------- | ----------------------------- |
+| `LOG_LEVEL`          | `logging.level` | `error` `warn` `info` `debug` |
+| `DEBUG`              | `logging.debug` | `true` `1`                    |
+| `IMAGES_DIR`         | `paths.images`  | any path                      |
+| `STYLES_DIR`         | `paths.styles`  | any path                      |
+| `DEFAULT_INPUT_DIR`  | `paths.input`   | any path                      |
+| `DEFAULT_OUTPUT_DIR` | `paths.output`  | any path                      |
+| `ARCHIVE_DIR`        | `paths.archive` | any path                      |
 
 ```bash
 # Example: run with debug output without changing config files
@@ -237,7 +229,6 @@ logging:
 
 processing:
   locale: es-ES
-  validationMode: auto
   highlight: false
   enableFieldTracking: false
   astFieldTracking: false

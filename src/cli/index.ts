@@ -511,6 +511,12 @@ program
         );
       }
 
+      if (options.pdf && options.stdout && !options.stdin) {
+        throw new UsageError(
+          '--pdf cannot be used with --stdout: PDF is a binary format. Give an output file path instead.'
+        );
+      }
+
       if (options.stdin) {
         assertStdinArguments(input, output, options);
         // With --stdin the single positional is the output
