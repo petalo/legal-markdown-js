@@ -299,6 +299,16 @@ it('the color and the alignment of an item and of a cell are of their text', asy
   expect(xml.match(/<w:color w:val="64748B"\/>/g)).toHaveLength(5);
 });
 
+it('the colors of the review in the browser', async () => {
+  const html = '<p><span class="legal-field imported-value">a</span> b</p>';
+  const model = async (includeHighlighting?: boolean) => {
+    const blob = await generateDocxBuffer(html, '', { includeHighlighting });
+    return docxModel(new Uint8Array(await blob.arrayBuffer()));
+  };
+  expect(await model()).toEqual(['p|a b']);
+  expect(await model(true)).toEqual(['p|{imported:a}| b']);
+});
+
 it('a page break before a quote, a list and a table is one', async () => {
   const html =
     '<blockquote class="page-break"><p>a</p></blockquote><blockquote style="break-before: page"><ul><li>b</li></ul></blockquote><section class="page-break"><table><tr><td>c</td></tr></table></section><p>d</p>';
