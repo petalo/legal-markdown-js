@@ -270,9 +270,7 @@ by that key. See [Cross-references](cross-references.md).
 
 `legal-md --headers contract.md` prints the source (or writes it to the output file you name) with
 the frontmatter filled with the nine formats at their default value, keeping the ones the document
-already has. The source file is not changed. It works with a file and with `--stdin`. It also
-writes `no-indent`, `no-reset` and `level-style` with an empty value: they have no effect, as the
-words `no-reset` and `no-indent` in the frontmatter never do.
+already has. The source file is not changed. It works with a file and with `--stdin`.
 
 ## See also
 

@@ -157,8 +157,7 @@ ll. Terms
 
 The tokens (`%n`, `%l1`, `%R`...) are listed in [Headers and numbering](headers-numbering.md). The
 command `legal-md --headers contract.md` writes the source with a complete set of formats in its
-frontmatter, to start from. It also writes `no-indent`, `no-reset` and `level-style` with an empty
-value: they have no effect.
+frontmatter, to start from.
 
 ## Keys that start with `_`
 

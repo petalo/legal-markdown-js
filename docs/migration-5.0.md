@@ -1200,7 +1200,7 @@ A landscape DOCX has a page wider than it is high, and a `@page` size of a style
 - `force_commands` are honored by the CLI only, with paths inside the roots of section 4.1. The
   library ignores them unless the caller passes `honorForceCommands`. `--output-name` works now. Using
   an option that `force_commands` replaces prints a warning. What it asks of an output that is not written is listed as ignored.
-- `--headers` with a file writes the populated source, keeps the formats it already has, and an
+- `--headers` with a file writes the populated source, without the `no-indent`, `no-reset` and `level-style` of 4.x, keeps the formats it already has, and an
   invalid frontmatter is an error instead of being replaced with defaults.
 - `--to-markdown` with no name writes `<name>.processed.md`, and Markdown is never written to a file
   named `.pdf` or `.docx`, in the CLI or in the interactive UI.

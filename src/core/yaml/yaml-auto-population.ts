@@ -2,13 +2,12 @@
  * YAML Front Matter Auto-Population Module for Legal Markdown Documents
  *
  * This module provides functionality to auto-populate YAML front matter with inferred
- * header level patterns and processing properties following the original Legal Markdown
+ * header level patterns following the original Legal Markdown
  * specification. It analyzes document structure and generates enhanced metadata.
  *
  * Features:
  * - Document structure analysis for header level inference
  * - Auto-population of missing header level definitions
- * - Properties section generation (no-indent, no-reset, level-style)
  * - The existing front matter is kept as written; only missing keys are added
  * - Support for both traditional (l., ll., lll.) and alternative syntax
  *
@@ -25,7 +24,7 @@
  *
  * const enhanced = autoPopulateYamlFrontMatter(content);
  * // Returns document with enhanced YAML front matter including
- * // all level definitions and Properties section
+ * // all level definitions
  * ```
  *
  * @module
@@ -38,20 +37,18 @@ import {
   parseYamlFrontMatter,
   splitFrontMatter,
 } from '../parsers/yaml-parser.js';
-import { DEFAULT_HEADER_PATTERNS, DEFAULT_PROPERTIES } from '../../constants/headers.js';
+import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
 
 /**
  * Configuration for YAML auto-population
  */
 interface YamlAutoPopulationOptions {
-  /** Whether to add Properties section with processing configurations */
-  includeProperties?: boolean;
   /** Whether to add the header levels the document does not define */
   inferMissingLevels?: boolean;
 }
 
 /**
- * Fills in the header patterns and processing properties a document does not define
+ * Fills in the header patterns a document does not define
  *
  * The front matter the document already has is kept as written (formats,
  * quoting, comments, `@today`, line endings); only the missing keys are added
@@ -67,14 +64,14 @@ interface YamlAutoPopulationOptions {
  * level-1: "Article %n."
  * ---
  * l. Introduction`);
- * // level-1 stays as written; level-2 to level-9 and the properties are added
+ * // level-1 stays as written; level-2 to level-9 are added
  * ```
  */
 export function autoPopulateYamlFrontMatter(
   content: string,
   options: YamlAutoPopulationOptions = {}
 ): string {
-  const { includeProperties = true, inferMissingLevels = true } = options;
+  const { inferMissingLevels = true } = options;
 
   const block = splitFrontMatter(content);
   const head = block ? content.slice(0, content.length - block.body.length) : content;
@@ -85,7 +82,7 @@ export function autoPopulateYamlFrontMatter(
   // An invalid front matter stops the run instead of being replaced by defaults
   const { metadata } = parseYamlFrontMatter(content);
 
-  const additions = missingEntries(metadata, includeProperties, inferMissingLevels);
+  const additions = missingEntries(metadata, inferMissingLevels);
   if (block && additions.length === 0) {
     return content;
   }
@@ -124,10 +121,9 @@ function isEntry(addition: Addition): addition is [string, string] {
   return Array.isArray(addition);
 }
 
-/** Header levels and properties that the metadata does not define, with their section comments */
+/** Header levels that the metadata does not define, with their section comment */
 function missingEntries(
   metadata: Record<string, unknown>,
-  includeProperties: boolean,
   inferMissingLevels: boolean
 ): Addition[] {
   const missing = (key: string): boolean => !Object.prototype.hasOwnProperty.call(metadata, key);
@@ -138,17 +134,7 @@ function missingEntries(
       if (missing(key)) levels.push([key, value]);
     }
   }
-  const properties: Addition[] = [];
-  if (includeProperties) {
-    for (const [key, value] of Object.entries(DEFAULT_PROPERTIES)) {
-      if (missing(key)) properties.push([key, value]);
-    }
-  }
-
-  return [
-    ...(levels.length > 0 ? ['# Structured Headers', ...levels] : []),
-    ...(properties.length > 0 ? ['# Properties', ...properties] : []),
-  ];
+  return levels.length > 0 ? ['# Structured Headers', ...levels] : [];
 }
 
 /** One line per addition; values go through the YAML serializer, always as quoted strings */
