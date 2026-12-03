@@ -50,6 +50,7 @@ export async function generateDocxBuffer(
   const blocks = await convertHtmlToDocxBlocks(html, {
     styles: stylePreset,
     includeHighlighting: options.includeHighlighting ?? false,
+    css,
     numbering,
     basePath: '',
   });

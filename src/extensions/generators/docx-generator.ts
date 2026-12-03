@@ -137,9 +137,11 @@ function buildConversionOptions(
   includeHighlighting: boolean,
   scope: DocumentScope,
   warned: Set<string>,
-  numbering: DocxNumbering
+  numbering: DocxNumbering,
+  css: string
 ) {
   return {
+    css,
     styles: stylePreset,
     includeHighlighting,
     basePath: scope.dir,
@@ -159,6 +161,7 @@ async function createHeader(
     scope: DocumentScope;
     warned: Set<string>;
     numbering: DocxNumbering;
+    css: string;
   }
 ): Promise<Header> {
   if (options.headerTemplate?.trim()) {
@@ -169,7 +172,8 @@ async function createHeader(
         options.includeHighlighting,
         options.scope,
         options.warned,
-        options.numbering
+        options.numbering,
+        options.css
       )
     );
 
@@ -211,6 +215,7 @@ async function createFooter(options: {
   scope: DocumentScope;
   warned: Set<string>;
   numbering: DocxNumbering;
+  css: string;
 }): Promise<Footer> {
   if (options.footerTemplate?.trim()) {
     const blocks = await convertHtmlToDocxBlocks(
@@ -220,7 +225,8 @@ async function createFooter(options: {
         options.includeHighlighting,
         options.scope,
         options.warned,
-        options.numbering
+        options.numbering,
+        options.css
       )
     );
     return new Footer({
@@ -315,7 +321,14 @@ export class DocxGenerator {
 
     const blocks = await convertHtmlToDocxBlocks(
       htmlContent,
-      buildConversionOptions(stylePreset, includeHighlighting, scope, warned, numbering)
+      buildConversionOptions(
+        stylePreset,
+        includeHighlighting,
+        scope,
+        warned,
+        numbering,
+        cssBundle.combined
+      )
     );
 
     const header = await createHeader(logoData, {
@@ -325,6 +338,7 @@ export class DocxGenerator {
       scope,
       warned,
       numbering,
+      css: cssBundle.combined,
     });
 
     const footer = await createFooter({
@@ -335,6 +349,7 @@ export class DocxGenerator {
       scope,
       warned,
       numbering,
+      css: cssBundle.combined,
     });
 
     const title = documentTitle(options.title, options.metadata, '') || undefined;

@@ -26,6 +26,7 @@ import type { DocxStylesPreset } from './css-style-adapter.js';
 import { resolveDocumentInput, type DocumentSource } from '../../../utils/path-confinement.js';
 import { logger } from '../../../utils/logger.js';
 import { hasFileSystem } from '../../../utils/runtime-environment.js';
+import { cascade } from './css-cascade.js';
 import { fetchRemoteAsset, isRemoteAsset } from './remote-assets.js';
 
 type OrderedListStyle = DocxStylesPreset['lists']['ordered'];
@@ -188,6 +189,8 @@ export interface HtmlToDocxConversionOptions {
   anchors?: Anchors;
   /** The element that is being written */
   holder?: Holder;
+  /** The stylesheet, for what it hides and for the alignment of cells. The HTML can have more */
+  css?: string;
   basePath?: string;
   /** Directories outside `basePath` that local images may also come from */
   importRoots?: readonly string[];
@@ -1595,11 +1598,27 @@ export async function nodesToBlocks(
   return blocks;
 }
 
+/** Leaves out what the HTML has and does not show, by its attributes or its stylesheet. */
+function removeHidden($: cheerio.CheerioAPI, css: string): void {
+  const displays = cascade($, css, 'display');
+  $('template, [hidden]').each((_, element) => {
+    if (!displays.has(element as DomElement)) $(element).remove();
+  });
+  for (const [element, display] of displays) if (display === 'none') $(element).remove();
+}
+
 export async function convertHtmlToDocxBlocks(
   htmlContent: string,
   options: HtmlToDocxConversionOptions
 ): Promise<Array<Paragraph | Table>> {
   const $ = cheerio.load(htmlContent);
+  const css = [
+    options.css ?? '',
+    ...$('style')
+      .toArray()
+      .map(sheet => $(sheet).text()),
+  ].join('\n');
+  removeHidden($, css);
   const rootNodes =
     $('body').length > 0 ? $('body').contents().toArray() : $.root().contents().toArray();
   return nodesToBlocks($, rootNodes, {

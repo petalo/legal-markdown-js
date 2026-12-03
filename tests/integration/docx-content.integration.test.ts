@@ -260,6 +260,10 @@ const CASES: Record<string, [string, string[]]> = {
     '<b>a <p>b <i>c</i></p></b>\n<a href="https://x.y"><div>d <code>e</code></div></a>\n',
     ['p|{b:a}', 'p|{b:b }|{b,i:c}', 'p|{link=https://x.y:d }|{code,link=https://x.y:e}'],
   ],
+  'what is hidden': [
+    '<p hidden>a</p>\n<p style="display: none">b</p>\n<ol><li>c</li><li hidden>d</li><li>e</li></ol>\n<p>f <span hidden>g</span></p>\n<template>h</template>\n',
+    ['p >480 0:1.|c', 'p >480 0:2.|e', 'p|f'],
+  ],
 };
 
 describe.each(Object.entries(CASES))('%s', (_name, [source, expected]) => {
@@ -297,6 +301,37 @@ it('the color and the alignment of an item and of a cell are of their text', asy
   expect(xml.match(/<w:jc w:val="center"\/>/g)).toHaveLength(2);
   expect(xml.match(/<w:jc w:val="both"\/>/g)).toHaveLength(3);
   expect(xml.match(/<w:color w:val="64748B"\/>/g)).toHaveLength(5);
+});
+
+describe('the stylesheet', () => {
+  const HTML =
+    '<p class="x">a</p><p id="y">b</p><p hidden class="z">c</p><p style="display:none">d</p><p class="m">e</p><p class="n">f</p><p class="x" style="display:block">g</p><p>h</p>';
+  const CSS =
+    '/* .w{} */ @charset "utf-8"; .x, p:not(.q)::before { display: none } #y { display: none !important } #y { display: block }' +
+    ' .z { display: block } @media print { .m { display: none } } @media screen { .n { display: none } }';
+
+  it.each([false, true])(
+    'hides in the DOCX what it hides in the HTML (review: %s)',
+    async review => {
+      fs.writeFileSync(at('x.css'), CSS);
+      const { ast } = await processLegalMarkdown(HTML.replace(/<p/g, '\n\n<p'), {});
+      const docx = await docxGenerator.generateDocx(ast, at('a.docx'), {
+        cssPath: at('x.css'),
+        includeHighlighting: review,
+      });
+      const shown = ['p|c', 'p|e', 'p|g', 'p|h'];
+      expect(await docxModel(docx)).toEqual(shown);
+      const blob = await generateDocxBuffer(HTML, CSS, { includeHighlighting: review });
+      expect(await docxModel(new Uint8Array(await blob.arrayBuffer()))).toEqual(shown);
+    }
+  );
+
+  it('a style of the document hides too', async () => {
+    const html = '<style>.s { display: none }</style><p class="s">a</p><p>b</p>';
+    expect(await docxModel(await docxGenerator.generateDocxFromHtml(html, at('a.docx')))).toEqual([
+      'p|b',
+    ]);
+  });
 });
 
 it('the colors of the review in the browser', async () => {
