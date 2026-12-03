@@ -111,10 +111,12 @@ describe('E2E: landscape pages', () => {
           await cliRun('doc.md', '--pdf-connector', name);
           const pages = await extractPdfLayout(at('doc.pdf'));
           expectSize(pages, turned(format));
-          for (const page of pages) {
-            // pdf.margin: 1in
-            expect(Math.abs(Math.min(...page.texts.map(t => t.x)) - 72)).toBeLessThan(3);
-          }
+        }
+        // One side asked for: it wins over the one of the default stylesheet
+        fs.writeFileSync(at('.legalmdrc.yaml'), 'pdf:\n  margin:\n    left: 1in\n');
+        await cliRun('doc.md', '--pdf-connector', name);
+        for (const page of await extractPdfLayout(at('doc.pdf'))) {
+          expect(Math.abs(Math.min(...page.texts.map(t => t.x)) - 72)).toBeLessThan(3);
         }
       }, 120000);
 

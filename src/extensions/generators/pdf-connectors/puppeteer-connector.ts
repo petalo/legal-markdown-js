@@ -40,6 +40,7 @@ export class PuppeteerConnector implements PdfConnector {
     await generator.generatePdfFromHtml(html, outputPath, {
       format: options.format,
       margin: options.margin,
+      givenMargin: options.givenMargin ?? {},
       landscape: options.landscape,
       headerTemplate,
       footerTemplate,

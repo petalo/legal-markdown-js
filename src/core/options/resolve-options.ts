@@ -35,6 +35,8 @@ export interface OptionSources<T extends ProcessingOptions = ProcessingOptions> 
   chosen?: Partial<Pick<ProcessingOptions, CommandKey>>;
   /** Defaults of the configuration. The library has none */
   config?: LegalMdConfig;
+  /** The sides of `pdf.margin` that a configuration file sets */
+  configuredMargin?: ProcessingOptions['givenPdfMargin'];
   /** What the document asks for, when it is honoured */
   commands?: ParsedCommands;
 }
@@ -144,6 +146,7 @@ export function resolveOptions<T extends ProcessingOptions>({
   given,
   chosen,
   config,
+  configuredMargin,
   commands = {},
 }: OptionSources<T>): ResolvedOptions<T> {
   const applicable = applicableCommands(commands, given);
@@ -168,6 +171,7 @@ export function resolveOptions<T extends ProcessingOptions>({
     if (processing.bracketedAsPending) options.bracketedAsPending ??= true;
     options.format ??= pdf.format;
     options.pdfConnector ??= pdf.connector;
+    options.givenPdfMargin ??= options.pdfMargin ?? configuredMargin;
     options.pdfMargin ??= pdf.margin;
   }
 

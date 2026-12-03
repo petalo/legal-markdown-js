@@ -103,6 +103,8 @@ export interface PdfGeneratorOptions extends HtmlGeneratorOptions {
     /** Left margin (e.g., '1cm', '0.5in') */
     left?: string;
   };
+  /** The sides of `margin` that win over those of the default stylesheet. Default: all */
+  givenMargin?: PdfGeneratorOptions['margin'];
   /** Whether to display header and footer */
   displayHeaderFooter?: boolean;
   /** HTML template for page headers */
@@ -166,6 +168,7 @@ function withPage(html: string, options: PdfGeneratorOptions, margin: PageMargin
     format: options.format || 'A4',
     landscape: options.landscape,
     margin,
+    givenMargin: options.givenMargin ?? options.margin,
   });
 }
 

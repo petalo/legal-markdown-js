@@ -76,7 +76,7 @@ import { groupByFormat } from './generated-files.js';
 import chalk from 'chalk';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getConfig } from '../config/index.js';
+import { getConfig, getConfiguredMargin } from '../config/index.js';
 
 /**
  * Options of a CLI run: what the command line or the interactive UI gives.
@@ -282,6 +282,7 @@ export class CliService {
       given: { ...this.options, output: outputPath, basePath: dir, source },
       chosen: this.options.chosen,
       config: getConfig(),
+      configuredMargin: getConfiguredMargin(),
       commands: force ? this.commandsFor(source, force.commands, outputPath) : undefined,
     });
 

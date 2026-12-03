@@ -76,6 +76,7 @@ async function searchIn(dir: string, searchPlaces: string[]): Promise<ProjectCon
 }
 
 let cachedConfig: LegalMdConfig | null = null;
+let configuredMargin: Partial<LegalMdConfig['pdf']['margin']> = {};
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -276,6 +277,12 @@ export async function loadConfig(): Promise<LegalMdConfig> {
   cachedConfig = validateConfig(withEnv);
   setRuntimeConfig(cachedConfig);
 
+  const { margin } = cachedConfig.pdf;
+  const files = [globalConfig, projectConfig].map(({ pdf }) => pdf?.margin ?? {});
+  configuredMargin = Object.fromEntries(
+    Object.entries(margin).filter(([side]) => files.some(file => side in file))
+  );
+
   return cachedConfig;
 }
 
@@ -295,6 +302,11 @@ export function getConfig(): LegalMdConfig {
   return cachedConfig ?? getRuntimeConfig();
 }
 
+/** The sides of `pdf.margin` that a configuration file sets: the others are defaults. */
+export function getConfiguredMargin(): Partial<LegalMdConfig['pdf']['margin']> {
+  return configuredMargin;
+}
+
 /**
  * Clear loaded configuration cache and reset runtime config to defaults.
  *
@@ -308,6 +320,7 @@ export function getConfig(): LegalMdConfig {
  */
 export function clearConfigCache(): void {
   cachedConfig = null;
+  configuredMargin = {};
   setRuntimeConfig(DEFAULT_CONFIG);
 }
 
