@@ -88,7 +88,7 @@ legal-md --version
 | `--to-markdown`                     | Write the processed Markdown to a file (`<name>.processed.md` without an output name) |
 | `--export-yaml`                     | Export metadata as YAML                                                               |
 | `--export-json`                     | Export metadata as JSON                                                               |
-| `--output-path <path>`, `-o <path>` | Specify output path for metadata                                                      |
+| `--output-path <path>`, `-o <path>` | Path of the metadata export: a directory, or a file (see below)                       |
 
 ### Format Generation
 
@@ -238,9 +238,26 @@ legal-md --export-yaml input.md output.md
 # Export metadata as JSON
 legal-md --export-json input.md output.md
 
-# Custom metadata output path
+# In a directory: ./metadata/metadata.json
 legal-md --export-json --output-path ./metadata input.md output.md
+
+# In a file
+legal-md --export-json -o input.json input.md output.md
+
+# Both formats: ./metadata/metadata.yaml and ./metadata/metadata.json
+legal-md --export-yaml --export-json -o ./metadata input.md output.md
 ```
+
+`--output-path` (`-o`) is only the path of the metadata export. The document goes to
+the second argument, or to stdout, and without `--export-yaml` or `--export-json`
+the option does nothing.
+
+- A path with no extension, with a final `/` or of a directory that exists is a
+  directory. The files are `metadata.yaml` and `metadata.json`, or the ones the
+  document names (`meta-yaml-output`, `meta-json-output`).
+- Any other path is the file of the format you export, and it wins over the name in
+  the document. With the two formats, or with the path of the document output, it is
+  an error: exit code 2, and nothing is written.
 
 ## Format Options
 

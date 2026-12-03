@@ -91,13 +91,13 @@ YAML types are kept: texts, numbers, booleans, lists, objects and `null`.
 
 ## Keys that configure the document
 
-| Key                                                          | Effect                                                                                                                                                                                        |
-| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `level-1` ... `level-9`                                      | The format of the header numbers of each level ([Headers](headers-numbering.md))                                                                                                              |
-| `level-one` ... `level-nine`, `level_one`...                 | The same keys, spelled out                                                                                                                                                                    |
-| `date-format`, `locale`                                      | How dates print, and the language of month names                                                                                                                                              |
-| `force_commands`                                             | Options the document asks for, honoured by the CLI ([Force commands](force-commands.md))                                                                                                      |
-| `title`, `author`, `description`, `date`, `lang`, `keywords` | What the HTML output puts in `<head>` and `<html lang>`: `author`, `description`, `date`, `keywords` as `<meta>`, `lang` as the language. The `<title>` is `--title`, or the name of the file |
+| Key                                                          | Effect                                                                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `level-1` ... `level-9`                                      | The format of the header numbers of each level ([Headers](headers-numbering.md))                                                                                                                              |
+| `level-one` ... `level-nine`, `level_one`...                 | The same keys, spelled out                                                                                                                                                                                    |
+| `date-format`, `locale`                                      | How dates print, and the language of month names                                                                                                                                                              |
+| `force_commands`                                             | Options the document asks for, honoured by the CLI ([Force commands](force-commands.md))                                                                                                                      |
+| `title`, `author`, `description`, `date`, `lang`, `keywords` | What the HTML output puts in `<head>` and `<html lang>`: `author`, `description`, `date`, `keywords` as `<meta>`, `lang` as the language. The `<title>` is `--title`, then `title`, then the name of the file |
 
 Everything else is data for the template. Only the keys of that table, and no others, change how
 the document is processed. In particular:

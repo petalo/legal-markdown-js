@@ -41,7 +41,8 @@ These are confined:
 - The stylesheet a document asks for in `force_commands`. A configured
   `paths.styles` is allowed too.
 - The metadata files named by `meta-yaml-output`, `meta-json-output` and
-  `meta-output-path`. The directory you give in `--output-path` is allowed too.
+  `meta-output-path`. The directory you give in `--output-path` is allowed too. A
+  file you give there replaces the name in the document.
 
 Symbolic links are resolved before the check, so a link inside the directory that
 points outside it is rejected.
@@ -100,8 +101,8 @@ library ignores them unless the caller passes `honorForceCommands`.
 
 A document cannot turn on the metadata export. Only `--export-yaml`,
 `--export-json` or the `exportMetadata` option of the library do. Once it is on,
-the document can choose the names of the files, inside the allowed directories,
-and replace files that exist there. It cannot replace itself.
+the document can choose the names of the files, inside the allowed directories
+and unless you give a file in `--output-path`, and replace files that exist there. It cannot replace itself.
 
 ## Configuration files run code
 
@@ -127,7 +128,7 @@ legal-md ~/Downloads/received/contract.md ./out.md
 ## Network access
 
 - A DOCX downloads every image that the document references by `http:` or
-  `https:` address, and a logo given as an address. The request is made from your
+  `https:` address. A DOCX and a PDF download a logo given as an address. The request is made from your
   machine and can reach internal hosts. Each download has a deadline of 10
   seconds; a failed one is skipped with a warning. Nothing turns it off.
 - A PDF is rendered by a browser, or by WeasyPrint, which download what the HTML

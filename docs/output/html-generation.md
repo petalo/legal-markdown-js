@@ -47,7 +47,8 @@ legal-md contract.md --html --css ./styles/contract.css
 legal-md contract.md --html --stdout
 ```
 
-`--html --stdout` prints the normal variant; no file is written.
+`--html --stdout` prints the normal variant, or the review variant with
+`--highlight` (also from `processing.highlight` or `force_commands`); no file is written.
 
 ## The Document
 
@@ -75,15 +76,15 @@ document:
 
 ### Title
 
-On the command line, the `<title>` is the name of the file (`contract` for
-`contract.md`), not the `title` of the front matter. `--title` sets it:
+The `<title>` is `--title`, then the `title` of the front matter, then the name of
+the file (`contract` for `contract.md`):
 
 ```bash
 legal-md contract.md --html --title "Service Agreement" --stdout
 ```
 
-In the API, `title` is used first, then the `title` of the front matter, then
-`Legal Document`.
+In the API, the last one is `Legal Document`, because there is no file name. The
+value is escaped, and an empty one counts as absent.
 
 ### Metadata in the head
 
@@ -181,8 +182,8 @@ Code is escaped. HTML that you write in the document is kept as written.
 directory, or to `paths.styles` when that is set. An unreadable stylesheet is
 reported as an error, so the file you got did use it.
 
-**The title is the file name.** That is how the CLI names the page. Pass
-`--title`.
+**The title is the file name.** The document has no `title` in the front matter. Add
+it, or pass `--title`.
 
 **A `{{field}}` is printed as is.** The field has no value; the CLI says so with
 `[WARN] 1 unresolved field: client.email`. Use `--strict` to make it fail.

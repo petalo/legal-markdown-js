@@ -520,6 +520,11 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   stylesheet does not ask for a logo from the network.
 - The Markdown that is written next to an HTML, PDF or DOCX is indented by level, unless
   `--no-indent`. 4.x wrote it flat.
+- The title of the HTML, PDF and DOCX is `--title`, then the `title` of the frontmatter, then the
+  name of the file, also in the interactive UI. The command of 4.x never read the frontmatter.
+- The PDF of the command prints the logo of `--logo-filename`, with every connector. 4.x printed it
+  only from the library with `puppeteer`.
+- `--html --stdout --highlight` prints the highlighted variant, without writing a file.
 
 <!-- file: contract.md -->
 
@@ -603,6 +608,36 @@ legal-md link.md --html
 file has: link.html | <p>A <a href="javascript:alert(1)">x</a> B</p>
 file has: link.html | <p>C <a href="javascript:alert(1)">x</a> D</p>
 file has: link.html | <p>E [x](javascript:alert(1)) F</p>
+```
+
+The title of the frontmatter and the highlighted variant on stdout:
+
+<!-- file: titled.md -->
+
+```markdown
+---
+title: Services Agreement
+client: Acme
+---
+
+Services for {{client}}.
+```
+
+```bash
+legal-md titled.md --html --stdout --highlight
+```
+
+```text
+output has: <title>Services Agreement</title>
+output has: data-field="client"
+```
+
+```bash
+legal-md titled.md --html --stdout --title titled
+```
+
+```text
+output has: <title>titled</title>
 ```
 
 ## 2. Changes that stop with an error
@@ -1051,6 +1086,78 @@ output has: Shared clause.
 An output path with a directory is respected, relative to the cwd, and the directories are created;
 4.x put the file in `paths.output` (`DEFAULT_OUTPUT_DIR`) when it was set. `paths.input` and
 `paths.output` apply only to names without a directory.
+
+A logo of a PDF (`--logo-filename`) outside `paths.images`, the directory of the document and the
+allowed roots is an error, in the command and in the library, as it is in a DOCX. 4.x read it from
+anywhere.
+
+<!-- file: logo/x.css -->
+
+```css
+:root {
+  --logo-filename: ../logo.png;
+}
+```
+
+<!-- file: logo/doc.md -->
+
+```markdown
+Text.
+```
+
+```bash
+legal-md logo/doc.md logo/doc.pdf --pdf --css logo/x.css
+```
+
+```text
+exit 3
+output has: --import-root
+```
+
+The path of `--output-path` (`-o`), or of `exportPath` in the library, is the one that is written.
+4.x used it for the YAML only: `--export-json -o x.json` wrote `metadata.json`, and with
+`--export-yaml --export-json` only the YAML was written. Now the two formats are written, a file wins
+over the `meta-json-output` or `meta-yaml-output` of the document, and one file for the two formats,
+or for the export and the document, is a usage error. An existing directory is a directory, also
+with a dot in its name.
+
+<!-- file: meta.md -->
+
+```markdown
+---
+title: Services
+meta-json-output: other.json
+---
+
+Text.
+```
+
+```bash
+legal-md meta.md out.md --export-json -o x.json
+```
+
+```text
+file: x.json
+file has: x.json | Services
+```
+
+```bash
+legal-md meta.md out.md --export-yaml --export-json -o exported
+```
+
+```text
+file: exported/metadata.yaml
+file: exported/other.json
+```
+
+```bash
+legal-md meta.md out.md --export-yaml --export-json -o x.json
+```
+
+```text
+exit 2
+output has: Give a directory
+```
 
 ### 4.2 Chrome and PDF
 
