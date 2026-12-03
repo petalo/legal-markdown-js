@@ -48,7 +48,7 @@ The source map describes the assembled text. A step that adds or removes lines (
 
 ### 5. Scan the optional clauses
 
-`translateClauses` (`src/core/pipeline/optional-clauses.ts`) finds `[text]{condition}` and `[{{key}}text]` with a linear scan over a stack of brackets, with no regular expression over the whole text, and writes each as a block of the template. A `[` without pair in front of a clause is checked against the blocks of the text (`src/core/pipeline/unpaired-brackets.ts`): an error when it has cut the clause, a warning when it may have.
+`translateClauses` (`src/core/pipeline/optional-clauses.ts`) finds `[text]{condition}` and `[{{key}}text]` with a linear scan over a stack of brackets, with no regular expression over the whole text, and writes each as a block of the template. A `[` without pair in front of a clause is checked against the blocks of the text (`src/core/pipeline/unpaired-brackets.ts`): an error when it has cut the clause, a warning when it may have. A `]{condition}` that has no `[` left is checked in the same way.
 
 ### 6. One template pass
 

@@ -607,16 +607,17 @@ Error (exit 6): @import
 
 ### 2.2 Templates
 
-| Document                                                                                                                                        | 4.x                                                                            | 5.0                                                          |
-| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------ |
-| A key of a cross-reference defined twice                                                                                                        | numbered both headers                                                          | exit 6 naming the two lines                                  |
-| A `[` with no pair in front of an optional clause in the same paragraph, or one that starts a paragraph and has the form of a clause of several | dropped text without a message                                                 | exit 6; write `\[` for a bracket that is text                |
-| A clause whose condition cannot be evaluated                                                                                                    | removed its text                                                               | exit 6                                                       |
-| A chained comparison, `a > b > c`, in a block or in a clause                                                                                    | compared `true` or `false` with `c` in a block; removed the text of the clause | exit 6; write `a > b && b > c` (`(a > b) == c` is as before) |
-| A condition that is not one expression, an unknown helper, a partial, an inline helper used as a block                                          | ran or not depending on the branch that was taken                              | exit 6, also in a branch that does not run                   |
-| Arithmetic with a text that is not a number                                                                                                     | printed `NaN`                                                                  | exit 6                                                       |
-| An ambiguous number such as `"1.500"`                                                                                                           | read it as 1.5                                                                 | exit 6                                                       |
-| `formatDate` with a format that has no date token                                                                                               | printed the format                                                             | exit 6 (exit 5 in the frontmatter)                           |
+| Document                                                                                                                                                                      | 4.x                                                                            | 5.0                                                          |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| A key of a cross-reference defined twice                                                                                                                                      | numbered both headers                                                          | exit 6 naming the two lines                                  |
+| A `[` with no pair in front of an optional clause in the same paragraph, or one that starts a paragraph and has the form of a clause of several                               | dropped text without a message                                                 | exit 6; write `\[` for a bracket that is text                |
+| A `]{condition}` with no `[` left for it, after another bracket or clause that is closed in the same paragraph, or after one that starts a paragraph when it ends a later one | printed the text and `]{condition}`                                            | exit 6; write `\]` for a bracket that is text                |
+| A clause whose condition cannot be evaluated                                                                                                                                  | removed its text                                                               | exit 6                                                       |
+| A chained comparison, `a > b > c`, in a block or in a clause                                                                                                                  | compared `true` or `false` with `c` in a block; removed the text of the clause | exit 6; write `a > b && b > c` (`(a > b) == c` is as before) |
+| A condition that is not one expression, an unknown helper, a partial, an inline helper used as a block                                                                        | ran or not depending on the branch that was taken                              | exit 6, also in a branch that does not run                   |
+| Arithmetic with a text that is not a number                                                                                                                                   | printed `NaN`                                                                  | exit 6                                                       |
+| An ambiguous number such as `"1.500"`                                                                                                                                         | read it as 1.5                                                                 | exit 6                                                       |
+| `formatDate` with a format that has no date token                                                                                                                             | printed the format                                                             | exit 6 (exit 5 in the frontmatter)                           |
 
 ```markdown
 l. |same| One
@@ -646,6 +647,40 @@ A \[ stray bracket before [an optional clause]{x} here.
 
 ```text
 A \[ stray bracket before an optional clause here.
+```
+
+```markdown
+A [clause with a stray ] bracket]{x} here.
+```
+
+```text
+Error (exit 6): has no pair: another "]" closes the bracket
+```
+
+```markdown
+---
+x: 1
+y: 1
+---
+
+[One]{x} and the second one without its bracket]{y}.
+```
+
+```text
+Error (exit 6): has no pair: another "]" closes the bracket
+```
+
+```markdown
+---
+x: 1
+y: 1
+---
+
+A [clause with a stray \] bracket]{x} here. [One]{x} and [the second one]{y}.
+```
+
+```text
+A clause with a stray ] bracket here. One and the second one.
 ```
 
 ```markdown

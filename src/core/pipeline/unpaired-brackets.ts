@@ -15,6 +15,12 @@
  * A bracket that a `]` of another block closes, with no condition, is an error with a
  * clause of its own block, unless the bracket opens it; the rest is a warning.
  *
+ * The mirror of it is `A [one ] two]{x} B`: the first `]` closes the bracket, and the
+ * `]{x}` that has no `[` left applies its condition to nothing. It is an error when a
+ * bracket, or a clause, that has been closed before starts in the same block; an error
+ * too when one opens a block and the `]{x}` ends a later one; and a warning with any
+ * other of an earlier block. Links, references, notes and tasks are not such brackets.
+ *
  * Brackets in code, in HTML tags and comments, and in the address of a link do not count.
  *
  * @module core/pipeline/unpaired-brackets
@@ -29,6 +35,16 @@ export interface LooseBracket {
   position: number;
   /** Where the `]` that closes it is, if there is one */
   close?: number;
+}
+
+/** A `]{condition}` without `[`. */
+export interface StrayEnd {
+  /** Where the `]` is */
+  position: number;
+  /** Where the condition ends */
+  end: number;
+  /** How many brackets had been closed before it */
+  pairsBefore: number;
 }
 
 /** Where a clause starts, and where its last character ends. */
@@ -61,7 +77,7 @@ export function checkLooseBrackets(
 
   const blocks = new Blocks(
     text,
-    candidates.map(({ position }) => position)
+    candidates.map(({ position }) => [position, 'x'])
   );
   const lineAt = lineCounter(text);
   const warnings: string[] = [];
@@ -88,12 +104,7 @@ export function checkLooseBrackets(
       }
     }
 
-    const at = (offset: number): string => {
-      const end = text.indexOf('\n', offset);
-      const line = text.slice(offset, end < 0 ? undefined : Math.min(end, offset + SHOWN + 1));
-      const shown = line.length > SHOWN ? `${line.slice(0, SHOWN)}...` : line;
-      return `"${restore(shown)}"`;
-    };
+    const at = (offset: number): string => show(text, offset, restore);
     const message =
       `${locate(lineAt(position))}: the bracket of ${at(position)} has no pair` +
       (close === undefined ? '' : ' in its paragraph') +
@@ -106,7 +117,78 @@ export function checkLooseBrackets(
   return warnings;
 }
 
+/**
+ * Checks the ends of a clause that have no bracket left.
+ *
+ * @param text - Text with its literal parts masked
+ * @param strays - In order
+ * @param pairs - Where the closed brackets start, in the order they are closed
+ * @param unpaired - Where every bracket without pair is
+ * @param locate - Names a 1-based line of the text
+ * @param restore - Puts the literal parts of a text back
+ * @returns The warnings, in order
+ * @throws {TemplateError} When a condition has certainly lost its clause
+ */
+export function checkStrayEnds(
+  text: string,
+  strays: StrayEnd[],
+  pairs: number[],
+  unpaired: number[],
+  locate: (line: number) => string,
+  restore: (text: string) => string
+): string[] {
+  const candidates = strays.filter(({ pairsBefore }) => pairsBefore > 0);
+  if (candidates.length === 0) return [];
+
+  const ends = new Set(candidates.map(({ position }) => position));
+  const blocks = new Blocks(
+    text,
+    // An address in the text ends at a `<`, as it does at the end of a clause
+    unpaired.sort((a, b) => a - b).map(position => [position, ends.has(position) ? '<' : 'x']),
+    true
+  );
+  const lineAt = lineCounter(text);
+  const warnings: string[] = [];
+  // The last bracket of each block, the last one that opens a block, and the last one
+  const lastOf = new Map<number, number>();
+  let lastStart: number | undefined;
+  let last: number | undefined;
+  let read = 0;
+
+  for (const { position, end, pairsBefore } of candidates) {
+    for (; read < pairsBefore; read++) {
+      const pair = pairs[read];
+      if (blocks.isIgnored(pair)) continue;
+      last = pair;
+      lastOf.set(blocks.at(pair), pair);
+      if (blocks.isStart(pair)) lastStart = pair;
+    }
+    if (blocks.isIgnored(position)) continue;
+
+    const cut = lastOf.get(blocks.at(position)) ?? (blocks.isEnd(end) ? lastStart : undefined);
+    const pair = cut ?? last;
+    if (pair === undefined) continue;
+
+    const message =
+      `${locate(lineAt(position))}: the bracket of ${show(text, position, restore)} has no pair: ` +
+      `another "]" closes the bracket of ${show(text, pair, restore)} ` +
+      `(${locate(lineAt(pair))}) before it, so the condition applies to nothing; ` +
+      'write "\\]" for a bracket that is plain text';
+    if (cut !== undefined) throw new TemplateError(message);
+    warnings.push(message);
+  }
+  return warnings;
+}
+
 const SHOWN = 30;
+
+/** The text at a position, for a message. */
+function show(text: string, position: number, restore: (text: string) => string): string {
+  const end = text.indexOf('\n', position);
+  const line = text.slice(position, end < 0 ? undefined : Math.min(end, position + SHOWN + 1));
+  const shown = line.length > SHOWN ? `${line.slice(0, SHOWN)}...` : line;
+  return `"${restore(shown)}"`;
+}
 
 /** Finds the first range that starts after a position; the positions go up. */
 function follower(ranges: ClauseRange[]): (position: number) => ClauseRange | undefined {
@@ -139,6 +221,8 @@ const FLOW = new Set([
   ...['paragraph', 'heading', 'tableCell', 'code', 'html', 'definition', 'thematicBreak'],
   ...['listItem', 'blockquote', 'footnoteDefinition'],
 ]);
+const IGNORED = new Set(['code', 'inlineCode', 'definition', 'image']);
+const LINKS = new Set(['link', 'linkReference', 'imageReference']);
 const TEXT_BLOCKS = new Set(['paragraph', 'heading', 'tableCell']);
 
 /** A line with a legal header; its clause may start before it. */
@@ -154,15 +238,15 @@ const BLOCK_PREFIX =
 const MAX_PREFIX = 200;
 
 /** Brackets without pair are no Markdown, and reading many of them is slow. */
-function withoutBrackets(text: string, brackets: number[]): string {
+function withoutBrackets(text: string, brackets: [position: number, instead: string][]): string {
   const pieces: string[] = [];
   let position = 0;
-  for (const bracket of brackets) {
-    pieces.push(text.slice(position, bracket));
+  for (const [bracket, instead] of brackets) {
+    pieces.push(text.slice(position, bracket), instead);
     position = bracket + 1;
   }
   pieces.push(text.slice(position));
-  return pieces.join('x');
+  return pieces.join('');
 }
 
 /** The blocks of a text. */
@@ -175,7 +259,10 @@ class Blocks {
 
   constructor(
     private readonly text: string,
-    brackets: number[]
+    /** The brackets that are no Markdown, in order, and what to read instead */
+    brackets: [position: number, instead: string][],
+    /** Whether the text of the links and the references is ignored too */
+    ignoreLinks = false
   ) {
     const edges = new Set<number>();
     const ignored: [number, number][] = [];
@@ -187,7 +274,7 @@ class Blocks {
       const isFlow = FLOW.has(node.type) && !(parent && TEXT_BLOCKS.has(parent.type));
       if (isFlow) edges.add(start).add(end);
 
-      if (['code', 'inlineCode', 'definition', 'image'].includes(node.type)) {
+      if (IGNORED.has(node.type) || (ignoreLinks && LINKS.has(node.type))) {
         ignored.push([start, end]);
       } else if (node.type === 'html') {
         for (const { 0: markup, index } of text.slice(start, end).matchAll(HTML_MARKUP)) {

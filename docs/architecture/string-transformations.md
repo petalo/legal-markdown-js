@@ -44,7 +44,7 @@ The scanner goes through the text once with a stack of open brackets: a `]` clos
 - a footnote (`[^1]{x}`)
 - the box of a task item (`- [ ]{x}`)
 
-A `[` that stays open in front of a clause may have cut it: `checkLooseBrackets` (`src/core/pipeline/unpaired-brackets.ts`) parses the text once, only when there is such a bracket, and throws `TemplateError` when both are in the same block or the bracket has the form of a clause of several blocks. In the other cases it is a warning.
+A `[` that stays open in front of a clause may have cut it: `checkLooseBrackets` (`src/core/pipeline/unpaired-brackets.ts`) parses the text once, only when there is such a bracket, and throws `TemplateError` when both are in the same block or the bracket has the form of a clause of several blocks. In the other cases it is a warning. `checkStrayEnds` does the same with a `]{condition}` that has no `[` left, after a bracket that is closed.
 
 Each clause becomes the block `{{#__lmClause ...}}...{{/__lmClause}}` (the helper name is `CLAUSE_HELPER`). The condition is the one that `{{#if}}` evaluates, so there is a single evaluator: comparisons, `&&`, `||` and helper calls in parentheses work the same way in both. A condition that cannot be evaluated throws `TemplateError` with the file and line of the clause, found through the source map. `--no-clauses` skips this step.
 
