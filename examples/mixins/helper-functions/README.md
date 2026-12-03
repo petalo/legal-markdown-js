@@ -57,5 +57,5 @@ The call syntax `{{helper(arg1, arg2)}}` is not supported.
 
 ## 💡 Learn more
 
-- [Helpers Reference](../../../docs/features/helpers-reference.md) - Complete
-  reference with 30+ helpers
+- [Helpers](../../../docs/helpers/README.md) - Every helper, with its arguments
+  and what it prints

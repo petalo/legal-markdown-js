@@ -161,6 +161,20 @@ describe('docs: CLI invocations and template examples', () => {
     expect(unknown).toEqual([]);
   });
 
+  it('documents no npm command that npm 11 (the one of Node 24) no longer has', () => {
+    // `npm bin` was removed in npm 9: `npm prefix -g` gives the global prefix
+    const found = blocks
+      .filter(block => SHELL_LANGS.has(block.lang))
+      .flatMap(block =>
+        block.body
+          .split('\n')
+          .map((text, i) => ({ text, line: block.line + 1 + i, file: block.file }))
+          .filter(({ text }) => /\bnpm\s+bin\b/.test(text))
+          .map(({ file, line }) => `${file}:${line} npm bin`)
+      );
+    expect(found).toEqual([]);
+  });
+
   it('every template example processes without error', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'docs-examples-'));
     const failures: string[] = [];
