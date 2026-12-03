@@ -29,22 +29,22 @@ const CASES: [string, string, string[]][] = [
   [
     'the nested one starts again in every item',
     '1. a\n   1. b\n   2. c\n2. d\n   1. e\n3. f\n',
-    ['1. a', 'a. b', 'b. c', '2. d', 'a. e', '3. f'],
+    ['1. a', '1. b', '2. c', '2. d', '1. e', '3. f'],
   ],
   [
     'the nested one starts where it says',
     '1. a\n\n   4. b\n   5. c\n\n2. d\n',
-    ['1. a', 'd. b', 'e. c', '2. d'],
+    ['1. a', '4. b', '5. c', '2. d'],
   ],
   [
     'five levels',
     '1. a\n   1. b\n      1. c\n         1. d\n            1. e\n            2. f\n2. g\n   1. h\n      1. i\n',
-    ['1. a', 'a. b', 'i. c', '1. d', 'a. e', 'b. f', '2. g', 'a. h', 'i. i'],
+    ['1. a', '1. b', '1. c', '1. d', '1. e', '2. f', '2. g', '1. h', '1. i'],
   ],
   [
     'bullets in between and around',
     '1. a\n   - b\n     1. c\n     2. d\n   - e\n     1. f\n2. g\n\n- h\n  1. i\n- j\n  1. k\n',
-    ['1. a', '◦ b', 'i. c', 'ii. d', '◦ e', 'i. f', '2. g', '• h', 'a. i', '• j', 'a. k'],
+    ['1. a', '◦ b', '1. c', '2. d', '◦ e', '1. f', '2. g', '• h', '1. i', '• j', '1. k'],
   ],
   [
     'quotes',
@@ -54,9 +54,13 @@ const CASES: [string, string, string[]][] = [
   [
     'a quote inside an item',
     '1. a\n\n   > 1. b\n   > 2. c\n\n2. d\n',
-    ['1. a', 'a. b', 'b. c', '2. d'],
+    ['1. a', '1. b', '2. c', '2. d'],
   ],
-  ['an indented paragraph does not split it', '1. a\n\n   more\n\n2. b\n', ['1. a  more', '2. b']],
+  [
+    'an indented paragraph does not split it',
+    '1. a\n\n   more\n\n2. b\n',
+    ['1. a  more', '2. b'],
+  ],
   ['a paragraph splits it', '1. a\n\nmore\n\n2. b\n', ['1. a', 'more', '2. b']],
   ['a comment splits it, as in HTML', '1. a\n\n<!-- x -->\n\n1. b\n', ['1. a', '1. b']],
   ['a comment inside an item does not', '1. a <!-- x -->\n2. b\n', ['1. a', '2. b']],
@@ -92,7 +96,6 @@ describe('Markdown', () => {
   });
 
   it('the same values as the HTML', async () => {
-    // Only the values: the DOCX writes a. and i. in the nested levels
     const source = CASES.map(([, text]) => text.replace(/^---[^]*?\n---\n/, '')).join(
       '\n\nEnd.\n\n'
     );
@@ -104,10 +107,8 @@ describe('Markdown', () => {
         (li.parentElement as HTMLOListElement).start + [...li.parentElement!.children].indexOf(li)
     );
     const inDocx = (await docxLines(fs.readFileSync(at('b.docx')))).flatMap(line => {
-      const marker = /^(\w+)\. /.exec(line)?.[1];
-      if (marker === undefined) return [];
-      if (/^\d/.test(marker)) return [Number(marker)];
-      return [/^i+$/.test(marker) ? marker.length : marker.charCodeAt(0) - 96];
+      const marker = /^(\d+)\. /.exec(line)?.[1];
+      return marker === undefined ? [] : [Number(marker)];
     });
     expect(inDocx).toEqual(inHtml);
   });
@@ -176,13 +177,32 @@ describe('HTML', () => {
     [
       'nested in a division of an item',
       `<ol><li>x<div><ol>${li('y')}</ol></div></li><li>z</li></ol>`,
-      ['1. x', 'a. y', '2. z'],
+      ['1. x', '1. y', '2. z'],
     ],
     ['beyond the last level', '<ol><li>x'.repeat(11) + `<li>y` + '</ol>'.repeat(11), []],
   ])('%s', async (name, html, expected) => {
     const got = await lines(html);
     if (expected.length) expect(got).toEqual(expected);
     else expect(got, name).toHaveLength(12);
+  });
+
+  it.each<[string, string, string[]]>([
+    ['a', '<ol type="a" start="26">', ['z.', 'aa.', 'ab.']],
+    ['A', '<ol type="A" start="52">', ['AZ.', 'BA.', 'BB.']],
+    ['after zz', '<ol type="a" start="701">', ['zy.', 'zz.', 'aaa.']],
+    ['i', '<ol type="i" start="3998">', ['mmmcmxcviii.', 'mmmcmxcix.', '4000.']],
+    ['I', '<ol type="I" start="49">', ['XLIX.', 'L.', 'LI.']],
+    ['reversed', '<ol type="a" reversed start="28">', ['ab.', 'aa.', 'z.']],
+  ])('letters and Roman numbers: %s', async (_name, ol, expected) => {
+    expect(await lines(`${ol}${li('x', 'x', 'x')}</ol>`)).toEqual(expected.map(m => `${m} x`));
+  });
+
+  it('a type of its own in its level only, also from the stylesheet', async () => {
+    const nested = (type: string) =>
+      `<ol${type}><li>x<ol><li>y<ol style="list-style-type: upper-roman">${li('z')}</ol></li></ol></li></ol>`;
+    expect(await lines(nested(' type="a"'))).toEqual(['a. x', '1. y', 'I. z']);
+    fs.writeFileSync(at('x.css'), 'ol { list-style-type: lower-alpha }');
+    expect(await lines(nested(''), at('x.css'))).toEqual(['a. x', 'a. y', 'I. z']);
   });
 
   it('the type of the stylesheet, and over the attribute', async () => {

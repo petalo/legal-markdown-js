@@ -66,10 +66,38 @@ const LAST_LEVEL = 8;
 
 interface OrderedRun {
   style: OrderedListStyle;
-  /** Whether the HTML asks for `style` at this level, and not the stylesheet for the list */
-  explicit: boolean;
+  /** Letters that come before the one that Word counts */
+  prefix: string;
   level: number;
   start: number;
+}
+
+/** The letters of a number as HTML writes them: after z, aa and ab. */
+function letters(value: number): string {
+  let text = '';
+  for (let rest = value; rest > 0; rest = Math.floor((rest - 1) / 26)) {
+    text = String.fromCharCode(97 + ((rest - 1) % 26)) + text;
+  }
+  return text;
+}
+
+/**
+ * How Word writes the number that HTML does. After z, Word goes on with aa, bb and cc: all
+ * the letters but the last are text. HTML has no letters below 1, nor Roman numbers below
+ * 1 and over 3999.
+ */
+function numbered(style: OrderedListStyle, number: number): Omit<OrderedRun, 'level'> {
+  const roman = style === 'lowerRoman' || style === 'upperRoman';
+  if (style === 'decimal' || number < 1 || (roman && number > 3999)) {
+    return { style: 'decimal', prefix: '', start: number };
+  }
+  if (roman) return { style, prefix: '', start: number };
+  const prefix = letters(Math.floor((number - 1) / 26));
+  return {
+    style,
+    prefix: style === 'upperLetter' ? prefix.toUpperCase() : prefix,
+    start: ((number - 1) % 26) + 1,
+  };
 }
 
 /**
@@ -826,21 +854,11 @@ async function listToParagraphs(
     let numbering: { reference: string } | undefined;
     if (!hideMarkers && !liHideMarker) {
       if (ordered) {
-        const given = givenOrderedStyle(li, stylesheetStyle) ?? listStyle;
-        // Below 1 there are no letters or Roman numbers
-        const style = given && number < 1 ? 'decimal' : given;
-        const key = style ?? '';
+        const style = givenOrderedStyle(li, stylesheetStyle) ?? listStyle ?? stylesheetStyle;
+        const run = { ...numbered(style, number), level };
+        const key = `${run.style} ${run.prefix}`;
         if (current?.key !== key || current.next !== number) {
-          current = {
-            key,
-            next: number,
-            ...options.numbering.orderedRun({
-              style: style ?? stylesheetStyle,
-              explicit: style !== undefined,
-              level,
-              start: number,
-            }),
-          };
+          current = { key, next: number, ...options.numbering.orderedRun(run) };
         }
         current.next += 1;
         numbering = { reference: current.reference };
@@ -1361,22 +1379,6 @@ export async function convertHtmlToDocxBlocks(
   return nodesToBlocks($, rootNodes, { ...options, anchors: findAnchors($, options.numbering) });
 }
 
-function orderedLevelSequence(style: OrderedListStyle): NumberingLevelFormat[] {
-  switch (style) {
-    case 'lowerLetter':
-      return [LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN, LevelFormat.DECIMAL];
-    case 'upperLetter':
-      return [LevelFormat.UPPER_LETTER, LevelFormat.UPPER_ROMAN, LevelFormat.DECIMAL];
-    case 'lowerRoman':
-      return [LevelFormat.LOWER_ROMAN, LevelFormat.LOWER_LETTER, LevelFormat.DECIMAL];
-    case 'upperRoman':
-      return [LevelFormat.UPPER_ROMAN, LevelFormat.UPPER_LETTER, LevelFormat.DECIMAL];
-    case 'decimal':
-    default:
-      return [LevelFormat.DECIMAL, LevelFormat.LOWER_LETTER, LevelFormat.LOWER_ROMAN];
-  }
-}
-
 function bulletSequence(style: BulletListStyle): string[] {
   switch (style) {
     case 'circle':
@@ -1406,17 +1408,13 @@ export function createDefaultNumbering(
   }
 
   const orderedConfigs = [...(numbering?.definitions ?? [])].map(([reference, run]) => {
-    const sequence = orderedLevelSequence(run.style);
     const own = Math.min(run.level, LAST_LEVEL);
     return {
       reference,
       levels: Array.from({ length: 9 }, (_entry, level) => ({
         level,
-        format:
-          run.explicit && level === own
-            ? ORDERED_FORMATS[run.style]
-            : sequence[level % sequence.length],
-        text: `%${level + 1}.`,
+        format: ORDERED_FORMATS[run.style],
+        text: `${level === own ? run.prefix : ''}%${level + 1}.`,
         alignment: AlignmentType.LEFT,
         ...(level === own ? { start: run.start } : {}),
       })),
