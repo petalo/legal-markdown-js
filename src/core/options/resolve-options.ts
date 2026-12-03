@@ -44,6 +44,8 @@ export interface ResolvedOptions<T extends ProcessingOptions = ProcessingOptions
   options: T;
   /** The flags of `commands` that change something in this run */
   applied: string[];
+  /** The flags of `commands` about an output that this run does not write, with the reason */
+  unused: string[];
   /** One message for each option of the caller that `commands` replaces */
   overridden: string[];
 }
@@ -77,6 +79,24 @@ function applicableCommands(
         value !== undefined && (hasConsumer[key as keyof ParsedCommands] ?? true) === true
     )
   );
+}
+
+/** What the commands about an output ask of it. */
+const NEEDED_OUTPUT: Partial<Record<CommandKey, string>> = {
+  css: 'no HTML, PDF or DOCX output',
+  title: 'no HTML, PDF or DOCX output',
+  format: 'no PDF or DOCX output',
+  landscape: 'no PDF or DOCX output',
+};
+
+/** The commands that would be lost without a word. A name has nothing to lose. */
+function describeUnused(commands: ParsedCommands, applicable: Partial<ParsedCommands>): string[] {
+  return Object.entries(commands).flatMap(([name, value]) => {
+    const key = name as CommandKey;
+    const reason = NEEDED_OUTPUT[key];
+    const isLost = value !== undefined && reason && applicable[key] === undefined;
+    return isLost ? [`${COMMAND_FLAGS[key]} (${reason})`] : [];
+  });
 }
 
 /** A value for a message: the document's cannot add lines or control the terminal. */
@@ -164,6 +184,7 @@ export function resolveOptions<T extends ProcessingOptions>({
   return {
     options: options as T,
     applied: Object.keys(applicable).map(key => COMMAND_FLAGS[key as keyof ParsedCommands]),
+    unused: describeUnused(commands, applicable),
     overridden: describeOverridden(applicable, { ...given, ...chosen }),
   };
 }

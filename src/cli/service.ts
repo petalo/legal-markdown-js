@@ -124,6 +124,8 @@ interface Run {
 
 /** Input formats that look like text and would pass through unprocessed. */
 const UNSUPPORTED_EXTENSIONS = new Set(['.tex', '.rst']);
+/** What debug mode says before a document is processed. */
+const USING_PROCESSOR = 'Using remark-based processor';
 /** Formats that Markdown is never written as. */
 const BINARY_EXTENSION = /\.(?:pdf|docx)$/i;
 
@@ -145,6 +147,8 @@ const BINARY_EXTENSION = /\.(?:pdf|docx)$/i;
  */
 export class CliService {
   private options: CliOptions;
+  /** Debug messages: asked for by the user or, once it is read, by the document */
+  private verbose = false;
   /** Fields the last processed document left unresolved */
   private unresolvedFields: string[] = [];
 
@@ -155,6 +159,11 @@ export class CliService {
    */
   constructor(options: CliOptions = {}) {
     this.options = options;
+  }
+
+  /** Whether the run is in debug mode, the document's `force_commands` included */
+  public get debug(): boolean {
+    return Boolean(this.options.debug) || this.verbose;
   }
 
   /**
@@ -189,8 +198,15 @@ export class CliService {
    * @throws {LegalMarkdownError} When processing fails
    */
   public async processFile(inputPath: string, outputPath?: string): Promise<RunResult> {
-    this.log(`Processing file: ${inputPath}`, 'info');
-    return this.execute(this.prepareFile(inputPath, outputPath));
+    this.verbose = Boolean(this.options.verbose);
+    const processing = `Processing file: ${inputPath}`;
+    this.log(processing, 'info');
+    const run = this.prepareFile(inputPath, outputPath);
+    if (run.options.debug && !this.verbose) {
+      this.verbose = true;
+      this.log(processing, 'info');
+    }
+    return this.execute(run);
   }
 
   /**
@@ -203,7 +219,9 @@ export class CliService {
    */
   public async processStdin(content: string, outputPath?: string): Promise<RunResult> {
     const dir = this.options.basePath ?? process.cwd();
-    return this.execute(this.prepare({ name: 'stdin', text: content }, dir, outputPath));
+    const run = this.prepare({ name: 'stdin', text: content }, dir, outputPath);
+    this.verbose = Boolean(this.options.verbose || run.options.debug);
+    return this.execute(run);
   }
 
   /**
@@ -260,7 +278,7 @@ export class CliService {
     const honored = !this.options.autoPopulateHeaders && this.options.honorForceCommands !== false;
     const force = honored ? readForceCommands(metadata ?? {}) : null;
 
-    const { options, applied, overridden } = resolveOptions<CliOptions>({
+    const { options, applied, unused, overridden } = resolveOptions<CliOptions>({
       given: { ...this.options, output: outputPath, basePath: dir, source },
       chosen: this.options.chosen,
       config: getConfig(),
@@ -276,7 +294,7 @@ export class CliService {
       dir,
       options,
       applied,
-      ignored: force?.ignored ?? [],
+      ignored: [...(force?.ignored ?? []), ...unused],
       overridden,
       outputDir,
       baseName,
@@ -440,22 +458,18 @@ export class CliService {
   }
 
   private async executeMarkdown(run: Run): Promise<RunResult> {
-    this.log('Using remark-based processor', 'info');
+    this.log(USING_PROCESSOR, 'info');
     // Already resolved: the processor must not apply the document's commands again
     const result = await processLegalMarkdown(run.source.text, {
       ...run.options,
       honorForceCommands: false,
     });
+    this.logMetadata(result.metadata);
 
     const files = this.deliverMarkdown(run, result.content);
     if (result.exportedFiles && result.exportedFiles.length > 0) {
       this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'success');
       files.push(...result.exportedFiles);
-    }
-
-    if (result.metadata && this.options.verbose) {
-      this.log('Metadata:', 'info');
-      console.error(JSON.stringify(result.metadata, null, 2));
     }
 
     this.unresolvedFields = result.unresolvedFields ?? [];
@@ -475,6 +489,12 @@ export class CliService {
     return markdownPath ? [markdownPath] : [];
   }
 
+  private logMetadata(metadata: Record<string, unknown>): void {
+    if (!this.verbose) return;
+    this.log('Metadata:', 'info');
+    console.error(JSON.stringify(metadata, null, 2));
+  }
+
   /**
    * Logs messages with appropriate styling and prefixes
    *
@@ -484,7 +504,7 @@ export class CliService {
    * @returns {void}
    */
   private log(message: string, level: 'info' | 'success' | 'warn' | 'error' = 'info'): void {
-    if (!this.options.verbose && level === 'info') return;
+    if (!this.verbose && level === 'info') return;
     if (this.options.silent && level === 'success') return;
 
     const colors = {
@@ -542,6 +562,8 @@ export class CliService {
       ? resolveDocumentStylesheet(options.documentCss, { dir, roots: options.importRoots, source })
       : options.css && callerStylesheetPath(options.css);
 
+    this.log(USING_PROCESSOR, 'info');
+
     // PHASE 1: Build processing context; the document's commands are already resolved
     const context = await buildProcessingContext(
       source.text,
@@ -555,6 +577,7 @@ export class CliService {
       additionalMetadata: context.metadata, // Pass YAML metadata for header processing
     });
     const { content } = processedResult;
+    this.logMetadata(processedResult.metadata);
 
     this.unresolvedFields = processedResult.unresolvedFields ?? [];
 

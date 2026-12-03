@@ -45,6 +45,7 @@ describe('precedence', () => {
     expect(resolveOptions({ given: { title: 'T' } })).toEqual({
       options: { title: 'T' },
       applied: [],
+      unused: [],
       overridden: [],
     });
   });
@@ -123,6 +124,15 @@ describe('what counts as applied', () => {
     expect(
       resolveOptions({ given: {}, commands: { ...commands, docx: true } }).applied
     ).toHaveLength(7);
+  });
+
+  it('what is about an output that is not written is unused', () => {
+    const unused = (given: object) => resolveOptions({ given, commands }).unused;
+    const paged = ['--format (no PDF or DOCX output)', '--landscape (no PDF or DOCX output)'];
+    const formatted = ['--css', '--title'].map(flag => `${flag} (no HTML, PDF or DOCX output)`);
+    expect(unused({})).toEqual([...formatted, ...paged]);
+    expect(unused({ html: true })).toEqual(paged);
+    expect(unused({ docx: true })).toEqual([]);
   });
 
   it('an output path of the command line wins over --output-name; stdout has no name', () => {

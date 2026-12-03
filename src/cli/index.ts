@@ -503,6 +503,7 @@ program
   .optionsGroup('AI docs:')
   .option('--llms-txt', 'Print bundled llms.txt for AI agents')
   .action(async (input, output, options) => {
+    let service: CliService | undefined;
     try {
       if (options.sandbox === false) {
         // Read by both PDF generators when they launch Chrome
@@ -531,10 +532,8 @@ program
       if (options.stdin) {
         assertStdinArguments(input, output, options);
         // With --stdin the single positional is the output
-        await new CliService(cliOptionsFrom(options)).processStdin(
-          await readStdin(),
-          options.stdout ? undefined : input
-        );
+        service = new CliService(cliOptionsFrom(options));
+        await service.processStdin(await readStdin(), options.stdout ? undefined : input);
         return;
       }
 
@@ -545,12 +544,10 @@ program
         );
       }
 
-      await new CliService(cliOptionsFrom(options)).processFile(
-        input,
-        options.stdout ? undefined : output
-      );
+      service = new CliService(cliOptionsFrom(options));
+      await service.processFile(input, options.stdout ? undefined : output);
     } catch (error) {
-      fail(withInputDirHint(error, input), options.debug);
+      fail(withInputDirHint(error, input), options.debug || service?.debug);
     }
   });
 

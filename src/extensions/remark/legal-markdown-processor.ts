@@ -541,7 +541,7 @@ export async function processLegalMarkdown(
       });
       updatedOptions = resolved.options;
       overridden = resolved.overridden;
-      const ignored = describeIgnoredCommands(forceCommands.ignored);
+      const ignored = describeIgnoredCommands([...forceCommands.ignored, ...resolved.unused]);
       if (ignored) logger.warn(ignored);
       for (const message of overridden) logger.warn(message);
     }

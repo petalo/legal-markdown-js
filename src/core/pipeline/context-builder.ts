@@ -76,13 +76,14 @@ export async function buildProcessingContext(
   const {
     options: effectiveOptions,
     applied,
+    unused,
     overridden,
   } = resolveOptions({
     given: { ...cliOptions, basePath },
     commands: forceCommands?.commands,
   });
   if (forceCommands) {
-    const ignored = describeIgnoredCommands(forceCommands.ignored);
+    const ignored = describeIgnoredCommands([...forceCommands.ignored, ...unused]);
     if (ignored) logger.warn(ignored);
     for (const message of overridden) logger.warn(message);
     if (cliOptions.debug) logger.debug('Applied force commands', { commands: applied });

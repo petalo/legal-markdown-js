@@ -882,7 +882,7 @@ legal-md --debug input.md output.md
 ```
 
 `--debug` prints which file is processed, the processor in use and the metadata
-of the document, and, when a run fails, the stack trace of the error. The detail
+of the document, whatever the output format, and, when a run fails, the stack trace of the error. The detail
 of the internal steps (field by field) is what `LOG_LEVEL=debug` shows:
 
 ```bash
