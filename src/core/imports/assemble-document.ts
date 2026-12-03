@@ -77,6 +77,8 @@ export interface AssembledDocument {
   /** Frontmatter of the imported files that have one, in order of appearance */
   importedMetadata: Record<string, YamlValue>[];
   sourceMap: SourceMap;
+  /** Each `@import` that is text because it is not alone on its line, with its place */
+  warnings: string[];
 }
 
 /** How a document is assembled. */
@@ -125,6 +127,7 @@ export function assembleDocument(text: string, options: AssembleOptions = {}): A
       content: lines.join('\n'),
       metadata,
       importedMetadata: [],
+      warnings: [],
       sourceMap: {
         files: [source],
         lines: lines.map((_line, index) => ({ file: 0, line: firstLine + index })),
@@ -144,6 +147,7 @@ export function assembleDocument(text: string, options: AssembleOptions = {}): A
     content: assembler.output.join('\n'),
     metadata,
     importedMetadata: assembler.importedMetadata,
+    warnings: [...assembler.warnings.values()],
     // Whoever only has the document can still locate what its imports say
     sourceMap: {
       files: [{ ...source, imports: assembler.files.slice(1) }, ...assembler.files.slice(1)],
@@ -177,6 +181,8 @@ class Assembler {
   readonly output: string[] = [];
   readonly origins: LineOrigin[] = [];
   readonly importedMetadata: Record<string, YamlValue>[] = [];
+  /** One per place: a file can be imported twice */
+  readonly warnings = new Map<string, string>();
   readonly files: DocumentSource[];
   /** Index into `files` of the files read so far, by canonical path */
   private readonly fileIndex = new Map<string, number>();
@@ -191,13 +197,17 @@ class Assembler {
 
   /** Adds lines of a file, with their imports resolved. */
   add(lines: string[], frame: Frame): void {
-    const literal = lines.some(line => DIRECTIVE_LINE.test(line)) ? literalLines(lines) : undefined;
+    const ranges = lines.some(line => line.includes('@import'))
+      ? literalRanges(lines.join('\n'))
+      : undefined;
+    const literal = ranges && linesOf(lines, ranges);
     let afterImport = false;
 
     lines.forEach((line, index) => {
       const origin = { file: frame.file, line: frame.firstLine + index };
       const match = literal?.has(index) ? null : DIRECTIVE_LINE.exec(line);
       if (!match) {
+        if (ranges && line.includes('@import')) this.warnOfText(lines, index, ranges, origin);
         if (afterImport) this.separate(origin, line);
         afterImport = false;
         this.push(line, origin);
@@ -210,6 +220,25 @@ class Assembler {
       this.import(directive, frame, origin, where);
       afterImport = true;
     });
+  }
+
+  /** Warns of what looks like a directive in a line that has something else. */
+  private warnOfText(
+    lines: string[],
+    index: number,
+    literal: readonly Range[],
+    origin: LineOrigin
+  ): void {
+    const offset = lines.slice(0, index).reduce((sum, line) => sum + line.length + 1, 0);
+    for (const match of lines[index].matchAll(INLINE_DIRECTIVE)) {
+      const at = offset + match.index;
+      if (literal.some(([start, end]) => at >= start && at < end)) continue;
+      this.warnings.set(
+        `${origin.file}:${origin.line}:${match.index}`,
+        `${this.files[origin.file].name}:${origin.line}: "${match[0]}" is not alone on its line: ` +
+          'it is text, and nothing is imported'
+      );
+    }
   }
 
   private push(line: string, origin: LineOrigin): void {
@@ -333,6 +362,13 @@ class Assembler {
 /** A line that starts as a directive. Four spaces or a tab would make it code. */
 const DIRECTIVE_LINE = /^ {0,3}(@import[ \t]+\S.*)$/;
 
+/**
+ * A directive that is not alone on its line. Its path has to be quoted or look like one
+ * of a file: `@import` followed by any other word is prose.
+ */
+const INLINE_DIRECTIVE =
+  /(?<![\p{L}\p{N}_.\\@/-])@import[ \t]+(?:"[^"]+"|[^\s#"|[\]{}()<>*,;]*\.[\p{L}\p{N}]+(?![\p{L}\p{N}])|[^\s#"|[\]{}()<>*,;.]+\/[^\s#"|[\]{}()<>*,;.]+)(?:#[^\s|[\]{}()<>*,;.]+)?/gu;
+
 /** A path, quoted or without spaces, and an optional section. */
 const DIRECTIVE = /^@import[ \t]+(?:"([^"]+)"|([^\s#"]+))(?:#(\S+))?$/;
 
@@ -366,14 +402,26 @@ const LITERAL_HTML =
 
 const TEMPLATE_COMMENT = /\{\{~?!--[^]*?--~?\}\}|\{\{~?!(?!--)[^}]*\}\}/g;
 
-/** Indexes of the lines that are code or comments, where nothing is a directive. */
-function literalLines(lines: string[]): Set<number> {
-  const literal = new Set<number>();
+/** A stretch of a text: where it starts and where it ends. */
+type Range = [number, number];
+
+/** Indexes of the lines that some stretches of them touch. */
+function linesOf(lines: string[], ranges: readonly Range[]): Set<number> {
   const text = lines.join('\n');
+  const touched = new Set<number>();
+  for (const [start, end] of ranges) {
+    const first = text.slice(0, start).split('\n').length - 1;
+    const last = first + text.slice(start, end).split('\n').length - 1;
+    for (let line = first; line <= last; line++) touched.add(line);
+  }
+  return touched;
+}
+
+/** The code and the comments of a text, where nothing is a directive. */
+function literalRanges(text: string): Range[] {
+  const ranges: Range[] = [];
   const addRange = (offset: number, length: number): void => {
-    const first = text.slice(0, offset).split('\n').length - 1;
-    const last = first + text.slice(offset, offset + length).split('\n').length - 1;
-    for (let line = first; line <= last; line++) literal.add(line);
+    ranges.push([offset, offset + length]);
   };
 
   visit(scanMarkdown(text).tree, node => {
@@ -389,14 +437,14 @@ function literalLines(lines: string[]): Set<number> {
     }
   });
   for (const match of text.matchAll(TEMPLATE_COMMENT)) addRange(match.index, match[0].length);
-  return literal;
+  return ranges;
 }
 
 const HEADING = /^(#{1,6})\s+(.+)$/;
 
 /** Lines under a heading, up to the next one of the same or a higher level. */
 function sectionRange(lines: string[], title: string): { start: number; end: number } | undefined {
-  const literal = literalLines(lines);
+  const literal = linesOf(lines, literalRanges(lines.join('\n')));
   const headings = lines.flatMap((line, index) => {
     const match = literal.has(index) ? null : HEADING.exec(line.trim());
     return match ? [{ index, level: match[1].length, title: match[2].toLowerCase() }] : [];

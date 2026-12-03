@@ -21,7 +21,8 @@ files that the examples import are the ones shown with their name.
 - A path with spaces goes in double quotes.
 - `#Section` imports only that section: the text under the header named `Section` (without the
   header itself) up to the next header of the same or a higher level. A section name has no spaces.
-- Inside a sentence, `@import` is plain text. In code spans and fences it is left as written.
+- Inside a sentence, a list item, a quote, a table or a clause, `@import` is plain text, and what
+  looks like a directive (`@import` and the path of a file) is a warning with its file and line. In code spans and fences it is left as written.
 - There is no `@include`.
 
 <!-- file: clauses/payment.md -->

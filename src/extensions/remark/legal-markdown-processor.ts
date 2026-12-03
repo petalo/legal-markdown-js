@@ -439,6 +439,7 @@ export async function processLegalMarkdown(
       importTracing: options.importTracing,
     });
     const { content: contentWithoutYaml, metadata: yamlMetadata, sourceMap } = assembled;
+    for (const message of assembled.warnings) logger.warn(message);
 
     if (options.debug) {
       logger.debug('YAML parsed', Object.keys(yamlMetadata));
@@ -498,7 +499,7 @@ export async function processLegalMarkdown(
           crossReferencesFound: 0,
           fieldsTracked: 0,
         },
-        warnings: [],
+        warnings: assembled.warnings,
         unresolvedFields: [],
       };
     }
@@ -516,7 +517,7 @@ export async function processLegalMarkdown(
           crossReferencesFound: 0,
           fieldsTracked: 0,
         },
-        warnings: [],
+        warnings: assembled.warnings,
         unresolvedFields: [],
       };
     }
@@ -659,6 +660,7 @@ export async function processLegalMarkdown(
       ...getUnresolved(result).map(restore),
     ];
     const warnings = [
+      ...assembled.warnings,
       ...overridden,
       ...(localeWarning ? [localeWarning] : []),
       ...stringTransformResult.warnings,
