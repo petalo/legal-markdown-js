@@ -239,6 +239,25 @@ try {
   );
   check(!plainHtml.includes('placehold.co'), 'x.html has no remote logo URL');
 
+  // 3c. The Markdown that is written with the mdast-util-to-markdown that npm installs, which
+  // the lockfile does not decide: another 2.x may choose other marks for nested emphasis (T71).
+  const nested = [
+    '*Contact **legal@acme.com***',
+    '**Mail *a_b@e.com***',
+    '**Sign *here ____***',
+    '**bold *x_***',
+    '*Try: **en**, **it***',
+  ];
+  writeFileSync(join(emptyCwd, 'nested.md'), nested.join('\n\n') + '\n');
+  const written = run(process.execPath, [bin, 'nested.md', '--stdout'], emptyCwd).trim();
+  const writer = JSON.parse(
+    readFileSync(join(consumer, 'node_modules/mdast-util-to-markdown/package.json'), 'utf8')
+  );
+  check(
+    written === nested.join('\n\n'),
+    `nested emphasis is written with asterisks by mdast-util-to-markdown ${writer.version}${written === nested.join('\n\n') ? '' : `: ${written}`}`
+  );
+
   // 4. Types: a consumer importing public names typechecks under NodeNext.
   writeFileSync(
     join(consumer, 'consumer.ts'),

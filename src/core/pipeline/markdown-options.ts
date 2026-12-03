@@ -5,7 +5,7 @@
  */
 
 import type { Heading, Node, Parent, Root, RootContent, Text } from 'mdast';
-import type { Handle, Unsafe } from 'mdast-util-to-markdown';
+import type { Attention, Handle, State, Unsafe } from 'mdast-util-to-markdown';
 import { toString } from 'mdast-util-to-string';
 import remarkGfm from 'remark-gfm';
 import remarkStringify, { type Options } from 'remark-stringify';
@@ -32,7 +32,24 @@ const tag = (handle: Handle): Peekable => Object.assign(handle, { peek: () => '<
  */
 const isNotOurs = ({ character }: Unsafe): boolean => character === '_' || character === '@';
 
+/**
+ * Nested emphasis has asterisks too. mdast-util-to-markdown would write some of it with
+ * underscores, which the text next to them and the addresses, not escaped, would take.
+ */
+function onlyAsterisks({ handlers }: State): void {
+  for (const [type, size] of [
+    ['emphasis', 1],
+    ['strong', 2],
+  ] as const) {
+    const attention: Attention = () => ({ construct: type, markers: ['*'], sizes: [size] });
+    const handle = handlers[type] as Peekable;
+    const asterisks: Handle = (...args) => handle(...args);
+    handlers[type] = Object.assign(asterisks, { peek: handle.peek, attention });
+  }
+}
+
 const root: Handle = (node: Root, _parent, state, info) => {
+  onlyAsterisks(state);
   state.unsafe = state.unsafe.filter(pattern => !isNotOurs(pattern));
   return state.containerFlow(node, info);
 };

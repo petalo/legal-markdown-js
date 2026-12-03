@@ -517,6 +517,7 @@ Hello {{field}} on {{@today}}. @include parts/party.md
 - In Markdown, an escaped underscore keeps its escape, and bare e-mail addresses and URLs keep their
   form; in the other outputs they are links, but an address printed by a field is text: write
   `[{{contact.email}}](mailto:{{contact.email}})`. The inline code of a title stays code. Links, images and escapes of a title are kept.
+- In Markdown, emphasis and bold are always written with asterisks, also when one is inside the other.
 - The footer of a PDF with the version and the page number is printed only when the document has a
   `version`; there is no header or footer from the browser. Without a `--logo-filename` the default
   stylesheet does not ask for a logo from the network.
