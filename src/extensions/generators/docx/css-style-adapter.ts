@@ -6,6 +6,7 @@ import {
   ShadingType,
   UnderlineType,
   type ICharacterStyleOptions,
+  type IBaseParagraphStyleOptions,
   type IParagraphStyleOptions,
   type IStylesOptions,
 } from 'docx';
@@ -420,13 +421,17 @@ function parseBulletListStyle(rawValue: string): DocxStylesPreset['lists']['bull
   return 'disc';
 }
 
+/**
+ * What the CSS says of a heading, for the built-in style of its level. It is the built-in
+ * one, and not one of our own, that makes Word take the paragraph for a heading.
+ */
 function buildHeadingStyle(
   level: number,
   rules: RuleMap,
   baseFontPt: number,
   fallbackColor: string,
   fallbackAccent: string
-): IParagraphStyleOptions {
+): IBaseParagraphStyleOptions {
   const tag = `h${level}`;
   const selectors = [tag, `.legal-header-level-${level}`];
   const fontSize = parseFontSizeToHalfPoints(
@@ -455,6 +460,7 @@ function buildHeadingStyle(
     },
     keepLines: true,
     keepNext: true,
+    outlineLevel: level - 1,
     alignment: parseAlignment(
       getDeclaration(rules, selectors, 'text-align', level === 1 ? 'center' : 'left')
     ),
@@ -472,21 +478,7 @@ function buildHeadingStyle(
       : undefined,
   };
 
-  const style: IParagraphStyleOptions = {
-    id: `heading${level}Legal`,
-    name: `Heading ${level} Legal`,
-    basedOn: 'Normal',
-    next: 'Normal',
-    quickFormat: true,
-    run: {
-      bold,
-      size: fontSize,
-      color,
-    },
-    paragraph,
-  };
-
-  return style;
+  return { run: { bold, size: fontSize, color }, paragraph };
 }
 
 function buildHighlightCharacterStyle(
@@ -588,12 +580,14 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     bodyFontSizePt
   );
 
+  const bodyAlignment = parseAlignment(getDeclaration(rules, ['body'], 'text-align', 'left'));
+
   const paragraphStyles: IParagraphStyleOptions[] = [
     {
       id: 'legalBody',
       name: 'Legal Body',
       basedOn: 'Normal',
-      next: 'Legal Body',
+      next: 'legalBody',
       quickFormat: true,
       paragraph: {
         alignment: parseAlignment(getDeclaration(rules, ['p'], 'text-align', 'justify')),
@@ -730,8 +724,10 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     {
       id: 'blockQuote',
       name: 'Block Quote',
-      basedOn: 'Legal Body',
+      basedOn: 'legalBody',
       paragraph: {
+        alignment: bodyAlignment,
+        spacing: { after: 0 },
         indent: {
           left: 720,
         },
@@ -806,8 +802,9 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     {
       id: 'tocContainer',
       name: 'Table Of Contents Container',
-      basedOn: 'Legal Body',
+      basedOn: 'legalBody',
       paragraph: {
+        alignment: bodyAlignment,
         spacing: {
           before: parseSpacingToTwips(
             getDeclaration(rules, ['.table-of-contents'], 'margin-top', '8pt'),
@@ -831,9 +828,6 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
         color: colorText,
       },
     },
-    ...Array.from({ length: 6 }, (_, index) =>
-      buildHeadingStyle(index + 1, rules, bodyFontSizePt, colorPrimary, colorAccent)
-    ),
   ];
 
   const characterStyles: ICharacterStyleOptions[] = [
@@ -905,12 +899,8 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     ),
   ];
 
-  const heading1 = paragraphStyles.find(style => style.id === 'heading1Legal');
-  const heading2 = paragraphStyles.find(style => style.id === 'heading2Legal');
-  const heading3 = paragraphStyles.find(style => style.id === 'heading3Legal');
-  const heading4 = paragraphStyles.find(style => style.id === 'heading4Legal');
-  const heading5 = paragraphStyles.find(style => style.id === 'heading5Legal');
-  const heading6 = paragraphStyles.find(style => style.id === 'heading6Legal');
+  const heading = (level: number) =>
+    buildHeadingStyle(level, rules, bodyFontSizePt, colorPrimary, colorAccent);
 
   const styles: IStylesOptions = {
     default: {
@@ -925,7 +915,7 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
             line: bodyLineHeight,
             lineRule: LineRuleType.AUTO,
           },
-          alignment: parseAlignment(getDeclaration(rules, ['body'], 'text-align', 'left')),
+          alignment: bodyAlignment,
         },
       },
       hyperlink: {
@@ -937,30 +927,12 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
           },
         },
       },
-      heading1: {
-        run: heading1?.run,
-        paragraph: heading1?.paragraph,
-      },
-      heading2: {
-        run: heading2?.run,
-        paragraph: heading2?.paragraph,
-      },
-      heading3: {
-        run: heading3?.run,
-        paragraph: heading3?.paragraph,
-      },
-      heading4: {
-        run: heading4?.run,
-        paragraph: heading4?.paragraph,
-      },
-      heading5: {
-        run: heading5?.run,
-        paragraph: heading5?.paragraph,
-      },
-      heading6: {
-        run: heading6?.run,
-        paragraph: heading6?.paragraph,
-      },
+      heading1: heading(1),
+      heading2: heading(2),
+      heading3: heading(3),
+      heading4: heading(4),
+      heading5: heading(5),
+      heading6: heading(6),
       strong: {
         run: {
           bold: true,

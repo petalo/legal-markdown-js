@@ -1029,7 +1029,6 @@ export async function nodesToBlocks(
       blocks.push(
         new Paragraph({
           heading: headingLevel,
-          style: `heading${tagName.slice(1)}Legal`,
           ...(headingAlignment ? { alignment: headingAlignment } : {}),
           ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
           children: headingChildren.length ? headingChildren : [new TextRun($(node).text())],
