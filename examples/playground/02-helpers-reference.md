@@ -25,6 +25,13 @@ active: true
 premium: false
 score: 85
 threshold: 70
+client:
+  name: Acme Corp
+  country: US
+rates:
+  hourly: 150
+  daily: 1000
+kind: daily
 level-1: "%n."
 level-2: "%l1.%n"
 level-3: "%l1.%l2.%n"
@@ -44,8 +51,8 @@ name: john doe
 
 ll. Case Conversion
 
-| Helper | Input | Output |
-|--------|-------|--------|
+| Helper | Output | What it does |
+|--------|--------|--------------|
 | `{{capitalize name}}` | {{capitalize name}} | first letter upper |
 | `{{capitalizeWords name}}` | {{capitalizeWords name}} | each word upper |
 | `{{upper name}}` | {{upper name}} | all uppercase |
@@ -58,9 +65,9 @@ ll. Case Format Conversion
 company: acme corporation
 ```
 
-| Helper | Input | Output |
-|--------|-------|--------|
-| `{{camelCase company}}`| {{camelCase company}} | camelCase |
+| Helper | Output | What it does |
+|--------|--------|--------------|
+| `{{camelCase company}}` | {{camelCase company}} | camelCase |
 | `{{pascalCase company}}` | {{pascalCase company}} | PascalCase |
 | `{{kebabCase company}}` | {{kebabCase company}} | kebab-case |
 | `{{snakeCase company}}` | {{snakeCase company}} | snake_case |
@@ -91,6 +98,7 @@ premium: false
 | `{{truncate company 15 "..."}}` | {{truncate company 15 "..."}} |
 | `{{clean sentence}}` | {{clean sentence}} |
 | `{{replaceAll name " " "_"}}` | {{replaceAll name " " "_"}} |
+| `{{contains company "CORP"}}` | {{contains company "CORP"}} |
 | `{{padStart "42" 8 "0"}}` | {{padStart "42" 8 "0"}} |
 | `{{padEnd "42" 8 "0"}}` | {{padEnd "42" 8 "0"}} |
 | `{{pluralize "item" 1}}` | {{pluralize "item" 1}} |
@@ -188,6 +196,7 @@ startDate: 2026-01-15
 
 | Helper | Output |
 |--------|--------|
+| `{{formatBasicDate startDate}}` | {{formatBasicDate startDate}} |
 | `{{formatDate startDate "YYYY-MM-DD"}}` | {{formatDate startDate "YYYY-MM-DD"}} |
 | `{{formatDate startDate "MMMM D, YYYY"}}` | {{formatDate startDate "MMMM D, YYYY"}} |
 | `{{formatDate startDate "dddd, MMMM Do, YYYY"}}` | {{formatDate startDate "dddd, MMMM Do, YYYY"}} |
@@ -219,6 +228,15 @@ Score is {{score}}, threshold is {{threshold}}:
 {{/if}}
 {{#if (neq score threshold)}}
 - Score **differs from** the threshold (neq = true)
+{{/if}}
+{{#if (eq score 85)}}
+- Score **equals** 85 (eq = true)
+{{/if}}
+{{#if (lt threshold score)}}
+- Threshold is **below** the score (lt = true)
+{{/if}}
+{{#if (lte threshold score)}}
+- Threshold is **at most** the score (lte = true)
 {{/if}}
 
 ll. Boolean Logic
@@ -254,6 +272,7 @@ l. Loops and Iteration
 
 ```yaml
 title: Helpers & Handlebars Reference
+company: acme corporation
 products:
   - name: Alpha
     value: 100
@@ -261,6 +280,17 @@ products:
     value: 200
   - name: Gamma
     value: 300
+names:
+  - Alpha
+  - Beta
+  - Gamma
+rates:
+  hourly: 150
+  daily: 1000
+kind: daily
+client:
+  name: Acme Corp
+  country: US
 ```
 
 ll. Basic #each Loop
@@ -282,6 +312,23 @@ ll. Nested Context Access
 
 - {{name}} (from list "{{../title}}")
 {{/each}}
+
+ll. Lists of Values: this
+
+{{#each names}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}
+
+ll. Object Loops: @key and @root
+
+{{#each rates}}
+
+- {{@key}}: {{formatDollar this}} (company: {{@root.company}})
+{{/each}}
+
+ll. Object Context: #with and lookup
+
+{{#with client}}{{name}} ({{country}}){{/with}}
+
+Rate for `kind`: {{lookup rates kind}}. Hourly rate: {{lookup rates "hourly"}}.
 
 l. Signature Lines
 

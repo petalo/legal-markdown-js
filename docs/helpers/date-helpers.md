@@ -104,7 +104,7 @@ Error: Unknown date format "nonsense"
 | `M`    | 10                       |
 | `DD`   | 05                       |
 | `D`    | 5                        |
-| `Do`   | 5th                      |
+| `Do`   | 5th (always English)     |
 | `dddd` | Sunday (always English)  |
 | `ddd`  | Sun (always English)     |
 
