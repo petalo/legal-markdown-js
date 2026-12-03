@@ -47,7 +47,9 @@ The classes in the HTML, to style them.
 ## Files written
 
 Output goes to the current directory (`paths.output`), named after the input.
-`--highlight` adds the review variant of each format you ask for:
+The command lists each file with its full path; the lists in these pages write
+`/path/to/` for the directory where you run it. `--highlight` adds the review variant of
+each format you ask for:
 
 ```bash
 legal-md contract.md --html --pdf --docx --highlight
@@ -55,16 +57,16 @@ legal-md contract.md --html --pdf --docx --highlight
 
 ```text
    HTML:
-   contract.html
-   contract.HIGHLIGHT.html
+   /path/to/contract.html
+   /path/to/contract.HIGHLIGHT.html
 
    PDF:
-   contract.pdf
-   contract.HIGHLIGHT.pdf
+   /path/to/contract.pdf
+   /path/to/contract.HIGHLIGHT.pdf
 
    DOCX:
-   contract.docx
-   contract.HIGHLIGHT.docx
+   /path/to/contract.docx
+   /path/to/contract.HIGHLIGHT.docx
 ```
 
 | File                    | Content                                                 |

@@ -25,7 +25,7 @@ legal-md contract.md --docx
 [ok] Files generated successfully!
 
 📄 Generated files:
-   contract.docx
+   /path/to/contract.docx
 ```
 
 The file is written in the current directory, named after the input. With
@@ -37,8 +37,8 @@ legal-md contract.md --docx --highlight
 
 ```text
    DOCX:
-   contract.docx
-   contract.HIGHLIGHT.docx
+   /path/to/contract.docx
+   /path/to/contract.HIGHLIGHT.docx
 ```
 
 `contract.HIGHLIGHT.docx` carries the review colors (see

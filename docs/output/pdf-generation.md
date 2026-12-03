@@ -24,7 +24,7 @@ legal-md contract.md --pdf
 [ok] Files generated successfully!
 
 📄 Generated files:
-   contract.pdf
+   /path/to/contract.pdf
 ```
 
 The file is written in the current directory, named after the input. With
@@ -36,8 +36,8 @@ legal-md contract.md --pdf --highlight
 
 ```text
    PDF:
-   contract.pdf
-   contract.HIGHLIGHT.pdf
+   /path/to/contract.pdf
+   /path/to/contract.HIGHLIGHT.pdf
 ```
 
 `contract.HIGHLIGHT.pdf` has the colored review markup; see

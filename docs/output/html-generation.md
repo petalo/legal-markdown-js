@@ -23,7 +23,7 @@ legal-md contract.md --html
 [ok] Files generated successfully!
 
 📄 Generated files:
-   contract.html
+   /path/to/contract.html
 ```
 
 The file is written in the current directory (`paths.output`, `.` by default),
