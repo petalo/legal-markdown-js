@@ -15,7 +15,10 @@ import {
   TableCell,
   TableRow,
   TextRun,
+  VerticalMergeType,
   WidthType,
+  type IParagraphOptions,
+  type ITableCellOptions,
   type INumberingOptions,
 } from 'docx';
 import type { AnyNode, Element as DomElement } from 'domhandler';
@@ -27,6 +30,7 @@ import { fetchRemoteAsset, isRemoteAsset } from './remote-assets.js';
 
 type OrderedListStyle = DocxStylesPreset['lists']['ordered'];
 type BulletListStyle = DocxStylesPreset['lists']['bullet'];
+type ParagraphAlignment = (typeof AlignmentType)[keyof typeof AlignmentType];
 type NumberingLevelFormat = (typeof LevelFormat)[keyof typeof LevelFormat];
 
 const ORDERED_REFERENCES: Record<OrderedListStyle, string> = {
@@ -63,6 +67,15 @@ const ORDERED_FORMATS: Record<OrderedListStyle, NumberingLevelFormat> = {
 
 /** The deepest level of a numbering in Word */
 const LAST_LEVEL = 8;
+
+/** What an item goes on with: the column where Word puts its text, after the number */
+const ITEM_INDENT = 720;
+
+/** The indent of the style of a quote */
+const QUOTE_INDENT = 720;
+
+/** The width of a table inside an item, so that it ends where the text does */
+const ITEM_TABLE_PERCENT = 92;
 
 interface OrderedRun {
   style: OrderedListStyle;
@@ -132,8 +145,6 @@ interface RunFormatting {
   color?: string;
   /** Inside a link */
   link?: boolean;
-  /** Leave the lists out: the item they are in writes them after its text */
-  skipLists?: boolean;
   preserveWhitespace?: boolean;
 }
 
@@ -141,6 +152,18 @@ interface BlockContext {
   inTableOfContents: boolean;
   /** Text and inline elements next to each other are one paragraph */
   groupInline?: boolean;
+  /** The level of the lists that come next */
+  listLevel?: number;
+}
+
+/** The item of a list, or the cell, that blocks are in. */
+interface Holder {
+  /** The number or bullet, until the first paragraph takes it */
+  marker?: { reference: string; level: number };
+  /** The indent of what comes after that paragraph */
+  indent: number;
+  alignment?: ParagraphAlignment;
+  formatting?: RunFormatting;
 }
 
 export interface HtmlToDocxConversionOptions {
@@ -150,6 +173,8 @@ export interface HtmlToDocxConversionOptions {
   numbering: DocxNumbering;
   /** The targets of the links of the HTML, see {@link findAnchors} */
   anchors?: Anchors;
+  /** The item or the cell that is being written */
+  holder?: Holder;
   basePath?: string;
   /** Directories outside `basePath` that local images may also come from */
   importRoots?: readonly string[];
@@ -163,6 +188,72 @@ export interface HtmlToDocxConversionOptions {
 interface Anchors {
   names: Map<string, string>;
   markers: Map<AnyNode, string>;
+}
+
+const BLOCK_TAGS = new Set(
+  (
+    'address article aside blockquote body caption center dd details dialog dir div dl dt ' +
+    'fieldset figcaption figure footer form h1 h2 h3 h4 h5 h6 header hgroup hr html legend li ' +
+    'main menu nav ol p pre search section summary table tbody td tfoot th thead tr ul'
+  ).split(' ')
+);
+
+/** Whether a node of an item or a cell is in a paragraph with those next to it. */
+function flowsInline($: cheerio.CheerioAPI, node: AnyNode): boolean {
+  if (!isElement(node)) return true;
+  return (
+    !BLOCK_TAGS.has(node.name) &&
+    !$(node)
+      .find('*')
+      .toArray()
+      .some(inner => BLOCK_TAGS.has(inner.name))
+  );
+}
+
+/** One space where HTML shows one, and none at the ends of a line. */
+function collapseSpaces($: cheerio.CheerioAPI, nodes: AnyNode[]): void {
+  let space = true;
+  let last: { data: string } | undefined;
+  const endLine = () => {
+    if (last) last.data = last.data.replace(/ $/, '');
+    last = undefined;
+    space = true;
+  };
+  const walk = (node: AnyNode): void => {
+    if (node.type === 'text') {
+      let text = node.data.replace(/[ \t\r\n\f]+/g, ' ');
+      if (space) text = text.replace(/^ /, '');
+      node.data = text;
+      if (!text) return;
+      last = node;
+      space = text.endsWith(' ');
+    } else if (isElement(node)) {
+      if (node.name === 'br') endLine();
+      else if (node.name === 'img') {
+        last = undefined;
+        space = false;
+      } else node.children.forEach(walk);
+    }
+  };
+  nodes.forEach(walk);
+  endLine();
+}
+
+/** A paragraph. The first one of an item has its marker, and the others its indent. */
+function paragraph(
+  options: HtmlToDocxConversionOptions,
+  properties: IParagraphOptions,
+  ownIndent = 0
+): Paragraph {
+  const { holder } = options;
+  if (!holder) return new Paragraph(properties);
+  const { marker, indent, alignment } = holder;
+  const own = { ...(alignment ? { alignment } : {}), ...properties };
+  if (marker) {
+    holder.marker = undefined;
+    return new Paragraph({ ...own, numbering: marker });
+  }
+  return new Paragraph(indent ? { ...own, indent: { left: indent + ownIndent } } : own);
 }
 
 const INLINE_TAGS = new Set(
@@ -192,6 +283,16 @@ function bookmarkPlace($: cheerio.CheerioAPI, target: DomElement): DomElement | 
   let place: DomElement | undefined = target;
   while (place) {
     const element: DomElement = place;
+    if (element.name === 'li') {
+      const [first] = $(element)
+        .contents()
+        .toArray()
+        .filter(node => isElement(node) || $(node).text().trim());
+      if (first && isElement(first) && BLOCK_TAGS.has(first.name)) {
+        place = first;
+        continue;
+      }
+    }
     if (element.name !== 'img' && (holds.test(element.name) || INLINE_TAGS.has(element.name))) {
       return element;
     }
@@ -345,7 +446,7 @@ function hasPageBreakAfter(node: DomElement, classList: string[]): boolean {
 function resolveParagraphAlignment(
   node: DomElement,
   classList: string[]
-): (typeof AlignmentType)[keyof typeof AlignmentType] | undefined {
+): ParagraphAlignment | undefined {
   if (classList.includes('text-center')) {
     return AlignmentType.CENTER;
   }
@@ -685,7 +786,11 @@ async function nodesToRuns(
         continue;
       }
 
-      runs.push(...placeholderAwareRuns(text, options, formatting));
+      const lines = options.holder && formatting.preserveWhitespace ? text.split(/\r?\n/) : [text];
+      for (const [index, line] of lines.entries()) {
+        if (index) runs.push(new TextRun({ break: 1 }));
+        if (line) runs.push(...placeholderAwareRuns(line, options, formatting));
+      }
       continue;
     }
 
@@ -712,10 +817,6 @@ async function nodesToRuns(
     const marker = options.anchors?.markers.get(node);
     if (marker) {
       runs.push(new Bookmark({ id: marker, children: [] }));
-      continue;
-    }
-
-    if (formatting.skipLists && (tagName === 'ul' || tagName === 'ol')) {
       continue;
     }
 
@@ -801,28 +902,35 @@ async function elementToParagraph(
   const style = resolveParagraphStyleId(classList, options, fallbackStyle);
   const alignment = resolveParagraphAlignment(node, classList);
   const classRunFormatting = resolveRunFormattingFromClasses(classList, options);
-  const children = await nodesToRuns($, $(node).contents().toArray(), options, {
+  const contents = $(node).contents().toArray();
+  if (options.holder && !runFormatting.preserveWhitespace) collapseSpaces($, contents);
+  const children = await nodesToRuns($, contents, options, {
+    ...options.holder?.formatting,
     ...runFormatting,
     ...classRunFormatting,
   });
 
-  return new Paragraph({
-    style,
-    ...(alignment ? { alignment } : {}),
-    ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
-    children: children.length ? children : [new TextRun('')],
-  });
+  return paragraph(
+    options,
+    {
+      style,
+      ...(alignment ? { alignment } : {}),
+      ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
+      children: children.length ? children : [new TextRun('')],
+    },
+    style === options.styles.styleIds.blockQuote ? QUOTE_INDENT : 0
+  );
 }
 
-async function listToParagraphs(
+async function listToBlocks(
   $: cheerio.CheerioAPI,
   listNode: DomElement,
   options: HtmlToDocxConversionOptions,
   ordered: boolean,
-  level: number,
   context: BlockContext
-): Promise<Paragraph[]> {
-  const paragraphs: Paragraph[] = [];
+): Promise<Array<Paragraph | Table>> {
+  const blocks: Array<Paragraph | Table> = [];
+  const level = Math.min(context.listLevel ?? 0, LAST_LEVEL);
   const listClassList = getClassList(listNode);
   const inlineListStyle = getInlineStyleProperty(listNode, 'list-style-type');
   const hideMarkers = suppressListMarkers(context, inlineListStyle, listNode, listClassList);
@@ -839,19 +947,12 @@ async function listToParagraphs(
   let current: { key: string; next: number; reference: string } | undefined;
 
   for (const li of liElements) {
-    const allChildren = $(li).contents().toArray();
-
     const liClassList = getClassList(li);
-    const runs = await nodesToRuns($, allChildren, options, {
-      ...resolveRunFormattingFromClasses(liClassList, options),
-      skipLists: true,
-    });
-    const alignment = resolveParagraphAlignment(li, liClassList);
     const liListStyle = getInlineStyleProperty(li, 'list-style-type');
     const liHideMarker = liListStyle?.trim().toLowerCase() === 'none';
 
     number = integerAttribute(li, 'value') ?? number;
-    let numbering: { reference: string } | undefined;
+    let reference: string | undefined;
     if (!hideMarkers && !liHideMarker) {
       if (ordered) {
         const style = givenOrderedStyle(li, stylesheetStyle) ?? listStyle ?? stylesheetStyle;
@@ -861,44 +962,108 @@ async function listToParagraphs(
           current = { key, next: number, ...options.numbering.orderedRun(run) };
         }
         current.next += 1;
-        numbering = { reference: current.reference };
+        reference = current.reference;
       } else {
-        numbering = { reference: BULLET_REFERENCES[bulletStyle] };
+        reference = BULLET_REFERENCES[bulletStyle];
       }
     }
     number += step;
 
-    paragraphs.push(
-      new Paragraph({
-        style: options.styles.styleIds.body,
-        ...(alignment ? { alignment } : {}),
-        children: runs.length ? runs : [new TextRun('')],
-        ...(numbering ? { numbering: { ...numbering, level: Math.min(level, LAST_LEVEL) } } : {}),
-      })
-    );
+    const holder: Holder = {
+      marker: reference === undefined ? undefined : { reference, level },
+      indent: reference === undefined ? 0 : ITEM_INDENT,
+      alignment: resolveParagraphAlignment(li, liClassList),
+      formatting: resolveRunFormattingFromClasses(liClassList, options),
+    };
+    const inner = { ...options, holder };
+    const itemBlocks = await nodesToBlocks($, $(li).contents().toArray(), inner, {
+      ...context,
+      groupInline: true,
+      listLevel: level + 1,
+    });
+    if (!itemBlocks.length || holder.marker) {
+      itemBlocks.push(emptyParagraph(inner));
+    }
+    blocks.push(...itemBlocks);
+  }
 
-    // Those in a quote or any other element of the item too, but not those of another list
-    const nestedLists = $(li)
-      .find('ul,ol')
-      .toArray()
-      .filter(isElement)
-      .filter(nested => $(nested).parent().closest('ul,ol').get(0) === listNode);
+  return blocks;
+}
 
-    for (const nested of nestedLists) {
-      const nestedOrdered = nested.name.toLowerCase() === 'ol';
-      const nestedParagraphs = await listToParagraphs(
-        $,
-        nested,
-        options,
-        nestedOrdered,
-        level + 1,
-        context
-      );
-      paragraphs.push(...nestedParagraphs);
+function emptyParagraph(options: HtmlToDocxConversionOptions): Paragraph {
+  return paragraph(options, {
+    style: options.styles.styleIds.body,
+    children: [new TextRun('')],
+  });
+}
+
+/** A cell of a table, or the space that one takes in a row below or that none takes. */
+interface PlacedCell {
+  element?: DomElement;
+  column: number;
+  width: number;
+  merge?: (typeof VerticalMergeType)[keyof typeof VerticalMergeType];
+}
+
+/** The cells of each row as HTML places them, with those that come down from rows above. */
+function placeCells($: cheerio.CheerioAPI, rowElements: DomElement[]): PlacedCell[][] {
+  const rows: PlacedCell[][] = rowElements.map(() => []);
+  const takenBy = (row: number, column: number) =>
+    rows[row].find(cell => cell.column <= column && column < cell.column + cell.width);
+
+  for (const [row, rowElement] of rowElements.entries()) {
+    // A cell does not go beyond its group of rows
+    let groupRows = 1;
+    while (rowElements[row + groupRows]?.parent === rowElement.parent) groupRows += 1;
+
+    let column = 0;
+    for (const element of $(rowElement).children('th,td').toArray().filter(isElement)) {
+      while (takenBy(row, column)) column += 1;
+      const asked = Math.min(Math.max(integerAttribute(element, 'colspan') ?? 1, 1), 1000);
+      let width = 1;
+      while (width < asked && !takenBy(row, column + width)) width += 1;
+      const askedRows = integerAttribute(element, 'rowspan') ?? 1;
+      const height = askedRows === 0 ? groupRows : Math.min(Math.max(askedRows, 1), groupRows);
+      for (let below = 0; below < height; below += 1) {
+        rows[row + below].push({
+          column,
+          width,
+          ...(below === 0 ? { element } : {}),
+          ...(height > 1
+            ? { merge: below === 0 ? VerticalMergeType.RESTART : VerticalMergeType.CONTINUE }
+            : {}),
+        });
+      }
+      column += width;
     }
   }
 
-  return paragraphs;
+  for (const cells of rows) {
+    cells.sort((left, right) => left.column - right.column);
+    for (let index = 0, column = 0; index < cells.length; index += 1) {
+      const next = cells[index].column;
+      if (next > column) cells.splice(index, 0, { column, width: next - column });
+      column = cells[index].column + cells[index].width;
+    }
+  }
+  return rows;
+}
+
+const NO_BORDER = { style: BorderStyle.NONE, color: 'FFFFFF', size: 0 };
+const NO_BORDERS = { top: NO_BORDER, bottom: NO_BORDER, left: NO_BORDER, right: NO_BORDER };
+
+/** The alignment of a cell: that of its column in Markdown is an `align`. */
+function resolveCellAlignment(
+  node: DomElement,
+  classList: string[]
+): ParagraphAlignment | undefined {
+  const own = resolveParagraphAlignment(node, classList);
+  if (own) return own;
+  const align = node.attribs?.align?.trim().toLowerCase();
+  if (align === 'center') return AlignmentType.CENTER;
+  if (align === 'right') return AlignmentType.RIGHT;
+  if (align === 'justify') return AlignmentType.JUSTIFIED;
+  return align === 'left' ? AlignmentType.LEFT : undefined;
 }
 
 async function tableFromElement(
@@ -909,29 +1074,58 @@ async function tableFromElement(
 ): Promise<Table> {
   const classList = getClassList(tableNode);
   const isSignaturesTable = classList.includes('signatures');
-  const rowElements = $(tableNode).find('tr').toArray().filter(isElement);
+  const { holder: around, ...cellOptions } = options;
+  const indent = around?.indent ?? 0;
+  const rowElements = $(tableNode)
+    .find('tr')
+    .toArray()
+    .filter(isElement)
+    .filter(row => $(row).closest('table').get(0) === tableNode)
+    .filter(
+      row => !isSignaturesTable || !$(row).children('th').length || $(row).children('td').length > 0
+    );
 
   const rows: TableRow[] = [];
 
-  for (const rowElement of rowElements) {
-    const cellElements = $(rowElement).children('th,td').toArray().filter(isElement);
-
-    if (!cellElements.length) {
-      continue;
-    }
-
-    if (isSignaturesTable && cellElements.every(cell => cell.name.toLowerCase() === 'th')) {
+  for (const placed of placeCells($, rowElements)) {
+    if (!placed.length) {
       continue;
     }
 
     const cells: TableCell[] = [];
 
-    for (const [cellIndex, cellElement] of cellElements.entries()) {
-      const tag = cellElement.name.toLowerCase();
-      const blocks = await nodesToBlocks($, $(cellElement).contents().toArray(), options, context);
-      const blockChildren = blocks.length
-        ? blocks
-        : [new Paragraph({ style: options.styles.styleIds.body, children: [new TextRun('')] })];
+    for (const { element, column, width, merge } of placed) {
+      const spans: Partial<ITableCellOptions> = {
+        ...(width > 1 ? { columnSpan: width } : {}),
+        ...(merge ? { verticalMerge: merge } : {}),
+      };
+      const tag = element?.name.toLowerCase() ?? 'td';
+      const holder: Holder | undefined = element && {
+        indent: 0,
+        alignment: resolveCellAlignment(element, getClassList(element)),
+        formatting: resolveRunFormattingFromClasses(getClassList(element), options),
+      };
+      const blocks = element
+        ? await nodesToBlocks(
+            $,
+            $(element).contents().toArray(),
+            { ...cellOptions, holder },
+            {
+              inTableOfContents: context.inTableOfContents,
+              groupInline: true,
+            }
+          )
+        : [];
+      // Word wants a paragraph at the end of a cell
+      const blockChildren =
+        blocks.at(-1) instanceof Paragraph
+          ? blocks
+          : [...blocks, new Paragraph({ style: options.styles.styleIds.body, children: [] })];
+
+      if (!element && !merge) {
+        cells.push(new TableCell({ ...spans, children: blockChildren, borders: NO_BORDERS }));
+        continue;
+      }
 
       const signatureBottomBorder = {
         style: BorderStyle.SINGLE,
@@ -964,6 +1158,7 @@ async function tableFromElement(
 
       cells.push(
         new TableCell({
+          ...spans,
           children: blockChildren,
           ...(isSignaturesTable
             ? {}
@@ -990,7 +1185,7 @@ async function tableFromElement(
           ...(isSignaturesTable
             ? {
                 width: {
-                  size: cellIndex === 0 ? 33 : 67,
+                  size: column === 0 ? 33 : 67,
                   type: WidthType.PERCENTAGE,
                 },
                 borders: {
@@ -1023,9 +1218,10 @@ async function tableFromElement(
   return new Table({
     rows,
     width: {
-      size: 100,
+      size: indent ? ITEM_TABLE_PERCENT : 100,
       type: WidthType.PERCENTAGE,
     },
+    ...(indent ? { indent: { size: indent, type: WidthType.DXA } } : {}),
     borders: isSignaturesTable
       ? {
           top: {
@@ -1166,9 +1362,26 @@ export async function nodesToBlocks(
   context: BlockContext = { inTableOfContents: false }
 ): Promise<Array<Paragraph | Table>> {
   const blocks: Array<Paragraph | Table> = [];
+  // In a quote, the style of the body is that of the quote
+  const { body: bodyStyle, blockQuote: quoteStyle } = options.styles.styleIds;
+  const quoteIndent = bodyStyle === quoteStyle ? QUOTE_INDENT : 0;
 
   for (let index = 0; index < nodes.length; index += 1) {
     const node = nodes[index];
+    if (options.holder && flowsInline($, node)) {
+      const group: AnyNode[] = [];
+      while (index < nodes.length && flowsInline($, nodes[index])) group.push(nodes[index++]);
+      index -= 1;
+      collapseSpaces($, group);
+      const runs = await nodesToRuns($, group, options, options.holder.formatting);
+      if (runs.length) {
+        blocks.push(
+          paragraph(options, { style: options.styles.styleIds.body, children: runs }, quoteIndent)
+        );
+      }
+      continue;
+    }
+
     if (isInline(node)) {
       let end = index + 1;
       while (end < nodes.length && isInline(nodes[end])) end += 1;
@@ -1210,8 +1423,8 @@ export async function nodesToBlocks(
       if (hasPageBreakBefore(node, classList)) {
         blocks.push(createPageBreakParagraph());
       }
-      const paragraphs = await listToParagraphs($, node, options, tagName === 'ol', 0, context);
-      blocks.push(...paragraphs);
+      if (options.holder?.marker) blocks.push(emptyParagraph(options));
+      blocks.push(...(await listToBlocks($, node, options, tagName === 'ol', context)));
       appendPageBreakAfterIfNeeded(blocks, node, classList);
       continue;
     }
@@ -1220,6 +1433,7 @@ export async function nodesToBlocks(
       if (hasPageBreakBefore(node, classList)) {
         blocks.push(createPageBreakParagraph());
       }
+      if (options.holder?.marker) blocks.push(emptyParagraph(options));
       blocks.push(await tableFromElement($, node, options, context));
       appendPageBreakAfterIfNeeded(blocks, node, classList);
       continue;
@@ -1227,7 +1441,7 @@ export async function nodesToBlocks(
 
     if (tagName === 'hr') {
       blocks.push(
-        new Paragraph({
+        paragraph(options, {
           style: resolveParagraphStyleId(classList, options, options.styles.styleIds.body),
           border: {
             top: {
@@ -1265,7 +1479,7 @@ export async function nodesToBlocks(
 
     if (tagName === 'blockquote') {
       const { blockQuote } = options.styles.styleIds;
-      if (hasList($, node)) {
+      if (options.holder || hasList($, node)) {
         blocks.push(...(await containerToBlocks($, node, options, context, blockQuote)));
       } else {
         blocks.push(await elementToParagraph($, node, options, blockQuote));
@@ -1276,6 +1490,8 @@ export async function nodesToBlocks(
 
     if (tagName === 'div') {
       const nextContext: BlockContext = {
+        ...context,
+        groupInline: false,
         inTableOfContents: context.inTableOfContents || classList.includes('table-of-contents'),
       };
       const hasOwnStyle =
@@ -1320,14 +1536,16 @@ export async function nodesToBlocks(
     const headingLevel = headingForTag(tagName);
     if (headingLevel) {
       const headingAlignment = resolveParagraphAlignment(node, classList);
+      const contents = $(node).contents().toArray();
+      if (options.holder) collapseSpaces($, contents);
       const headingChildren = await nodesToRuns(
         $,
-        $(node).contents().toArray(),
+        contents,
         options,
         resolveRunFormattingFromClasses(classList, options)
       );
       blocks.push(
-        new Paragraph({
+        paragraph(options, {
           heading: headingLevel,
           ...(headingAlignment ? { alignment: headingAlignment } : {}),
           ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
@@ -1340,7 +1558,7 @@ export async function nodesToBlocks(
 
     if (tagName === 'p' || tagName === 'section' || tagName === 'article') {
       const { body } = options.styles.styleIds;
-      if (hasList($, node)) {
+      if (hasList($, node) || (options.holder && tagName !== 'p')) {
         blocks.push(...(await containerToBlocks($, node, options, context, body)));
       } else {
         blocks.push(await elementToParagraph($, node, options, body));
@@ -1354,6 +1572,8 @@ export async function nodesToBlocks(
     }
 
     const nextContext: BlockContext = {
+      ...context,
+      groupInline: false,
       inTableOfContents: context.inTableOfContents || classList.includes('table-of-contents'),
     };
     const fallbackBlocks = await nodesToBlocks(

@@ -59,12 +59,12 @@ const CASES: [string, string, string[]][] = [
   [
     'an indented paragraph does not split it',
     '1. a\n\n   more\n\n2. b\n',
-    ['1. a  more', '2. b'],
+    ['1. a', 'more', '2. b'],
   ],
   ['a paragraph splits it', '1. a\n\nmore\n\n2. b\n', ['1. a', 'more', '2. b']],
   ['a comment splits it, as in HTML', '1. a\n\n<!-- x -->\n\n1. b\n', ['1. a', '1. b']],
   ['a comment inside an item does not', '1. a <!-- x -->\n2. b\n', ['1. a', '2. b']],
-  ['blank lines and line breaks do not', '1. a  \n   x\n\n\n2. b\n', ['1. a x', '2. b']],
+  ['blank lines and line breaks do not', '1. a  \n   x\n\n\n2. b\n', ['1. ax', '2. b']],
   [
     'a clause that is left out neither splits nor joins',
     '---\ny: false\n---\n\n1. a\n[2. x\n]{y}3. b\n',
