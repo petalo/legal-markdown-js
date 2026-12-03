@@ -40,6 +40,9 @@ const NAMED_COLORS: Record<string, string> = {
   transparent: 'FFFFFF',
 };
 
+/** The color of a link with no stylesheet */
+const BROWSER_LINK = '0000EE';
+
 export interface DocxStylesPreset {
   styles: IStylesOptions;
   styleIds: {
@@ -54,13 +57,17 @@ export interface DocxStylesPreset {
     importedValue: string;
     missingValue: string;
     logicHighlight: string;
+    link: string;
   };
   colors: {
     primary: string;
     text: string;
     muted: string;
     inverse: string;
+    link: string;
   };
+  /** Whether the stylesheet underlines the links, as a browser does if it says nothing */
+  linkUnderline: boolean;
   lists: {
     ordered: 'decimal' | 'lowerLetter' | 'upperLetter' | 'lowerRoman' | 'upperRoman';
     bullet: 'disc' | 'circle' | 'square' | 'dash';
@@ -531,9 +538,23 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     '64748B'
   );
   const colorInverse = normalizeColor('#FFFFFF', 'FFFFFF');
-  const colorLink = normalizeColor(
-    rules.variables.get('--color-link') ?? getDeclaration(rules, ['a'], 'color', '#0891b2'),
-    '0891B2'
+  const linkSelectors = ['a', 'a:link'];
+  const linkCss = getDeclaration(
+    rules,
+    linkSelectors,
+    'color',
+    rules.variables.get('--color-link') ?? BROWSER_LINK
+  );
+  const colorLink = /^(inherit|currentcolor)\b/i.test(linkCss)
+    ? colorText
+    : normalizeColor(linkCss, BROWSER_LINK);
+  const linkUnderline = /\bunderline\b/i.test(
+    getDeclaration(
+      rules,
+      linkSelectors,
+      'text-decoration',
+      getDeclaration(rules, linkSelectors, 'text-decoration-line', 'underline')
+    )
   );
   const tableBorderColor = normalizeColor(
     rules.variables.get('--docx-table-border-color') ??
@@ -921,10 +942,7 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
       hyperlink: {
         run: {
           color: colorLink,
-          underline: {
-            type: UnderlineType.SINGLE,
-            color: colorLink,
-          },
+          ...(linkUnderline ? { underline: { type: UnderlineType.SINGLE, color: colorLink } } : {}),
         },
       },
       heading1: heading(1),
@@ -964,13 +982,16 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
       importedValue: 'importedValue',
       missingValue: 'missingValue',
       logicHighlight: 'logicHighlight',
+      link: 'Hyperlink',
     },
     colors: {
       primary: colorPrimary,
       text: colorText,
       muted: colorMuted,
       inverse: colorInverse,
+      link: colorLink,
     },
+    linkUnderline,
     lists: {
       ordered: parseOrderedListStyle(getDeclaration(rules, ['ol'], 'list-style-type', 'decimal')),
       bullet: parseBulletListStyle(getDeclaration(rules, ['ul'], 'list-style-type', 'disc')),

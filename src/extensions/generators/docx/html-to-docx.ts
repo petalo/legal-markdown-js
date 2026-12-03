@@ -4,8 +4,10 @@ import { ImageRun, type ParagraphChild } from 'docx';
 import {
   AlignmentType,
   BorderStyle,
+  Bookmark,
   ExternalHyperlink,
   HeadingLevel,
+  InternalHyperlink,
   LevelFormat,
   Paragraph,
   ShadingType,
@@ -71,12 +73,19 @@ interface OrderedRun {
 }
 
 /**
- * The numberings of one DOCX. Every list that numbers on its own, and every jump in the
+ * The numberings and the bookmarks of one DOCX. Every list that numbers on its own, and every jump in the
  * numbers of a list, has a definition: Word goes on with the numbers of one that is used
  * again, and so do other readers with two instances of the same definition.
  */
 export class DocxNumbering {
+  private bookmarks = 0;
   readonly definitions = new Map<string, OrderedRun>();
+
+  /** The name of a new bookmark, which its body, header and footer do not repeat */
+  bookmark(): string {
+    this.bookmarks += 1;
+    return `link${this.bookmarks}`;
+  }
 
   orderedRun(run: OrderedRun): { reference: string } {
     const reference = `${ORDERED_REFERENCES[run.style]}${this.definitions.size + 1}`;
@@ -93,6 +102,8 @@ interface RunFormatting {
   superScript?: boolean;
   style?: string;
   color?: string;
+  /** Inside a link */
+  link?: boolean;
   /** Leave the lists out: the item they are in writes them after its text */
   skipLists?: boolean;
   preserveWhitespace?: boolean;
@@ -109,6 +120,8 @@ export interface HtmlToDocxConversionOptions {
   includeHighlighting: boolean;
   /** The numberings of the document, which its body, header and footer share */
   numbering: DocxNumbering;
+  /** The targets of the links of the HTML, see {@link findAnchors} */
+  anchors?: Anchors;
   basePath?: string;
   /** Directories outside `basePath` that local images may also come from */
   importRoots?: readonly string[];
@@ -116,6 +129,12 @@ export interface HtmlToDocxConversionOptions {
   source?: DocumentSource;
   /** What has already been warned about: the variants of a document share it */
   warned?: Set<string>;
+}
+
+/** Targets of the internal links of an HTML: the bookmark of each id, and where it goes. */
+interface Anchors {
+  names: Map<string, string>;
+  markers: Map<AnyNode, string>;
 }
 
 const INLINE_TAGS = new Set(
@@ -127,6 +146,61 @@ const INLINE_TAGS = new Set(
 
 function isInline(node: AnyNode): boolean {
   return getTextNodeData(node) !== null || (isElement(node) && INLINE_TAGS.has(node.name));
+}
+
+/** The id that a link of the same document names, or `undefined`. */
+function internalTarget(href: string | undefined): string | undefined {
+  if (!href?.startsWith('#') || href.length < 2) return undefined;
+  try {
+    return decodeURIComponent(href.slice(1));
+  } catch {
+    return href.slice(1);
+  }
+}
+
+/** Where the bookmark of an element can go: in the first text that becomes a paragraph. */
+function bookmarkPlace($: cheerio.CheerioAPI, target: DomElement): DomElement | undefined {
+  const holds = /^(p|h[1-6]|li|pre)$/;
+  let place: DomElement | undefined = target;
+  while (place) {
+    const element: DomElement = place;
+    if (element.name !== 'img' && (holds.test(element.name) || INLINE_TAGS.has(element.name))) {
+      return element;
+    }
+    const inner = $(element).find('p,h1,h2,h3,h4,h5,h6,li,pre,td,th').toArray().find(isElement);
+    if (inner) {
+      place = inner;
+    } else if ($(element).text().trim()) {
+      return element;
+    } else {
+      // Nothing to write here: what comes after it
+      place = $(element).nextAll().toArray().find(isElement);
+    }
+  }
+  return undefined;
+}
+
+/** Puts a marker in the target of every internal link. A link with no target is not one. */
+function findAnchors($: cheerio.CheerioAPI, numbering: DocxNumbering): Anchors {
+  const anchors: Anchors = { names: new Map(), markers: new Map() };
+  const wanted = new Set(
+    $('a[href]')
+      .toArray()
+      .map(link => internalTarget(link.attribs.href))
+  );
+  for (const target of $('[id], a[name]').toArray().filter(isElement)) {
+    const id = target.attribs.id ?? target.attribs.name;
+    if (!id || !wanted.has(id) || anchors.names.has(id)) continue;
+    const place = bookmarkPlace($, target);
+    if (!place) continue;
+    const marker = $('<span></span>').get(0);
+    if (!marker) continue;
+    $(place).prepend(marker);
+    const name = numbering.bookmark();
+    anchors.names.set(id, name);
+    anchors.markers.set(marker, name);
+  }
+  return anchors;
 }
 
 function isElement(node: AnyNode): node is DomElement {
@@ -372,15 +446,27 @@ function createPageBreakParagraph(): Paragraph {
   });
 }
 
-function createTextRun(text: string, formatting: RunFormatting): TextRun {
+function createTextRun(
+  text: string,
+  formatting: RunFormatting,
+  options: HtmlToDocxConversionOptions
+): TextRun {
+  const { styleIds, colors, linkUnderline } = options.styles;
+  // A run has one style: one of its own (code, highlight) keeps it and the underline
+  const underline =
+    formatting.underline || (formatting.link && formatting.style && linkUnderline)
+      ? formatting.link && linkUnderline
+        ? { color: colors.link }
+        : {}
+      : undefined;
   return new TextRun({
     text,
     bold: formatting.bold,
     italics: formatting.italics,
     strike: formatting.strike,
-    underline: formatting.underline ? {} : undefined,
+    underline,
     superScript: formatting.superScript,
-    style: formatting.style,
+    style: formatting.style ?? (formatting.link ? styleIds.link : undefined),
     color: formatting.color,
   });
 }
@@ -391,12 +477,12 @@ function placeholderAwareRuns(
   formatting: RunFormatting
 ): TextRun[] {
   if (!options.includeHighlighting || formatting.style) {
-    return [createTextRun(text, formatting)];
+    return [createTextRun(text, formatting, options)];
   }
 
   const matches = Array.from(text.matchAll(/\{\{[^}]+\}\}/g));
   if (!matches.length) {
-    return [createTextRun(text, formatting)];
+    return [createTextRun(text, formatting, options)];
   }
 
   const runs: TextRun[] = [];
@@ -409,23 +495,20 @@ function placeholderAwareRuns(
     }
 
     if (start > cursor) {
-      runs.push(createTextRun(text.slice(cursor, start), formatting));
+      runs.push(createTextRun(text.slice(cursor, start), formatting, options));
     }
 
     runs.push(
-      createTextRun(token, {
-        ...formatting,
-        style: options.styles.styleIds.missingValue,
-      })
+      createTextRun(token, { ...formatting, style: options.styles.styleIds.missingValue }, options)
     );
     cursor = start + token.length;
   }
 
   if (cursor < text.length) {
-    runs.push(createTextRun(text.slice(cursor), formatting));
+    runs.push(createTextRun(text.slice(cursor), formatting, options));
   }
 
-  return runs.length ? runs : [createTextRun(text, formatting)];
+  return runs.length ? runs : [createTextRun(text, formatting, options)];
 }
 
 /** Warns of something that is left out, unless `warned` already holds it. */
@@ -598,24 +681,35 @@ async function nodesToRuns(
       continue;
     }
 
+    const marker = options.anchors?.markers.get(node);
+    if (marker) {
+      runs.push(new Bookmark({ id: marker, children: [] }));
+      continue;
+    }
+
     if (formatting.skipLists && (tagName === 'ul' || tagName === 'ol')) {
       continue;
     }
 
     if (tagName === 'a') {
-      const link = node.attribs?.href;
-      const linkChildren = await nodesToRuns($, children, options, formatting);
+      const href = node.attribs?.href?.trim();
+      const link = href && /^((https?:)?\/\/|mailto:|tel:)/i.test(href) ? href : undefined;
+      const id = internalTarget(href);
+      const anchor = id === undefined ? undefined : options.anchors?.names.get(id);
+      const isLink = link !== undefined || anchor !== undefined;
+      const linkChildren = await nodesToRuns($, children, options, {
+        ...formatting,
+        // The color of a link is its own, not that of the text around it
+        ...(isLink ? { link: true, color: undefined } : {}),
+      });
       if (!linkChildren.length) {
         continue;
       }
 
-      if (link && /^(https?:)?\/\//i.test(link)) {
-        runs.push(
-          new ExternalHyperlink({
-            link,
-            children: linkChildren,
-          })
-        );
+      if (link) {
+        runs.push(new ExternalHyperlink({ link, children: linkChildren }));
+      } else if (anchor) {
+        runs.push(new InternalHyperlink({ anchor, children: linkChildren }));
       } else {
         runs.push(...linkChildren);
       }
@@ -1019,6 +1113,23 @@ async function containerToBlocks(
   );
 }
 
+/** Whether inline nodes have a link, or the target of one. */
+function hasLink(
+  $: cheerio.CheerioAPI,
+  nodes: AnyNode[],
+  options: HtmlToDocxConversionOptions
+): boolean {
+  return nodes.some(
+    node =>
+      isElement(node) &&
+      [node, ...$(node).find('*').toArray()].some(
+        inner =>
+          (inner.name === 'a' && inner.attribs.href !== undefined) ||
+          options.anchors?.markers.has(inner)
+      )
+  );
+}
+
 function withoutEdgeSpaces(nodes: AnyNode[]): AnyNode[] {
   const edges: Array<[AnyNode | undefined, RegExp]> = [
     [nodes[0], /^\s+/],
@@ -1044,7 +1155,7 @@ export async function nodesToBlocks(
       let end = index + 1;
       while (end < nodes.length && isInline(nodes[end])) end += 1;
       const group = nodes.slice(index, end);
-      if (context.groupInline) {
+      if (context.groupInline || hasLink($, group, options)) {
         index = end - 1;
         const runs = await nodesToRuns($, withoutEdgeSpaces(group), options);
         if (runs.length) {
@@ -1247,7 +1358,7 @@ export async function convertHtmlToDocxBlocks(
   const $ = cheerio.load(htmlContent);
   const rootNodes =
     $('body').length > 0 ? $('body').contents().toArray() : $.root().contents().toArray();
-  return nodesToBlocks($, rootNodes, options);
+  return nodesToBlocks($, rootNodes, { ...options, anchors: findAnchors($, options.numbering) });
 }
 
 function orderedLevelSequence(style: OrderedListStyle): NumberingLevelFormat[] {
