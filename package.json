@@ -115,7 +115,7 @@
     "cheerio": "^1.2.0",
     "commander": "^14.0.3",
     "cosmiconfig": "^9.0.1",
-    "docx": "^9.6.0",
+    "docx": "9.16.2",
     "handlebars": "^4.7.8",
     "js-beautify": "^1.15.4",
     "js-yaml": "^4.1.1",
