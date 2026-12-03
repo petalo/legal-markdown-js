@@ -54,11 +54,14 @@ vi.mock('@inquirer/prompts', () => ({
 }));
 
 let dir: string;
+const ttyBefore = { stdin: process.stdin.isTTY, stdout: process.stdout.isTTY };
 
 const DOC = '---\nclient: Acme\nlevel-1: "Article %n."\n---\n\nl. Parties\n{{client}} signs.\n';
 
 beforeEach(() => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-ui-'));
+  process.stdin.isTTY = true;
+  process.stdout.isTTY = true;
   script.inputFile = path.join(dir, 'contract.md');
   fs.writeFileSync(script.inputFile, DOC);
   script.formats = { html: false, pdf: false, docx: false, markdown: true, metadata: false };
@@ -73,6 +76,8 @@ beforeEach(() => {
 
 afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
+  process.stdin.isTTY = ttyBefore.stdin;
+  process.stdout.isTTY = ttyBefore.stdout;
 });
 
 const run = () => runCli([], { dir }, 'interactive/index');
@@ -196,6 +201,35 @@ describe('legal-md-ui', () => {
     expect(result.exitCode).toBe(0);
     expect(fs.readdirSync(path.join(dir, 'out'))).toEqual(['result-metadata.yaml']);
     expect(fs.existsSync(path.join(dir, 'metadata.yaml'))).toBe(false);
+  });
+
+  it('lists every file it wrote, the metadata next to a highlighted HTML included (T66)', async () => {
+    script.formats = { html: true, pdf: false, docx: false, markdown: true, metadata: true };
+    script.highlight = true;
+    script.filename = 'deal v1.2';
+    script.archive = { enableArchiving: true, archiveDirectory: path.join(dir, 'archive') };
+    script.inputFile = path.join(dir, 'contract.txt');
+    fs.renameSync(path.join(dir, 'contract.md'), script.inputFile);
+    const result = await run();
+
+    const written = filesInDir()
+      .map(name => path.join(dir, name))
+      .filter(name => fs.statSync(name).isFile());
+    const listed = result.stdout
+      .slice(result.stdout.indexOf('Generated files:'))
+      .split('\n')
+      .map(line => line.trim())
+      .filter(line => path.isAbsolute(line));
+    expect(written.map(name => path.relative(dir, name))).toEqual(
+      expect.arrayContaining([
+        'deal v1.2.html',
+        'deal v1.2.HIGHLIGHT.html',
+        'deal v1.2.md',
+        'deal v1.2-metadata.yaml',
+        path.join('archive', 'contract.ORIGINAL.txt'),
+      ])
+    );
+    expect(listed.sort()).toEqual(written.sort());
   });
 });
 
