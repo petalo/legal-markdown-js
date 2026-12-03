@@ -17,7 +17,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { assertWritable, writeFileSync } from '../../utils/index.js';
-import type { ProcessingOptions } from '../../types.js';
+import type { ExportFormat, ProcessingOptions } from '../../types.js';
 import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
 import type { DocumentSource } from '../../utils/path-confinement.js';
 import { OutputWriteError } from '../../errors/index.js';
@@ -110,7 +110,7 @@ export interface FormatGenerationOptions {
   source?: DocumentSource;
 
   /** Export format for metadata */
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
 
   /** Metadata export path */
   exportPath?: string;

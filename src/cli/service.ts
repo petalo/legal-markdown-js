@@ -42,7 +42,12 @@ import {
 } from '../errors/index.js';
 import { logger } from '../utils/logger.js';
 import { assertOutputsAreNotInput, isSameFile } from '../utils/output-guard.js';
-import { resolveWithinRoots, type DocumentSource } from '../utils/path-confinement.js';
+import { exportFile, exportFormats } from '../core/exporters/export-target.js';
+import {
+  canonicalPath,
+  resolveWithinRoots,
+  type DocumentSource,
+} from '../utils/path-confinement.js';
 import {
   callerStylesheetPath,
   resolveDocumentStylesheet,
@@ -278,6 +283,7 @@ export class CliService {
       formatted,
     };
     run.markdownPath = this.resolveMarkdownPath(run);
+    this.assertExportPath(run);
 
     if (run.markdownPath && BINARY_EXTENSION.test(run.markdownPath)) {
       const format = path.extname(run.markdownPath).slice(1).toLowerCase();
@@ -311,6 +317,25 @@ export class CliService {
     if (formatted || options.toMarkdown || options.exportMetadata || options.archiveSource) {
       throw new UsageError(
         '--headers writes the source with its header patterns filled in: it cannot be combined with output formats, --to-markdown, metadata export or --archive-source.'
+      );
+    }
+  }
+
+  /** The file of a metadata export holds one format, and nothing else. */
+  private assertExportPath(run: Run): void {
+    const { options, markdownPath } = run;
+    const file = options.exportMetadata ? exportFile(options.exportPath) : undefined;
+    if (!file) return;
+    if (exportFormats(options.exportFormat).length > 1) {
+      throw new UsageError(
+        `--output-path "${file}" is one file and two formats are exported. Give a directory, or export one format.`
+      );
+    }
+    const outputs = run.formatted ? plannedOutputPaths(this.formatOptions(run)) : [];
+    if (markdownPath) outputs.push(markdownPath);
+    if (outputs.some(output => canonicalPath(output) === canonicalPath(file))) {
+      throw new UsageError(
+        `--output-path "${file}" is the path of the metadata export and also of the document. Give another one.`
       );
     }
   }

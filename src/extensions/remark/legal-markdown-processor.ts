@@ -67,7 +67,7 @@ import type { DocumentSource } from '../../utils/path-confinement.js';
 import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 import { asMarkdown } from '../../types/content-formats.js';
-import type { YamlValue } from '../../types.js';
+import type { ExportFormat, YamlValue } from '../../types.js';
 import { applyStringTransformations } from '../../core/pipeline/string-transformations.js';
 import { stringifyMarkdown } from '../../core/pipeline/markdown-options.js';
 import { legalMarkdownSyntax, parseMarkdown } from '../../core/pipeline/markdown-syntax.js';
@@ -125,7 +125,7 @@ export interface LegalMarkdownProcessorOptions {
 
   /** Metadata export options */
   exportMetadata?: boolean;
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
   exportPath?: string;
 
   /** Processing flags (for compatibility with legacy processor) */
