@@ -41,6 +41,7 @@
 
 import { htmlGenerator } from './extensions/generators/html-generator.js';
 import { pdfGenerator } from './extensions/generators/pdf-generator.js';
+import { documentTitle } from './extensions/generators/document-title.js';
 import { LegalMarkdownOptions } from './types.js';
 import {
   processLegalMarkdown as processLegalMarkdownImpl,
@@ -187,7 +188,7 @@ function titleOf(
   { metadata }: LegalMarkdownProcessorResult,
   options: { title?: string }
 ): string | undefined {
-  return options.title || (typeof metadata.title === 'string' ? metadata.title : undefined);
+  return documentTitle(options.title, metadata, '') || undefined;
 }
 
 type PublicPdfGenerationOptions = LegalMarkdownOptions & {
@@ -219,7 +220,7 @@ async function writePdf(
       cssPath: options.cssPath,
       highlightCssPath: options.highlightCssPath,
       includeHighlighting: options.includeHighlighting,
-      title,
+      title: titleOf(result, options),
       metadata,
       format: options.format,
       landscape: options.landscape,
@@ -232,7 +233,7 @@ async function writePdf(
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
     includeHighlighting: options.includeHighlighting,
-    title,
+    title: titleOf(result, options),
     metadata,
   });
 

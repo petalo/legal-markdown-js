@@ -23,6 +23,7 @@ import type { DocumentSource } from '../../utils/path-confinement.js';
 import { OutputWriteError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
+import { documentTitle } from '../../extensions/generators/document-title.js';
 import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors/index.js';
 import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors/index.js';
 
@@ -72,7 +73,7 @@ export interface FormatGenerationOptions {
   /** Highlight CSS path */
   highlightCssPath?: string;
 
-  /** Document title */
+  /** Document title. Default: the `title` of the front matter, then `baseFilename` */
   title?: string;
 
   /** Include highlighting in output */
@@ -404,6 +405,13 @@ export async function generateAllFormats(
   };
 }
 
+function titleOf(
+  { metadata }: LegalMarkdownProcessorResult,
+  { title, baseFilename }: FormatGenerationOptions
+): string {
+  return documentTitle(title, metadata, baseFilename);
+}
+
 /**
  * Result from HTML generation including both file paths and content
  * @internal
@@ -434,7 +442,7 @@ export async function renderHtmlContent(
   const generateOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
@@ -508,7 +516,7 @@ async function generateDocxFormats(
   const htmlGeneratorOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
@@ -520,7 +528,7 @@ async function generateDocxFormats(
   const docxOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
     format: options.format,
     landscape: options.landscape,
@@ -622,7 +630,7 @@ async function generatePdfFormats(
   const htmlGeneratorOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 

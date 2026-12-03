@@ -17,6 +17,7 @@ import {
 import { logger } from '../../utils/logger.js';
 import { InputReadError, OutputWriteError } from '../../errors/index.js';
 import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
+import { documentTitle } from './document-title.js';
 import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
 import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
 import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
@@ -369,9 +370,10 @@ export class DocxGenerator {
       scope,
     });
 
+    const title = documentTitle(options.title, options.metadata, '') || undefined;
     const document = new Document({
-      title: options.title,
-      description: options.title,
+      title,
+      description: title,
       styles: stylePreset.styles,
       numbering: createDefaultNumbering(stylePreset),
       sections: [

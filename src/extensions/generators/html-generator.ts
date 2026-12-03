@@ -29,9 +29,9 @@
  * @module
  */
 
-import { CalendarDate, toCalendarDate } from '../../core/dates/calendar-date.js';
 import type { Root } from 'mdast';
 import * as fs from 'fs/promises';
+import { documentTitle, headMetaText } from './document-title.js';
 import { escapeHtml } from '../tracking/field-span.js';
 import { logger } from '../../utils/logger.js';
 import { InputReadError, LegalMarkdownError, PipelineError } from '../../errors/index.js';
@@ -45,18 +45,6 @@ import { parseMarkdown } from '../../core/pipeline/markdown-syntax.js';
 /** Frontmatter keys published as <meta> tags in the HTML head (plus `title` and `lang`). */
 const HEAD_META_KEYS = ['author', 'description', 'date', 'keywords'] as const;
 
-/** Plain text for a head field, or undefined when the value is not usable there. */
-function headMetaText(value: unknown): string | undefined {
-  if (typeof value === 'string') return value;
-  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
-  if (value instanceof CalendarDate) return value.toJSON();
-  if (value instanceof Date && !Number.isNaN(value.getTime())) {
-    return toCalendarDate(value).toISO();
-  }
-  if (Array.isArray(value) && value.every(v => typeof v === 'string')) return value.join(', ');
-  return undefined;
-}
-
 /**
  * Configuration options for HTML generation
  *
@@ -69,7 +57,7 @@ export interface HtmlGeneratorOptions {
   highlightCssPath?: string;
   /** Whether to include field highlighting styles */
   includeHighlighting?: boolean;
-  /** Document title for the HTML page */
+  /** Document title for the HTML page. Default: the `title` of the metadata */
   title?: string;
   /** Additional metadata to include in HTML head (only primitive values are rendered as meta tags) */
   metadata?: Record<string, unknown>;
@@ -155,7 +143,7 @@ export class HtmlGenerator {
       const completeHtml = await this.buildHtmlDocument({
         body,
         css: cssContent,
-        title: options.title || 'Legal Document',
+        title: documentTitle(options.title, options.metadata, 'Legal Document'),
         useDefaultCss: !options.cssPath, // Only use default CSS if no custom CSS is provided
         metadata: options.metadata,
       });

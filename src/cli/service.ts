@@ -486,7 +486,7 @@ export class CliService {
       markdownFilename: markdownPath && path.basename(markdownPath, '.md'),
       inputPath: source.path,
       metadata: options.exportMetadata,
-      title: options.title || baseName,
+      title: options.title,
       basePath: dir,
       pdfMargin: options.pdfMargin,
       ...extra,
