@@ -1194,6 +1194,9 @@ Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
 `LEGAL_MD_NO_SANDBOX=1`. See [PDF generation](output/pdf-generation.md).
 The headings of a DOCX have the styles Heading 1 to 6 of Word, instead of Heading 1 Legal to Heading 6 Legal, and a logo or local image that cannot be used is left out with a warning.
 An ordered list of a DOCX has its own numbers and its `start` (4.x went on with those of the list before), and its links look as the stylesheet says and work for mail and inside the document too.
+Nested ordered lists of a DOCX are `1.` at every level, as in HTML and PDF, instead of `a.` and `i.`, lists are indented by level, and after `z` come `aa` and `ab`.
+A DOCX has what the HTML has where 4.x lost or joined it: the content of cells, items, quotes and sections, merged cells, captions and headers of signatures, checkboxes, lines of code, no-break spaces, and what is hidden stays out.
+The default stylesheet keeps the alignment of a Markdown column in HTML, PDF and DOCX, and the review colors of a DOCX are on what the HTML marks, not on braces that are text.
 A landscape DOCX has a page wider than it is high, and a `@page` size of a stylesheet no longer sets the paper of a PDF, which is that of `--format` and `--landscape`.
 
 ### 4.3 Configuration and `force_commands`
