@@ -6,7 +6,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { docxGenerator, processLegalMarkdown } from '../../src/index.js';
+import { JSDOM } from 'jsdom';
+import { docxGenerator, htmlGenerator, processLegalMarkdown } from '../../src/index.js';
 import { generateDocxBuffer } from '../../src/extensions/generators/docx-browser.js';
 import { docxModel, htmlModel } from '../utils/docx-model.js';
 import { makePng } from '../utils/png.js';
@@ -172,7 +173,10 @@ const CASES: Record<string, [string, string[]]> = {
     'x[^1]\n\n[^1]: a\n\n    b **c**\n',
     ['p|x|{sup,link=#a@1:1}', 'p >480 0:1.|a', 'p >480|b |{b:c}'],
   ],
-  'code with several lines': ['```\na\n  b\n\nc\n```\n', ['pre|{code:a}|⏎|{code:  b}|⏎⏎|{code:c}']],
+  'code with several lines': [
+    '```\na\n  b\n\nc\n```\n',
+    ['pre|{code:a}|⏎|{code:  b}|⏎⏎|{code:c}'],
+  ],
   checkboxes: [
     '- [ ] a\n- [x] **b**\n\n<input type="checkbox" checked> c\n',
     ['p >480 0:•|☐ a', 'p >480 0:•|☒ |{b:b}', 'p|☒ c'],
@@ -331,6 +335,22 @@ describe('the stylesheet', () => {
     expect(await docxModel(await docxGenerator.generateDocxFromHtml(html, at('a.docx')))).toEqual([
       'p|b',
     ]);
+  });
+
+  it('that of the user is over the alignment of a column, and the default one is not', async () => {
+    const source = '| a |\n|:-:|\n| b |\n';
+    fs.writeFileSync(at('x.css'), 'td { text-align: right }');
+    const { ast } = await processLegalMarkdown(source);
+    const cells = async (cssPath?: string) =>
+      (await docxModel(await docxGenerator.generateDocx(ast, at('a.docx'), { cssPath }))).filter(
+        line => line.startsWith('CELL')
+      );
+    expect(await cells()).toEqual(['CELL 0 1x1 center', 'CELL 0 1x1 center']);
+    expect(await cells(at('x.css'))).toEqual(['CELL 0 1x1 center', 'CELL 0 1x1 right']);
+    const html = await htmlGenerator.generateHtml(ast);
+    const { window } = new JSDOM(html);
+    const td = window.document.querySelector('td')!;
+    expect(window.getComputedStyle(td).textAlign).toBe('center');
   });
 });
 

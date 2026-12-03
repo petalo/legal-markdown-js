@@ -288,6 +288,27 @@ th {
   font-weight: normal;
 }
 
+/* The alignment that the document gives to a cell or a column */
+th[align='left'],
+td[align='left'] {
+  text-align: left;
+}
+
+th[align='center'],
+td[align='center'] {
+  text-align: center;
+}
+
+th[align='right'],
+td[align='right'] {
+  text-align: right;
+}
+
+th[align='justify'],
+td[align='justify'] {
+  text-align: justify;
+}
+
 /* Table of contents
    ========================================================================== */
 .table-of-contents {

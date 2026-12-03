@@ -191,6 +191,8 @@ export interface HtmlToDocxConversionOptions {
   holder?: Holder;
   /** The stylesheet, for what it hides and for the alignment of cells. The HTML can have more */
   css?: string;
+  /** The alignment that CSS gives to cells */
+  cellAlignments?: Map<DomElement, string>;
   basePath?: string;
   /** Directories outside `basePath` that local images may also come from */
   importRoots?: readonly string[];
@@ -1131,7 +1133,8 @@ function resolveCellAlignment(
   const own = resolveParagraphAlignment(node, classList);
   const attribute = node.attribs?.align?.trim().toLowerCase();
   if (own || !attribute) return own;
-  const align = attribute;
+  // A stylesheet is over the attribute
+  const align = options.cellAlignments?.get(node) ?? attribute;
   if (align === 'center') return AlignmentType.CENTER;
   if (align === 'right' || align === 'end') return AlignmentType.RIGHT;
   if (align === 'justify') return AlignmentType.JUSTIFIED;
@@ -1625,6 +1628,7 @@ export async function convertHtmlToDocxBlocks(
     ...options,
     holder: ROOT_HOLDER(),
     anchors: findAnchors($, options.numbering),
+    cellAlignments: cascade($, css, 'text-align'),
   });
 }
 
