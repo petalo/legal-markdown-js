@@ -103,7 +103,8 @@ Other images:
 - `data:image/...` images are embedded as they are.
 - `http://` and `https://` images are downloaded, with a limit of 10 seconds for
   each. One that fails is left out, with a warning.
-- A local image inside the allowed directories that does not exist is left out.
+- A local image inside the allowed directories that does not exist or cannot be read
+  is left out, with a warning.
 
 ## Header, footer and logo
 
@@ -135,7 +136,7 @@ The default stylesheet has no logo. A local name is looked up in `paths.images`
 (the current directory by default), and must be inside the allowed directories
 above; an `http://` or `https://` URL is downloaded. The logo must be a PNG of at
 most 500 KB. A logo that is not a PNG, is too big, does not exist or cannot be
-downloaded is left out, and the DOCX is written with an empty header.
+downloaded is left out with a warning, and the DOCX is written with an empty header.
 
 ### Custom templates (API)
 
@@ -148,6 +149,8 @@ Word does not run CSS. When the file is built, the stylesheet (the default one, 
 the one you pass) is read and its rules are turned into Word styles and numbering:
 
 - Selectors for tags and classes are mapped to paragraph, run and table styles.
+- Headings of levels 1 to 6 are the styles Heading 1 to Heading 6 of Word, so they are
+  in its navigation pane and in a table of contents. Levels 7 to 9 are paragraphs.
 - CSS variables (`var(--color-primary)`) are resolved.
 - `@media`, `:hover` and other browser-only rules are ignored.
 - `!important` is accepted in color values.
@@ -155,6 +158,11 @@ the one you pass) is read and its rules are turned into Word styles and numberin
   `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` (and the `latin`
   spellings) for ordered lists, `disc`, `circle`, `square` and `dash` for bullets,
   and `none` for no marker.
+- Every ordered list numbers on its own, from its `start`, with the `value` and the
+  `type` of the HTML. With no `type`, nested levels are `a.` and then `i.`.
+- A link (`http`, `https`, `mailto`, `tel`, or `#id` of something in the document) has
+  the style Hyperlink, with the color and the underline of the rule for `a`. One that
+  goes to a file or to nothing is plain text.
 - In the review variant, the highlights are font color plus Word's highlight. Word
   has a fixed palette, so a CSS background becomes the nearest of its colors.
 
@@ -223,8 +231,8 @@ directories.
 directory. Move it, or pass `--import-root <dir>`.
 
 **The logo is missing.** It must be a PNG of at most 500 KB, named in the
-stylesheet you pass with `--css`. A logo that cannot be used is left out without
-an error.
+stylesheet you pass with `--css`. A logo that cannot be used is left out: read the
+warning on stderr.
 
 **An image is missing.** A remote image that did not download is left out with a
 warning; so is a local one that does not exist.

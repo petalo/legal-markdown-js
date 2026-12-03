@@ -4,8 +4,10 @@ import { ImageRun, type ParagraphChild } from 'docx';
 import {
   AlignmentType,
   BorderStyle,
+  Bookmark,
   ExternalHyperlink,
   HeadingLevel,
+  InternalHyperlink,
   LevelFormat,
   Paragraph,
   ShadingType,
@@ -42,6 +44,56 @@ const BULLET_REFERENCES: Record<BulletListStyle, string> = {
   dash: 'legalBulletDash',
 };
 
+/** The letters of `type` in an `<ol>` or an `<li>`. Case matters. */
+const ORDERED_TYPES: Record<string, OrderedListStyle> = {
+  '1': 'decimal',
+  a: 'lowerLetter',
+  A: 'upperLetter',
+  i: 'lowerRoman',
+  I: 'upperRoman',
+};
+
+const ORDERED_FORMATS: Record<OrderedListStyle, NumberingLevelFormat> = {
+  decimal: LevelFormat.DECIMAL,
+  lowerLetter: LevelFormat.LOWER_LETTER,
+  upperLetter: LevelFormat.UPPER_LETTER,
+  lowerRoman: LevelFormat.LOWER_ROMAN,
+  upperRoman: LevelFormat.UPPER_ROMAN,
+};
+
+/** The deepest level of a numbering in Word */
+const LAST_LEVEL = 8;
+
+interface OrderedRun {
+  style: OrderedListStyle;
+  /** Whether the HTML asks for `style` at this level, and not the stylesheet for the list */
+  explicit: boolean;
+  level: number;
+  start: number;
+}
+
+/**
+ * The numberings and the bookmarks of one DOCX. Every list that numbers on its own, and every jump in the
+ * numbers of a list, has a definition: Word goes on with the numbers of one that is used
+ * again, and so do other readers with two instances of the same definition.
+ */
+export class DocxNumbering {
+  private bookmarks = 0;
+  readonly definitions = new Map<string, OrderedRun>();
+
+  /** The name of a new bookmark, which its body, header and footer do not repeat */
+  bookmark(): string {
+    this.bookmarks += 1;
+    return `link${this.bookmarks}`;
+  }
+
+  orderedRun(run: OrderedRun): { reference: string } {
+    const reference = `${ORDERED_REFERENCES[run.style]}${this.definitions.size + 1}`;
+    this.definitions.set(reference, run);
+    return { reference };
+  }
+}
+
 interface RunFormatting {
   bold?: boolean;
   italics?: boolean;
@@ -50,21 +102,105 @@ interface RunFormatting {
   superScript?: boolean;
   style?: string;
   color?: string;
+  /** Inside a link */
+  link?: boolean;
+  /** Leave the lists out: the item they are in writes them after its text */
+  skipLists?: boolean;
   preserveWhitespace?: boolean;
 }
 
 interface BlockContext {
   inTableOfContents: boolean;
+  /** Text and inline elements next to each other are one paragraph */
+  groupInline?: boolean;
 }
 
 export interface HtmlToDocxConversionOptions {
   styles: DocxStylesPreset;
   includeHighlighting: boolean;
+  /** The numberings of the document, which its body, header and footer share */
+  numbering: DocxNumbering;
+  /** The targets of the links of the HTML, see {@link findAnchors} */
+  anchors?: Anchors;
   basePath?: string;
   /** Directories outside `basePath` that local images may also come from */
   importRoots?: readonly string[];
   /** The document, to name file and line when an image is rejected */
   source?: DocumentSource;
+  /** What has already been warned about: the variants of a document share it */
+  warned?: Set<string>;
+}
+
+/** Targets of the internal links of an HTML: the bookmark of each id, and where it goes. */
+interface Anchors {
+  names: Map<string, string>;
+  markers: Map<AnyNode, string>;
+}
+
+const INLINE_TAGS = new Set(
+  (
+    'a abbr b bdi bdo br cite code del dfn em i img ins kbd mark q s samp small span strike ' +
+    'strong sub sup time u var wbr'
+  ).split(' ')
+);
+
+function isInline(node: AnyNode): boolean {
+  return getTextNodeData(node) !== null || (isElement(node) && INLINE_TAGS.has(node.name));
+}
+
+/** The id that a link of the same document names, or `undefined`. */
+function internalTarget(href: string | undefined): string | undefined {
+  if (!href?.startsWith('#') || href.length < 2) return undefined;
+  try {
+    return decodeURIComponent(href.slice(1));
+  } catch {
+    return href.slice(1);
+  }
+}
+
+/** Where the bookmark of an element can go: in the first text that becomes a paragraph. */
+function bookmarkPlace($: cheerio.CheerioAPI, target: DomElement): DomElement | undefined {
+  const holds = /^(p|h[1-6]|li|pre)$/;
+  let place: DomElement | undefined = target;
+  while (place) {
+    const element: DomElement = place;
+    if (element.name !== 'img' && (holds.test(element.name) || INLINE_TAGS.has(element.name))) {
+      return element;
+    }
+    const inner = $(element).find('p,h1,h2,h3,h4,h5,h6,li,pre,td,th').toArray().find(isElement);
+    if (inner) {
+      place = inner;
+    } else if ($(element).text().trim()) {
+      return element;
+    } else {
+      // Nothing to write here: what comes after it
+      place = $(element).nextAll().toArray().find(isElement);
+    }
+  }
+  return undefined;
+}
+
+/** Puts a marker in the target of every internal link. A link with no target is not one. */
+function findAnchors($: cheerio.CheerioAPI, numbering: DocxNumbering): Anchors {
+  const anchors: Anchors = { names: new Map(), markers: new Map() };
+  const wanted = new Set(
+    $('a[href]')
+      .toArray()
+      .map(link => internalTarget(link.attribs.href))
+  );
+  for (const target of $('[id], a[name]').toArray().filter(isElement)) {
+    const id = target.attribs.id ?? target.attribs.name;
+    if (!id || !wanted.has(id) || anchors.names.has(id)) continue;
+    const place = bookmarkPlace($, target);
+    if (!place) continue;
+    const marker = $('<span></span>').get(0);
+    if (!marker) continue;
+    $(place).prepend(marker);
+    const name = numbering.bookmark();
+    anchors.names.set(id, name);
+    anchors.markers.set(marker, name);
+  }
+  return anchors;
 }
 
 function isElement(node: AnyNode): node is DomElement {
@@ -234,6 +370,26 @@ function resolveParagraphStyleId(
   return fallbackStyle;
 }
 
+/** The type that the HTML gives to a list or to an item, if it does. CSS is over `type`. */
+function givenOrderedStyle(
+  node: DomElement,
+  stylesheet: OrderedListStyle
+): OrderedListStyle | undefined {
+  const css =
+    getInlineStyleProperty(node, 'list-style-type') ?? getInlineStyleProperty(node, 'list-style');
+  for (const value of css?.split(/\s+/) ?? []) {
+    const style = parseOrderedListStyle(value);
+    if (style) return style;
+  }
+  return stylesheet === 'decimal' ? ORDERED_TYPES[node.attribs?.type ?? ''] : undefined;
+}
+
+/** The integer of `start` or `value`, as HTML reads it. */
+function integerAttribute(node: DomElement, name: string): number | undefined {
+  const found = /^\s*([+-]?\d+)/.exec(node.attribs?.[name] ?? '');
+  return found ? Number.parseInt(found[1], 10) : undefined;
+}
+
 function parseOrderedListStyle(rawValue: string | undefined): OrderedListStyle | undefined {
   if (!rawValue) {
     return undefined;
@@ -290,15 +446,27 @@ function createPageBreakParagraph(): Paragraph {
   });
 }
 
-function createTextRun(text: string, formatting: RunFormatting): TextRun {
+function createTextRun(
+  text: string,
+  formatting: RunFormatting,
+  options: HtmlToDocxConversionOptions
+): TextRun {
+  const { styleIds, colors, linkUnderline } = options.styles;
+  // A run has one style: one of its own (code, highlight) keeps it and the underline
+  const underline =
+    formatting.underline || (formatting.link && formatting.style && linkUnderline)
+      ? formatting.link && linkUnderline
+        ? { color: colors.link }
+        : {}
+      : undefined;
   return new TextRun({
     text,
     bold: formatting.bold,
     italics: formatting.italics,
     strike: formatting.strike,
-    underline: formatting.underline ? {} : undefined,
+    underline,
     superScript: formatting.superScript,
-    style: formatting.style,
+    style: formatting.style ?? (formatting.link ? styleIds.link : undefined),
     color: formatting.color,
   });
 }
@@ -309,12 +477,12 @@ function placeholderAwareRuns(
   formatting: RunFormatting
 ): TextRun[] {
   if (!options.includeHighlighting || formatting.style) {
-    return [createTextRun(text, formatting)];
+    return [createTextRun(text, formatting, options)];
   }
 
   const matches = Array.from(text.matchAll(/\{\{[^}]+\}\}/g));
   if (!matches.length) {
-    return [createTextRun(text, formatting)];
+    return [createTextRun(text, formatting, options)];
   }
 
   const runs: TextRun[] = [];
@@ -327,23 +495,27 @@ function placeholderAwareRuns(
     }
 
     if (start > cursor) {
-      runs.push(createTextRun(text.slice(cursor, start), formatting));
+      runs.push(createTextRun(text.slice(cursor, start), formatting, options));
     }
 
     runs.push(
-      createTextRun(token, {
-        ...formatting,
-        style: options.styles.styleIds.missingValue,
-      })
+      createTextRun(token, { ...formatting, style: options.styles.styleIds.missingValue }, options)
     );
     cursor = start + token.length;
   }
 
   if (cursor < text.length) {
-    runs.push(createTextRun(text.slice(cursor), formatting));
+    runs.push(createTextRun(text.slice(cursor), formatting, options));
   }
 
-  return runs.length ? runs : [createTextRun(text, formatting)];
+  return runs.length ? runs : [createTextRun(text, formatting, options)];
+}
+
+/** Warns of something that is left out, unless `warned` already holds it. */
+export function warnOnce(problem: string, warned?: Set<string>): void {
+  if (warned?.has(problem)) return;
+  warned?.add(problem);
+  logger.warn(problem);
 }
 
 async function loadImageData(
@@ -380,7 +552,9 @@ async function loadImageData(
 
   try {
     return await fs.readFile(resolved);
-  } catch {
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    warnOnce(`Image "${source}" left out: ${reason}`, options.warned);
     return undefined;
   }
 }
@@ -507,20 +681,35 @@ async function nodesToRuns(
       continue;
     }
 
+    const marker = options.anchors?.markers.get(node);
+    if (marker) {
+      runs.push(new Bookmark({ id: marker, children: [] }));
+      continue;
+    }
+
+    if (formatting.skipLists && (tagName === 'ul' || tagName === 'ol')) {
+      continue;
+    }
+
     if (tagName === 'a') {
-      const link = node.attribs?.href;
-      const linkChildren = await nodesToRuns($, children, options, formatting);
+      const href = node.attribs?.href?.trim();
+      const link = href && /^((https?:)?\/\/|mailto:|tel:)/i.test(href) ? href : undefined;
+      const id = internalTarget(href);
+      const anchor = id === undefined ? undefined : options.anchors?.names.get(id);
+      const isLink = link !== undefined || anchor !== undefined;
+      const linkChildren = await nodesToRuns($, children, options, {
+        ...formatting,
+        // The color of a link is its own, not that of the text around it
+        ...(isLink ? { link: true, color: undefined } : {}),
+      });
       if (!linkChildren.length) {
         continue;
       }
 
-      if (link && /^(https?:)?\/\//i.test(link)) {
-        runs.push(
-          new ExternalHyperlink({
-            link,
-            children: linkChildren,
-          })
-        );
+      if (link) {
+        runs.push(new ExternalHyperlink({ link, children: linkChildren }));
+      } else if (anchor) {
+        runs.push(new InternalHyperlink({ anchor, children: linkChildren }));
       } else {
         runs.push(...linkChildren);
       }
@@ -610,58 +799,72 @@ async function listToParagraphs(
   const inlineListStyle = getInlineStyleProperty(listNode, 'list-style-type');
   const hideMarkers = suppressListMarkers(context, inlineListStyle, listNode, listClassList);
 
-  const orderedStyle = parseOrderedListStyle(inlineListStyle) ?? options.styles.lists.ordered;
+  const stylesheetStyle = options.styles.lists.ordered;
+  const listStyle = givenOrderedStyle(listNode, stylesheetStyle);
   const bulletStyle = parseBulletListStyle(inlineListStyle) ?? options.styles.lists.bullet;
-  const numberingReference = hideMarkers
-    ? undefined
-    : ordered
-      ? ORDERED_REFERENCES[orderedStyle]
-      : BULLET_REFERENCES[bulletStyle];
 
   const liElements = $(listNode).children('li').toArray().filter(isElement);
+
+  const step = 'reversed' in (listNode.attribs ?? {}) ? -1 : 1;
+  let number = integerAttribute(listNode, 'start') ?? (step < 0 ? liElements.length : 1);
+  // What Word writes next if the item goes on with the same numbering
+  let current: { key: string; next: number; reference: string } | undefined;
 
   for (const li of liElements) {
     const allChildren = $(li).contents().toArray();
 
-    const inlineNodes = allChildren.filter(node => {
-      if (!isElement(node)) {
-        return true;
-      }
-      const tag = node.name.toLowerCase();
-      return tag !== 'ul' && tag !== 'ol';
-    });
-
     const liClassList = getClassList(li);
-    const runs = await nodesToRuns(
-      $,
-      inlineNodes,
-      options,
-      resolveRunFormattingFromClasses(liClassList, options)
-    );
+    const runs = await nodesToRuns($, allChildren, options, {
+      ...resolveRunFormattingFromClasses(liClassList, options),
+      skipLists: true,
+    });
     const alignment = resolveParagraphAlignment(li, liClassList);
     const liListStyle = getInlineStyleProperty(li, 'list-style-type');
     const liHideMarker = liListStyle?.trim().toLowerCase() === 'none';
+
+    number = integerAttribute(li, 'value') ?? number;
+    let numbering: { reference: string } | undefined;
+    if (!hideMarkers && !liHideMarker) {
+      if (ordered) {
+        const given = givenOrderedStyle(li, stylesheetStyle) ?? listStyle;
+        // Below 1 there are no letters or Roman numbers
+        const style = given && number < 1 ? 'decimal' : given;
+        const key = style ?? '';
+        if (current?.key !== key || current.next !== number) {
+          current = {
+            key,
+            next: number,
+            ...options.numbering.orderedRun({
+              style: style ?? stylesheetStyle,
+              explicit: style !== undefined,
+              level,
+              start: number,
+            }),
+          };
+        }
+        current.next += 1;
+        numbering = { reference: current.reference };
+      } else {
+        numbering = { reference: BULLET_REFERENCES[bulletStyle] };
+      }
+    }
+    number += step;
 
     paragraphs.push(
       new Paragraph({
         style: options.styles.styleIds.body,
         ...(alignment ? { alignment } : {}),
         children: runs.length ? runs : [new TextRun('')],
-        ...(!liHideMarker && numberingReference
-          ? {
-              numbering: {
-                reference: numberingReference,
-                level: Math.min(level, 8),
-              },
-            }
-          : {}),
+        ...(numbering ? { numbering: { ...numbering, level: Math.min(level, LAST_LEVEL) } } : {}),
       })
     );
 
-    const nestedLists = allChildren.filter(
-      (node): node is DomElement =>
-        isElement(node) && (node.name.toLowerCase() === 'ul' || node.name.toLowerCase() === 'ol')
-    );
+    // Those in a quote or any other element of the item too, but not those of another list
+    const nestedLists = $(li)
+      .find('ul,ol')
+      .toArray()
+      .filter(isElement)
+      .filter(nested => $(nested).parent().closest('ul,ol').get(0) === listNode);
 
     for (const nested of nestedLists) {
       const nestedOrdered = nested.name.toLowerCase() === 'ol';
@@ -883,6 +1086,61 @@ function appendPageBreakAfterIfNeeded(
   }
 }
 
+/** Whether an element has a list, which a single paragraph could not number. */
+function hasList($: cheerio.CheerioAPI, node: DomElement): boolean {
+  return $(node).find('ul,ol').length > 0;
+}
+
+/** The blocks of an element that has lists, with the style it gives to its text. */
+async function containerToBlocks(
+  $: cheerio.CheerioAPI,
+  node: DomElement,
+  options: HtmlToDocxConversionOptions,
+  context: BlockContext,
+  style: string
+): Promise<Array<Paragraph | Table>> {
+  const classList = getClassList(node);
+  const body = resolveParagraphStyleId(classList, options, style);
+  const blocks: Array<Paragraph | Table> = hasPageBreakBefore(node, classList)
+    ? [createPageBreakParagraph()]
+    : [];
+  const inner = {
+    ...options,
+    styles: { ...options.styles, styleIds: { ...options.styles.styleIds, body } },
+  };
+  return blocks.concat(
+    await nodesToBlocks($, $(node).contents().toArray(), inner, { ...context, groupInline: true })
+  );
+}
+
+/** Whether inline nodes have a link, or the target of one. */
+function hasLink(
+  $: cheerio.CheerioAPI,
+  nodes: AnyNode[],
+  options: HtmlToDocxConversionOptions
+): boolean {
+  return nodes.some(
+    node =>
+      isElement(node) &&
+      [node, ...$(node).find('*').toArray()].some(
+        inner =>
+          (inner.name === 'a' && inner.attribs.href !== undefined) ||
+          options.anchors?.markers.has(inner)
+      )
+  );
+}
+
+function withoutEdgeSpaces(nodes: AnyNode[]): AnyNode[] {
+  const edges: Array<[AnyNode | undefined, RegExp]> = [
+    [nodes[0], /^\s+/],
+    [nodes.at(-1), /\s+$/],
+  ];
+  for (const [node, spaces] of edges) {
+    if (node?.type === 'text') node.data = node.data.replace(spaces, '');
+  }
+  return nodes;
+}
+
 export async function nodesToBlocks(
   $: cheerio.CheerioAPI,
   nodes: AnyNode[],
@@ -891,7 +1149,22 @@ export async function nodesToBlocks(
 ): Promise<Array<Paragraph | Table>> {
   const blocks: Array<Paragraph | Table> = [];
 
-  for (const node of nodes) {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+    if (isInline(node)) {
+      let end = index + 1;
+      while (end < nodes.length && isInline(nodes[end])) end += 1;
+      const group = nodes.slice(index, end);
+      if (context.groupInline || hasLink($, group, options)) {
+        index = end - 1;
+        const runs = await nodesToRuns($, withoutEdgeSpaces(group), options);
+        if (runs.length) {
+          blocks.push(new Paragraph({ style: options.styles.styleIds.body, children: runs }));
+        }
+        continue;
+      }
+    }
+
     const textData = getTextNodeData(node);
     if (textData !== null) {
       const text = normalizeText(textData).trim();
@@ -973,7 +1246,12 @@ export async function nodesToBlocks(
     }
 
     if (tagName === 'blockquote') {
-      blocks.push(await elementToParagraph($, node, options, options.styles.styleIds.blockQuote));
+      const { blockQuote } = options.styles.styleIds;
+      if (hasList($, node)) {
+        blocks.push(...(await containerToBlocks($, node, options, context, blockQuote)));
+      } else {
+        blocks.push(await elementToParagraph($, node, options, blockQuote));
+      }
       appendPageBreakAfterIfNeeded(blocks, node, classList);
       continue;
     }
@@ -982,17 +1260,21 @@ export async function nodesToBlocks(
       const nextContext: BlockContext = {
         inTableOfContents: context.inTableOfContents || classList.includes('table-of-contents'),
       };
-      const renderAsSingleParagraph =
+      const hasOwnStyle =
         classList.includes('confidential') ||
         classList.includes('separator') ||
         classList.includes('algorithm');
+      const renderAsSingleParagraph = hasOwnStyle && !hasList($, node);
 
-      if (!renderAsSingleParagraph && hasPageBreakBefore(node, classList)) {
+      if (!hasOwnStyle && hasPageBreakBefore(node, classList)) {
         blocks.push(createPageBreakParagraph());
       }
 
       if (renderAsSingleParagraph) {
         blocks.push(await elementToParagraph($, node, options, options.styles.styleIds.body));
+      } else if (hasOwnStyle) {
+        const { body } = options.styles.styleIds;
+        blocks.push(...(await containerToBlocks($, node, options, nextContext, body)));
       } else {
         const nested = await nodesToBlocks($, $(node).contents().toArray(), options, nextContext);
         blocks.push(...nested);
@@ -1029,7 +1311,6 @@ export async function nodesToBlocks(
       blocks.push(
         new Paragraph({
           heading: headingLevel,
-          style: `heading${tagName.slice(1)}Legal`,
           ...(headingAlignment ? { alignment: headingAlignment } : {}),
           ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
           children: headingChildren.length ? headingChildren : [new TextRun($(node).text())],
@@ -1040,7 +1321,12 @@ export async function nodesToBlocks(
     }
 
     if (tagName === 'p' || tagName === 'section' || tagName === 'article') {
-      blocks.push(await elementToParagraph($, node, options, options.styles.styleIds.body));
+      const { body } = options.styles.styleIds;
+      if (hasList($, node)) {
+        blocks.push(...(await containerToBlocks($, node, options, context, body)));
+      } else {
+        blocks.push(await elementToParagraph($, node, options, body));
+      }
       appendPageBreakAfterIfNeeded(blocks, node, classList);
       continue;
     }
@@ -1072,7 +1358,7 @@ export async function convertHtmlToDocxBlocks(
   const $ = cheerio.load(htmlContent);
   const rootNodes =
     $('body').length > 0 ? $('body').contents().toArray() : $.root().contents().toArray();
-  return nodesToBlocks($, rootNodes, options);
+  return nodesToBlocks($, rootNodes, { ...options, anchors: findAnchors($, options.numbering) });
 }
 
 function orderedLevelSequence(style: OrderedListStyle): NumberingLevelFormat[] {
@@ -1105,17 +1391,11 @@ function bulletSequence(style: BulletListStyle): string[] {
   }
 }
 
-export function createDefaultNumbering(styles?: DocxStylesPreset): INumberingOptions {
-  const orderedStyles = Object.keys(ORDERED_REFERENCES) as OrderedListStyle[];
+export function createDefaultNumbering(
+  styles?: DocxStylesPreset,
+  numbering?: DocxNumbering
+): INumberingOptions {
   const bulletStyles = Object.keys(BULLET_REFERENCES) as BulletListStyle[];
-
-  if (styles?.lists.ordered) {
-    orderedStyles.sort((left, right) => {
-      if (left === styles.lists.ordered) return -1;
-      if (right === styles.lists.ordered) return 1;
-      return 0;
-    });
-  }
 
   if (styles?.lists.bullet) {
     bulletStyles.sort((left, right) => {
@@ -1125,15 +1405,20 @@ export function createDefaultNumbering(styles?: DocxStylesPreset): INumberingOpt
     });
   }
 
-  const orderedConfigs = orderedStyles.map(style => {
-    const sequence = orderedLevelSequence(style);
+  const orderedConfigs = [...(numbering?.definitions ?? [])].map(([reference, run]) => {
+    const sequence = orderedLevelSequence(run.style);
+    const own = Math.min(run.level, LAST_LEVEL);
     return {
-      reference: ORDERED_REFERENCES[style],
+      reference,
       levels: Array.from({ length: 9 }, (_entry, level) => ({
         level,
-        format: sequence[level % sequence.length],
+        format:
+          run.explicit && level === own
+            ? ORDERED_FORMATS[run.style]
+            : sequence[level % sequence.length],
         text: `%${level + 1}.`,
         alignment: AlignmentType.LEFT,
+        ...(level === own ? { start: run.start } : {}),
       })),
     };
   });

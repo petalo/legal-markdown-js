@@ -549,6 +549,7 @@ async function generateDocxFormats(
     headerTemplate: options.docxHeaderTemplate,
     footerTemplate: options.docxFooterTemplate,
     version,
+    warned: new Set<string>(),
   };
 
   if (options.highlight) {

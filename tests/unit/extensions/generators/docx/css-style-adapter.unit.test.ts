@@ -91,7 +91,7 @@ describe('adaptCssToDocxStyles', () => {
     `;
 
     const preset = adaptCssToDocxStyles(css);
-    const heading1 = preset.styles.paragraphStyles?.find(style => style.id === 'heading1Legal');
+    const heading1 = preset.styles.default?.heading1;
     const defaultRun = preset.styles.default?.document?.run;
 
     expect(heading1).toBeDefined();
