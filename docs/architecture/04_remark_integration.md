@@ -87,7 +87,7 @@ An entry that carries a line (`markDefinitions`) prints nothing; it tells `remar
 
 ## Markdown from the Tree
 
-`stringifyMarkdown` (`src/core/pipeline/markdown-options.ts`) is `remark-stringify` with GFM and handlers for the project's nodes. Underscores are written as they were: the escaped ones are in the tree, and no other is emphasis where it stands. The compiler stores the tree in `DocumentState` before writing, which is how `result.ast` is the same tree the Markdown was written from. Markdown with tracking spans is written from its `data.highlighted`.
+`stringifyMarkdown` (`src/core/pipeline/markdown-options.ts`) is `remark-stringify` with GFM and handlers for the project's nodes. Underscores are written as they were: the escaped ones are in the tree, and no other is emphasis where it stands. Emphasis and bold are written only with asterisks, also when nested: `mdast-util-to-markdown` 2.2 would choose underscores for some. The compiler stores the tree in `DocumentState` before writing, which is how `result.ast` is the same tree the Markdown was written from. Markdown with tracking spans is written from its `data.highlighted`.
 
 ## HTML from the Tree
 
