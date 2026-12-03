@@ -1,0 +1,944 @@
+# Migrating from 4.x to 5.0
+
+5.0 reads a document with a stricter parser, prints every value the same way and tells you when
+something is wrong. A document written for 4.x does one of three things on 5.0: it prints the same,
+it prints something different with no error, or it stops. This page lists every incompatible change
+in that order of risk, so the first section is the one to read even if you read nothing else:
+
+1. [Changes that alter the output with no error](#1-changes-that-alter-the-output-with-no-error)
+2. [Changes that stop with an error](#2-changes-that-stop-with-an-error)
+3. [What is gone](#3-what-is-gone)
+4. [Output files, CLI, configuration, library and distribution](#4-output-files-cli-configuration-library-and-distribution)
+
+Each change says what it was, how it shows on 5.0 (a warning, an error with its exit code, or a
+silent difference) and what to write instead. An example shows the document as it was written for
+4.x, with what 5.0 does with it, and then the way to write it now. Every example is run by the docs
+test (`tests/unit/docs/docs-migration.test.ts`): what the page shows, the output, the warning, the
+exit code or the file, is what the code does. The templates and helpers themselves are described in the
+[features](features/README.md) and [helpers](helpers/README.md) pages; the translation of the
+3.x function-call syntax is in [Migrating templates to the Handlebars syntax](handlebars-migration.md).
+
+## Before you upgrade
+
+- Install Node 24 or later: `engines.node` is `>=24` and 5.0 is not tested on an earlier version.
+- Process every document with 5.0 and compare it with what 4.x printed. The differences of section
+  1 are silent by nature: only a comparison finds them.
+- Run the documents with `--strict`. A field that is left unresolved is a warning on stderr (4.x
+  dropped every warning), and `--strict` turns it into exit code 7 while still writing the
+  document. In the library, the warnings are in `result.warnings`.
+- The exit codes are 0 for success, 1 for an unclassified error, and 2 to 7 for the errors of
+  section 2; they are listed in the [CLI reference](cli_reference.md#exit-codes). 4.x exited with 1
+  for every error and, for most of the cases below, with 0.
+
+## 1. Changes that alter the output with no error
+
+### 1.1 `[{{key}}, text]` no longer prints the value
+
+`[{{key}}text]` is an optional clause in the form of the original Legal Markdown specification: the
+text is printed when `key` is true, and the value is not printed. 4.x printed the value and kept the
+bracket. 5.0 warns, because the document most likely meant the value:
+
+```markdown
+---
+key: Acme
+---
+
+Paid by [{{key}}, text] today.
+```
+
+```text
+warning: is an optional clause and does not print the value of "key"
+Paid by , text today.
+```
+
+To print the value, escape the bracket or write the clause with its condition after it:
+
+```markdown
+---
+key: Acme
+---
+
+Paid by \[{{key}}, text] today. Paid by {{key}}[, text]{key} again.
+```
+
+```text
+Paid by \[Acme, text] today. Paid by Acme, text again.
+```
+
+### 1.2 Cross-reference keys: `|key|` is defined at the start of the title
+
+A key is defined only at the start of the title of a header, `l. |pay| Payment`. 4.x also took the
+key at the end of the title and in a Markdown heading (`# Payment |pay|`); on 5.0 a key there defines
+nothing and stays in the title, and every `|key|` that is not a definition is a reference. 5.0 warns about the references that no header defines, which stay as written (and are
+fatal with `--strict`). A key has letters, digits, `_`, `.` and `-`. References in raw HTML blocks
+are not replaced.
+
+```markdown
+l. Payment |pay|
+
+See |pay|.
+```
+
+```text
+warning: |pay|
+# 1. Payment |pay|
+
+See |pay|.
+```
+
+```markdown
+l. |pay| Payment
+
+See |pay|.
+```
+
+```text
+# 1. Payment
+
+See 1..
+```
+
+The text of a reference is the prefix that the cited header prints, here `1.`, with the period of
+the format. See [Cross-references](features/cross-references.md).
+
+### 1.3 `|word|` no longer reads the metadata
+
+`|word|` used to print the metadata key of the same name when no header defined it. Metadata are
+printed with `{{word}}` only:
+
+```markdown
+---
+title: Services Agreement
+---
+
+This is the |title|.
+```
+
+```text
+warning: |title|
+This is the |title|.
+```
+
+```markdown
+---
+title: Services Agreement
+---
+
+This is the {{title}}.
+```
+
+```text
+This is the Services Agreement.
+```
+
+### 1.4 `{{field}}` prints text and `{{{field}}}` prints inline Markdown
+
+The value of `{{field}}` is literal text, in the document, in helpers and in loops. In the document
+itself 4.x already printed it that way, but in a loop or as the result of a helper it read the value
+as Markdown and as a template: a `{{field}}` inside a value was replaced, `**bold**` was emphasis
+and `l. Item header` became a numbered header. 5.0 prints the characters as they are. To print a
+value that holds emphasis, links or code, write three braces; the value is then read as inline
+Markdown, and it never creates headers, references, imports or templates, nor HTML.
+
+```markdown
+---
+other: OTHER
+name: "*Acme*"
+items:
+  - "**bold** {{other}}"
+  - "l. Item header"
+---
+
+{{#each items}}
+{{this}}
+
+{{/each}}
+
+{{concat name " and " "**Co**"}}
+```
+
+```text
+\*\*bold\*\* {{other}}
+
+l. Item header
+
+\*Acme\* and \*\*Co\*\*
+```
+
+```markdown
+---
+name: "*Acme*"
+---
+
+{{{name}}} and {{{concat name " and " "**Co**"}}}
+```
+
+```text
+*Acme* and *Acme* and **Co**
+```
+
+### 1.5 Empty and missing values
+
+An empty text prints nothing and counts as filled, at the top level too. An absent or null value
+stays as `{{field}}` and counts as unresolved, in the document, in helpers and in loops, and inside
+a loop a field is read from the current item only: it no longer falls back to the document. A helper
+with a missing or null operand stays as written instead of printing `NaN` or aborting the document.
+So do the absent items of a loop, `@key` outside a loop, an object, and a list that holds an object
+or a null.
+A value in the form `[TEXT]` is a normal value and is printed; 4.x took it for pending and left the
+field as written. It counts as unresolved only with `--bracketed-as-pending`.
+
+```markdown
+---
+empty: ""
+name: Root
+parties:
+  - name: Ana
+  - {}
+---
+
+[{{empty}}] [{{absent}}] {{multiply price quantity}}
+
+{{#each parties}}{{name}}; {{/each}}
+```
+
+```text
+warning: Unresolved field: {{absent}}
+\[] \[{{absent}}] {{multiply price quantity}}
+
+Ana; {{name}};
+```
+
+To read a field of the document inside a loop, go up one level with `{{../name}}`:
+
+```markdown
+---
+name: Root
+parties:
+  - name: Ana
+  - {}
+---
+
+{{#each parties}}{{name}}/{{../name}}; {{/each}}
+```
+
+```text
+warning: Unresolved field: {{name}}
+Ana/Root; {{name}}/Root;
+```
+
+### 1.6 Dates are calendar dates
+
+A date of the frontmatter is a day of the calendar with no time and no zone. The `timezone` key is
+ignored. 4.x built a `Date` at midnight UTC, so a document processed west of UTC printed the day
+before: `2025-01-15` came out as January 14 in Los Angeles. Without a format, a date prints as ISO
+(`2025-01-15`) or with `date-format`, also in loops and from `addYears`, `addMonths` and `addDays`,
+which 4.x printed as a JavaScript `Date`.
+
+```markdown
+---
+start: 2025-01-15
+timezone: America/New_York
+date-format: "MMMM D, YYYY"
+---
+
+{{start}} / {{formatDate start "ISO"}} / {{addDays start 30}}
+```
+
+```text
+January 15, 2025 / 2025-01-15 / February 14, 2025
+```
+
+`legal` prints `October 26, 2025`, so `{{@today[legal]}}` loses the ordinal ("October 26th, 2025").
+Write `date-format: "MMMM Do, YYYY"` for the ordinal. `@today` is the local date of whoever runs
+the command and is read only as the whole value of a field, quoted or not, or in `{{@today}}`.
+
+```markdown
+Signed on {{@today[legal]}}.
+```
+
+```text
+Signed on October 26, 2025.
+```
+
+```markdown
+---
+signed: "@today"
+date-format: "MMMM Do, YYYY"
+---
+
+Signed on {{signed}}.
+```
+
+```text
+Signed on October 26th, 2025.
+```
+
+### 1.7 Headers
+
+Every `l.` takes a number: the title is not read. A title that looks numbered (`J. Smith`,
+`Section 2`) was left without a number by 4.x. The numbering changes with it for the documents that
+have one.
+
+```markdown
+l. J. Smith
+
+l. Section 2 overview
+
+l. Plain
+```
+
+```text
+# 1. J. Smith
+
+# 2. Section 2 overview
+
+# 3. Plain
+```
+
+Other changes of the numbering, all described in [Headers and numbering](features/headers-numbering.md):
+
+- Format tokens written together are consecutive levels: `(%n%a)` in level 4 is the number of level
+  3 and the letter of level 4. A level that the document skips counts as 0, so a level 4 header
+  straight after a level 1 prints `(0a)`.
+- Letters go on after `z` with `aa`, `ab`; 4.x printed `{`.
+- Zero padding in a format (`%02n`) is at most 20 digits.
+- Levels 7 to 9 are numbered paragraphs, with no `#`, and have their own CSS class.
+
+```markdown
+---
+level-1: "Article %n."
+level-3: "(%n)"
+level-4: "(%n%a)"
+---
+
+l. Definitions
+
+llll. Control
+```
+
+```text
+# Article 1. Definitions
+
+####       (0a) Control
+```
+
+```markdown
+---
+level-1: "Article %n."
+level-2: "Section %n."
+level-3: "(%n)"
+level-4: "(%n%a)"
+---
+
+l. Definitions
+
+ll. Terms
+
+lll. Affiliate
+
+llll. Control
+```
+
+```text
+# Article 1. Definitions
+
+##   Section 1. Terms
+
+###     (1) Affiliate
+
+####       (1a) Control
+```
+
+### 1.8 Optional clauses `[text]{condition}` are evaluated
+
+The condition is evaluated like the one of `{{#if}}`: expressions, paths with dots and a list that is
+empty (false) work, and inside a loop the condition reads the item. 4.x understood only a plain
+field (an empty list counted as true) and dropped the text of every other condition, `plan.tier ==
+"gold"` and the `vip` of the item included. A clause whose condition cannot be evaluated is an
+error (section 2.2), not a missing text. A header whose whole title is a removed clause disappears.
+
+```markdown
+---
+plan:
+  tier: gold
+n: 3
+list: []
+items:
+  - name: A
+    vip: true
+  - name: B
+    vip: false
+---
+
+[Gold plan.]{plan.tier == "gold"} [More than two.]{n > 2} [Never.]{list}
+
+{{#each items}}{{name}}: [VIP]{vip}; {{/each}}
+```
+
+```text
+Gold plan. More than two.
+
+A: VIP; B: ;
+```
+
+### 1.9 Imports
+
+The frontmatter of an imported file is merged for real: the main document wins, then the first import
+in order of appearance, nested ones included, and the merge is by leaf. The imported text goes
+through the same template pass as the main document, so its `{{fields}}` are resolved with the
+merged metadata. In 4.x neither the imported text nor the main one could use a key that only the
+import defined: the fields stayed as `{{party}}`.
+
+<!-- file: parts/party.md -->
+
+```markdown
+---
+title: Imported title
+party: Acme
+---
+
+Services for {{party}}.
+```
+
+```markdown
+---
+title: Main title
+---
+
+@import parts/party.md
+
+{{title}} / {{party}}
+```
+
+```text
+Services for Acme.
+
+Main title / Acme
+```
+
+### 1.10 Code and `\{{ }}` are literal
+
+Fields, clauses and imports are not read inside a fenced block or inline code, and `\{{field}}`
+prints `{{field}}`. 4.x replaced the field inside the code and printed a placeholder for the escape.
+
+````markdown
+---
+field: Acme
+---
+
+Code `{{field}}` and \{{field}} and {{field}}.
+
+```
+{{field}}
+```
+````
+
+````text
+Code `{{field}}` and {{field}} and Acme.
+
+```
+{{field}}
+```
+````
+
+### 1.11 Numbers
+
+Helpers read a text amount without guessing. `"1.500"` could be one and a half or one thousand five
+hundred, and 4.x read it as 1.5: `{{formatCurrency "1.500" "USD"}}` printed `$1.50`. 5.0 stops with
+exit code 6 (section 2.2). `inputFormat="en"` or `inputFormat="eu"` declares the format. Rounding is
+now the same in `round`, `formatNumber`, `formatCurrency`, `formatEuro`, `formatDollar`,
+`formatPound`, `formatPercent` and the cents of `numberToWords`: half away from zero, on the decimal
+value as written. 4.x rounded the binary approximation, so `round -2.5` printed `-2` and
+`1.005` rounded to `1.00`. Also in 5.0: `and` and `or` take any number of operands and the decimals
+argument of the currency and percent helpers is passed through. See [Number helpers](helpers/number-helpers.md).
+
+```markdown
+{{round 2.5}} {{round -2.5}} {{formatCurrency 1.005 "USD"}}
+```
+
+```text
+3 -3 $1.01
+```
+
+```markdown
+{{formatCurrency "1.500" "USD" inputFormat="eu"}} / {{formatCurrency "1.500,25" "USD" inputFormat="eu"}}
+```
+
+```text
+$1,500.00 / $1,500.25
+```
+
+### 1.12 `@include` is text and `--no-mixins` leaves the fields alone
+
+`@include name` is no longer expanded: it prints as written. Use `@import`. `--no-mixins` means "do
+not substitute `{{fields}}`", as in the original specification: it leaves fields, `{{#if}}` and
+`{{#each}}` blocks, helpers and `{{@today}}` as written. In 4.x it only skipped `@include`.
+
+<!-- options: {"noMixins": true} -->
+
+```markdown
+---
+field: Acme
+---
+
+Hello {{field}} on {{@today}}. @include parts/party.md
+```
+
+```text
+Hello {{field}} on {{@today}}. @include parts/party.md
+```
+
+### 1.13 Generated HTML, Markdown and the head of the page
+
+- The `<head>` has `<meta>` tags only for `author`, `description`, `date` and `keywords`, plus
+  `<title>` and the `lang` attribute, and every value is escaped. 4.x wrote a `<meta>` for every
+  key of the frontmatter, `version`, `title` and your own fields included. Export the rest with
+  `--export-yaml` or `--export-json`, which no longer write keys that start with an underscore.
+- Legal headers carry `legal-header-level-N` classes. Only the highlighted variant has the
+  `legal-field` and `data-field` spans. Code blocks are escaped. A signature line is
+  `span.signature-line` also when it is alone in a line. Footnotes are in `div.footnotes`. See
+  [CSS classes](output/css-classes.md).
+- In Markdown, an escaped underscore keeps its escape, and bare e-mail addresses and URLs keep their
+  form. The inline code of a title stays code. Links, images and escapes of a title are kept.
+- The footer of a PDF with the version and the page number is printed only when the document has a
+  `version`; there is no header or footer from the browser. Without a `--logo-filename` the default
+  stylesheet does not ask for a logo from the network.
+- The Markdown that is written next to an HTML, PDF or DOCX is indented by level, unless
+  `--no-indent`. 4.x wrote it flat.
+
+<!-- file: contract.md -->
+
+```markdown
+l. Services
+
+ll. Scope
+```
+
+```bash
+legal-md contract.md --html --to-markdown
+```
+
+```text
+file: contract.html
+file has: contract.processed.md | ##   1. Scope
+```
+
+```bash
+legal-md contract.md --html --to-markdown --no-indent
+```
+
+```text
+file has: contract.processed.md | ## 1. Scope
+```
+
+## 2. Changes that stop with an error
+
+### 2.1 Front matter and imports
+
+| Document                                                                                                         | 4.x                                         | 5.0                                                                            |
+| ---------------------------------------------------------------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------ |
+| Invalid YAML in the frontmatter, of the document or of an import                                                 | printed the document without it             | exit 5 with the file and the line; the library rejects with `YamlParsingError` |
+| Blank lines next to both `---` lines, or before the first one, around text that is or tries to be a YAML mapping | dropped the block, or printed it as text    | exit 5                                                                         |
+| `@import` of a file that does not exist or cannot be read                                                        | printed `@import file`                      | exit 3                                                                         |
+| `@import file#Section` of a section that does not exist                                                          | imported the whole file                     | exit 3                                                                         |
+| A circular import, or more than 10 nested imports                                                                | printed `@import file`                      | exit 3                                                                         |
+| `@import` outside the directory of the document and the allowed roots                                            | read the file                               | exit 3 (see 4.1)                                                               |
+| `@import path` followed by more text on the line                                                                 | imported the file in the middle of the line | exit 6                                                                         |
+| `date-format` that is not a named format or a pattern with a date token                                          | ignored it                                  | exit 5                                                                         |
+
+The `---` fences of the frontmatter must be lines of their own. `@import` is a directive only on a
+line that holds nothing else. In a sentence, a list item or a
+quote it is text.
+
+```markdown
+---
+title: [unclosed
+---
+
+Text
+```
+
+```text
+Error (exit 5): Invalid YAML Front Matter
+```
+
+A document that starts with blank lines before the `---` block exits with 5 if the block is, or
+tries to be, YAML. Remove the blank lines, or write `***` for a thematic break:
+
+```markdown
+
+---
+title: Padded
+---
+
+Text
+```
+
+```text
+Error (exit 5): there are blank lines before the first "---" line
+```
+
+```markdown
+Text
+
+***
+
+More text
+```
+
+```text
+Text
+
+---
+
+More text
+```
+
+```markdown
+Text with an @import parts/party.md in a sentence.
+
+@import parts/party.md extra
+```
+
+```text
+Error (exit 6): @import
+```
+
+### 2.2 Templates
+
+| Document                                                                                                                                        | 4.x                                               | 5.0                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | --------------------------------------------- |
+| A key of a cross-reference defined twice                                                                                                        | numbered both headers                             | exit 6 naming the two lines                   |
+| A `[` with no pair in front of an optional clause in the same paragraph, or one that starts a paragraph and has the form of a clause of several | dropped text without a message                    | exit 6; write `\[` for a bracket that is text |
+| A clause whose condition cannot be evaluated                                                                                                    | removed its text                                  | exit 6                                        |
+| A condition that is not one expression, an unknown helper, a partial, an inline helper used as a block                                          | ran or not depending on the branch that was taken | exit 6, also in a branch that does not run    |
+| Arithmetic with a text that is not a number                                                                                                     | printed `NaN`                                     | exit 6                                        |
+| An ambiguous number such as `"1.500"`                                                                                                           | read it as 1.5                                    | exit 6                                        |
+| `formatDate` with a format that has no date token                                                                                               | printed the format                                | exit 6 (exit 5 in the frontmatter)            |
+
+```markdown
+l. |same| One
+
+l. |same| Two
+```
+
+```text
+Error (exit 6): the reference key "same" is already defined
+```
+
+```markdown
+A [ stray bracket before [an optional clause]{x} here.
+```
+
+```text
+Error (exit 6): has no pair in front of the optional clause
+```
+
+```markdown
+---
+x: 1
+---
+
+A \[ stray bracket before [an optional clause]{x} here.
+```
+
+```text
+A \[ stray bracket before an optional clause here.
+```
+
+```markdown
+---
+x: 1
+---
+
+[Broken.]{(x ===}
+```
+
+```text
+Error (exit 6): cannot evaluate the condition
+```
+
+```markdown
+{{formatCurrency "1.500" "USD"}}
+```
+
+```text
+Error (exit 6): Ambiguous number "1.500"
+```
+
+### 2.3 Input and output
+
+| Command                                                                                                   | 4.x                          | 5.0                                                                                    |
+| --------------------------------------------------------------------------------------------------------- | ---------------------------- | -------------------------------------------------------------------------------------- |
+| Any error                                                                                                 | exit 1                       | exit 2 to 6 according to the table in the [CLI reference](cli_reference.md#exit-codes) |
+| `.tex` and `.rst` input                                                                                   | read as Markdown             | exit 3                                                                                 |
+| A missing source file                                                                                     | exit 1                       | exit 3                                                                                 |
+| An output, a metadata export or an archive that resolves to the source file, also by symlink or hard link | overwrote the source         | exit 4, nothing is written                                                             |
+| `--stdin` with two positional arguments                                                                   | took the first as the output | exit 2                                                                                 |
+| `--archive-source` into the directory of the source                                                       | archived beside it           | exit 2                                                                                 |
+| `config set` with an unknown key or an invalid value                                                      | wrote it                     | exit 2                                                                                 |
+| `--strict` with fields left unresolved                                                                    | unknown option               | exit 7; the document is generated                                                      |
+| An explicit `--css` that cannot be read, a metadata export that cannot be written                         | went on without it           | exit 3 and exit 4                                                                      |
+
+The case with most to lose is the first of the output rows. In 4.x `--to-markdown` took the name of
+the source, so `legal-md contract.md --html --to-markdown` replaced `contract.md` with the processed
+text. 5.0 writes `contract.processed.md` and refuses to write over the input:
+
+<!-- file: contract.md -->
+
+```markdown
+l. Services
+
+ll. Scope
+```
+
+```bash
+legal-md contract.md --to-markdown
+```
+
+```text
+file: contract.processed.md
+file has: contract.md | l. Services
+```
+
+```bash
+legal-md contract.md contract.md
+```
+
+```text
+exit 4
+output has: OUTPUT_COLLISION
+```
+
+<!-- file: contract.tex -->
+
+```tex
+Not Markdown.
+```
+
+```bash
+legal-md contract.tex --stdout
+```
+
+```text
+exit 3
+output has: UNSUPPORTED_INPUT
+```
+
+<!-- file: draft.md -->
+
+```markdown
+Services for {{client}}.
+```
+
+```bash
+legal-md draft.md --stdout --strict
+```
+
+```text
+exit 7
+output has: Services for {{client}}.
+output has: UNRESOLVED_FIELDS
+```
+
+```bash
+legal-md config set bogus.key 1
+```
+
+```text
+exit 2
+output has: unknown configuration key
+```
+
+## 3. What is gone
+
+| Gone                                                                                             | Instead                                                                                                 |
+| ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------- |
+| Node below 24                                                                                    | Use Node 24 or later. `engines.node` is `>=24`.                                                         |
+| The CommonJS entry `dist/index.cjs` and its types                                                | The package is ESM only. On Node 24, `require('legal-markdown-js')` still works through `require(esm)`. |
+| `@include`                                                                                       | `@import`, section 1.12.                                                                                |
+| The `fieldPatterns` option and the `_field_mappings` metadata key                                | Nothing replaces them: fields are `{{field}}`.                                                          |
+| The `timezone` key                                                                               | Dates are calendar dates, section 1.6.                                                                  |
+| `--throwOnYamlError` and the `throwOnYamlError` option                                           | An invalid YAML is always an error, section 2.1.                                                        |
+| `--validate-import-types` and `validateImportTypes`                                              | Nothing: imports are always checked as described in section 2.1.                                        |
+| The `postinstall` script and the browser that was installed on the first PDF                     | `legal-md install-browser`, section 4.2.                                                                |
+| `force_commands` for `--output-path`, `--export-yaml`, `--export-json` and the `Legal` page size | Pass the flag, section 4.3.                                                                             |
+| A `[[list[0]]]` placeholder for the empty items of a list                                        | The item stays as `{{field}}` and counts as unresolved.                                                 |
+| The three zip packages of a release, `install-from-npm-osx.sh` and `standalone.html`             | npm, the macOS binaries with `install.sh`, or Homebrew; section 4.5.                                    |
+| `--disable-frontmatter-merge` printing the frontmatter of an import                              | It only stops the merge.                                                                                |
+
+The library no longer exports these names; `processLegalMarkdown` does the work of the first three
+and the tree functions have no replacement:
+
+<!-- removed-exports -->
+
+```text
+processMixins
+processTemplateLoops
+detectSyntaxType
+resolvePath
+parseContentToAST
+processMixinAST
+classifyMixinType
+detectBracketValues
+unescapeBracketLiteral
+fieldTracker
+_applyDomTransformations
+_applyFieldTrackingToOutput
+_createLegalMarkdownProcessor
+_escapeTemplateUnderscores
+_findTemplateLoopRanges
+_formatDateForYaml
+_parseArguments
+_preprocessConditionalComparisons
+_preprocessConditionalExpression
+_preprocessSimpleVariableMixins
+_processDateReferencesInYaml
+_processWithHandlebars
+_registerVariableFallbackHelper
+_removeYamlFrontmatter
+_resolveConditional
+_resolveHelper
+_resolvePath
+_splitAtTopLevelOperator
+_stripOuterParentheses
+_unescapeStructuralTags
+```
+
+`remarkImports`, `applyForceCommands`, `CliService.processContent` and the `applyFieldTracking` method of
+`FieldTracker` are gone too. `@include`, section 1.12, is printed as text:
+
+```markdown
+@include parts/party.md
+```
+
+```text
+@include parts/party.md
+```
+
+## 4. Output files, CLI, configuration, library and distribution
+
+### 4.1 Where a document reads and writes
+
+A document does not read or write outside its own directory unless you say so. An `@import`, a DOCX
+image or a stylesheet named by `force_commands` outside the directory of the document exits with
+3, and a `meta-*` output outside it exits with 4, unless the directory is in `paths.imports`, in
+`--import-root` (repeatable) or in the `importRoots` option of the library. The error names the
+file, the line and the key to add. `force_commands` can no longer turn on the metadata export.
+Relative DOCX images are resolved from the directory of the document, not of the output; `meta-*`
+outputs without `--output-path`, from the directory of the document and not of the cwd.
+
+<!-- file: shared/clause.md -->
+
+```markdown
+Shared clause.
+```
+
+<!-- file: contracts/main.md -->
+
+```markdown
+@import ../shared/clause.md
+```
+
+```bash
+legal-md contracts/main.md --stdout
+```
+
+```text
+exit 3
+output has: --import-root
+```
+
+```bash
+legal-md contracts/main.md --stdout --import-root shared
+```
+
+```text
+exit 0
+output has: Shared clause.
+```
+
+An output path with a directory is respected, relative to the cwd, and the directories are created;
+4.x put the file in `paths.output` (`DEFAULT_OUTPUT_DIR`) when it was set. `paths.input` and
+`paths.output` apply only to names without a directory.
+
+### 4.2 Chrome and PDF
+
+Installing the package no longer prepares a browser, and nothing installs one while a PDF is made.
+Run `legal-md install-browser`, install Chrome, or use WeasyPrint (`--pdf-connector weasyprint`).
+Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
+`LEGAL_MD_NO_SANDBOX=1`. See [PDF generation](output/pdf-generation.md).
+
+### 4.3 Configuration and `force_commands`
+
+- `config set` rejects unknown keys and invalid values (exit 2) and writes the file in effect.
+  Configuration is searched in the parent directories too, and `legalmd.config.js` and
+  `legalmd.config.ts` found there are not run.
+- The keys `pdf.format`, `logging.level`, `processing.highlight`, `processing.enableFieldTracking`,
+  `processing.astFieldTracking` and `processing.logicBranchHighlighting` are now read as defaults. A
+  value in an old file that was ignored starts to apply.
+- `--archive-source` without a directory moves the source to `./processed`: 4.x renamed it beside the
+  source as `<name>.ORIGINAL.md`.
+- `force_commands` are honored by the CLI only, with paths inside the roots of section 4.1. The
+  library ignores them unless the caller passes `honorForceCommands`. `--output-name` works now. Using
+  an option that `force_commands` replaces prints a warning.
+- `--headers` with a file writes the populated source, keeps the formats it already has, and an
+  invalid frontmatter is an error instead of being replaced with defaults.
+- `--to-markdown` with no name writes `<name>.processed.md`, and Markdown is never written to a file
+  named `.pdf` or `.docx`, in the CLI or in the interactive UI.
+- `init` asks before it replaces a configuration and exits with 2 with no terminal; `--yes` writes
+  the defaults.
+
+<!-- file: contract.md -->
+
+```markdown
+l. Services
+```
+
+```bash
+legal-md contract.md out.md --archive-source
+```
+
+```text
+file: processed/contract.ORIGINAL.md
+file: out.md
+```
+
+```bash
+legal-md contract.md out.md --archive-source .
+```
+
+```text
+exit 2
+output has: archive directory
+```
+
+### 4.4 The command and the library
+
+- `legal-md`, and the new `legal-markdown-js` that `npx legal-markdown-js` runs, point to the router,
+  so `legal-md ui` and `legal-md playground` work from every channel. The playground is served by
+  Node, on `127.0.0.1`, with no Python.
+- Errors are printed as `[error] CODE: message`, with the stack only under `--debug`.
+- `processLegalMarkdown` rejects with `LegalMarkdownError` subclasses (`YamlParsingError`,
+  `FileNotFoundError`, `ImportProcessingError`, `TemplateError`, `OutputCollisionError`,
+  `UnresolvedFieldsError`...), each with a `code`, instead of a plain `Error` with an `originalError`.
+  It returns `result.warnings` with what is not fatal.
+- Metadata dates and the results of the date helpers are `CalendarDate`, not `Date`, and `@today`
+  gives a `CalendarDate`, not a string.
+- `parseYamlFrontMatter` takes the name of the source as its second parameter.
+- The generators take `result.ast`: `generateHtml`, `generatePdf` and `generateDocx` of the generator
+  objects. `generatePdfVersions` and `generateDocxVersions` process the document once. The browser
+  bundle has `renderHtmlBody(ast, options)` instead of `markdownToHtmlBody(markdown)`. In the tree,
+  `data.legalHeader` replaces `data.isLegalHeader`.
+- The playground interface (react, radix-ui and the rest), `jszip` and `tsx` moved to
+  `devDependencies`: a project that relied on them being installed with the package has to add them.
+
+### 4.5 Distribution and contributing
+
+- A release has the two macOS binaries, `install.sh` and `SHA256SUMS`. `install.sh` checks the
+  binary against the checksum before it installs it.
+- `npm test` runs the suite once; `npm run test:watch` watches. The `commit` script that pointed to
+  a missing `cz` is gone: commit with git.
+- The golden fixtures of the specification are written by hand and `UPDATE_GOLDEN` does not apply to
+  them; see [the testing guide](development/testing-guide.md).
