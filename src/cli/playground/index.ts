@@ -21,6 +21,8 @@ import path from 'path';
 import net from 'net';
 import { execFile } from 'child_process';
 import { fileURLToPath } from 'url';
+import { Command, InvalidArgumentError } from 'commander';
+import { ExitCode } from '../exit-codes.js';
 import { EMBEDDED_WEB_ASSETS } from '../../generated/embedded-assets.js';
 import type { AssetMap } from '../../generated/embedded-assets.js';
 
@@ -225,18 +227,40 @@ export async function startPlaygroundServer(
   return { server, port, url };
 }
 
-export async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const portArg = args.find(a => a.startsWith('--port='));
-  const port = portArg ? parseInt(portArg.split('=')[1], 10) : DEFAULT_PORT;
-  if (!Number.isInteger(port) || port < 1 || port > 65535) {
-    console.error(
-      `Invalid port: ${portArg?.split('=')[1] ?? ''}. Use a number between 1 and 65535.`
-    );
-    process.exit(2);
+function parsePort(value: string): number {
+  const port = /^\d+$/.test(value) ? Number(value) : NaN;
+  if (!(port >= 1 && port <= 65535)) {
+    throw new InvalidArgumentError('Use a number between 1 and 65535.');
   }
+  return port;
+}
 
-  const { server } = await startPlaygroundServer({ port, open: !args.includes('--no-open') });
+/** The command line of the playground. A usage error exits with the code of the other commands. */
+function parseArguments(args: string[], name: string): { port: number; open: boolean } {
+  return new Command()
+    .name(name)
+    .description('Serve the web playground on this machine and open it in the browser')
+    .option(
+      '--port <port>',
+      'Port to listen on; the next free one when it is busy',
+      parsePort,
+      DEFAULT_PORT
+    )
+    .option('--no-open', 'Do not open the browser')
+    .helpOption('-h, --help', 'Show help')
+    .exitOverride(error => process.exit(error.exitCode === 0 ? ExitCode.OK : ExitCode.USAGE))
+    .parse(args, { from: 'user' })
+    .opts();
+}
+
+/**
+ * Runs the playground until it is interrupted.
+ *
+ * @param name - The command as the user typed it, for the help
+ */
+export async function main(name = 'legal-md-playground'): Promise<void> {
+  const { port, open } = parseArguments(process.argv.slice(2), name);
+  const { server } = await startPlaygroundServer({ port, open });
 
   const stop = () => {
     server.close();
