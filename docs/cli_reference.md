@@ -121,7 +121,7 @@ legal-md --debug input.md output.md
 
 # Process only specific parts
 legal-md --yaml input.md output.md          # Only YAML front matter
-legal-md --headers input.md output.md       # Fill in the header patterns
+legal-md --headers input.md output.md       # Write the source with its header patterns filled in
 ```
 
 ### Selective Processing
@@ -364,41 +364,39 @@ legal-md input.md --archive-source "/path/to/archive"
 The archiving system compares the original file content with the processed
 content to determine the optimal archiving strategy:
 
-**Identical Content** (static documents):
+**The processed text is the same as the source** (no frontmatter, no template
+syntax, nothing to resolve):
 
 ```bash
-# Original document with only metadata changes
 document.md → archive/document.md
 ```
 
-When the processed content is identical to the original (e.g., documents with
-only frontmatter differences), only the original file is archived. This
-preserves reusable template files.
+Only the source is archived, moved as it is. This preserves reusable template
+files.
 
-**Different Content** (documents with imports/processing):
+**The processed text is different** (frontmatter, imports, `{{fields}}`,
+headers...):
 
 ```bash
-# Document with imports, mixins, or template processing
-document.md → archive/document.ORIGINAL.md   # Template file
-            → archive/document.PROCESSED.md  # Processed result
+document.md → archive/document.ORIGINAL.md   # the source, moved
+            → archive/document.PROCESSED.md  # the processed text
 ```
 
-When processing changes the content (e.g., resolving imports, applying mixins),
-both versions are archived with clear suffixes:
+The frontmatter is not part of the processed text, so a document with frontmatter
+and no template is archived as an original and a processed copy:
 
-- `.ORIGINAL` - The source template file
-- `.PROCESSED` - The fully processed content
+- `.ORIGINAL` - The source file
+- `.PROCESSED` - The processed text
+
+See [Smart archiving](features/smart-archiving.md) for the rules and examples.
 
 #### Archive Features
 
-- **Smart Content Comparison**: Automatically detects whether content changed
-  during processing
-- **Dual Archiving**: Preserves both template and processed versions when
-  content differs
-- **Template Preservation**: Keeps reusable templates intact for static
-  documents
-- **Content Normalization**: Handles line ending and whitespace differences
-  intelligently
+- **Smart Content Comparison**: Detects whether processing changed the text
+- **Dual Archiving**: Keeps both the source and the processed text when they
+  differ
+- **Template Preservation**: Keeps a source that processing leaves as it was
+  intact
 - **Automatic Directory Creation**: Archive directories are created if they
   don't exist
 - **Conflict Resolution**: If files with the same name exist, they are
@@ -455,8 +453,8 @@ When processed, this document will automatically:
 ```yaml
 ---
 force_commands: >
-  --css theme.css --pdf --highlight --output-name {{title}}_{{formatDate date
-  "YYYYMMDD"}}.pdf --title "{{title}} - {{client}}"
+  --css theme.css --pdf --highlight --output-name {{title}}_{{date}}.pdf
+  --title "{{title}} - {{client}}"
 ---
 ```
 
@@ -655,11 +653,11 @@ legal-md duplicate.md --archive-source ./archive  # Creates duplicate_1.md if du
 #### Smart Archiving Examples
 
 ```bash
-# Static document (only frontmatter changes)
-legal-md static-template.md --archive-source ./archive
-# Result: archive/static-template.md (single file)
+# Static document (no frontmatter, no template syntax)
+legal-md static-clause.md --archive-source ./archive
+# Result: archive/static-clause.md (single file)
 
-# Document with imports and mixins
+# Document with frontmatter, imports or fields
 legal-md contract-template.md --archive-source ./archive
 # Result: archive/contract-template.ORIGINAL.md (template)
 #         archive/contract-template.PROCESSED.md (processed)
@@ -738,15 +736,16 @@ cat template.md | legal-md --stdin --stdout > final-document.md
 
 The CLI returns standard exit codes:
 
-| Code | Description                    |
-| ---- | ------------------------------ |
-| 0    | Success                        |
-| 1    | General error                  |
-| 2    | Invalid command line arguments |
-| 3    | Input file not found           |
-| 4    | Output file write error        |
-| 5    | YAML parsing error             |
-| 6    | Template processing error      |
+| Code | Description                                                                                      |
+| ---- | ------------------------------------------------------------------------------------------------ |
+| 0    | Success (there may be warnings)                                                                  |
+| 1    | General error                                                                                    |
+| 2    | Invalid command line arguments or options; `init` without a terminal                             |
+| 3    | Input not found, unreadable or unsupported (`.tex`, `.rst`), or outside the allowed directories  |
+| 4    | Output or metadata export cannot be written, is outside the allowed directories, or is the input |
+| 5    | YAML parsing error in the frontmatter                                                            |
+| 6    | Template error                                                                                   |
+| 7    | `--strict` and fields left unresolved (the document is generated)                                |
 
 ### Example Error Handling
 
@@ -810,6 +809,7 @@ paths:
   input: .
   output: .
   archive: ./processed
+  imports: [] # other directories a document may reach
 
 logging:
   level: warn # error | warn | info | debug (default: warn)
@@ -820,6 +820,7 @@ processing:
   enableFieldTracking: false
   astFieldTracking: false
   logicBranchHighlighting: false
+  bracketedAsPending: false
   locale: en
 
 pdf:
@@ -875,20 +876,19 @@ legal-md --yaml input.md
 
 ### Debug Output
 
-Enable debug mode to see detailed processing information:
+Enable debug mode to see which file is processed and what the run ended with:
 
 ```bash
 legal-md --debug input.md output.md
 ```
 
-This shows:
+`--debug` prints which file is processed, the processor in use and the metadata
+of the document, and, when a run fails, the stack trace of the error. The detail
+of the internal steps (field by field) is what `LOG_LEVEL=debug` shows:
 
-- File reading and writing operations
-- YAML front matter parsing
-- Header processing steps
-- Reference resolution
-- Mixin processing
-- Error messages with stack traces
+```bash
+LOG_LEVEL=debug legal-md input.md output.md
+```
 
 ### Performance Issues
 
@@ -897,7 +897,7 @@ This shows:
 legal-md --no-mixins --no-imports input.md output.md
 
 # Process only what you need
-legal-md --headers input.md output.md
+legal-md --no-references --no-clauses input.md output.md
 ```
 
 ### Memory Issues

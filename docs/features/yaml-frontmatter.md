@@ -95,7 +95,8 @@ YAML types are kept: texts, numbers, booleans, lists, objects and `null`.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `level-1` ... `level-9`                                      | The format of the header numbers of each level ([Headers](headers-numbering.md))                                                                                                                              |
 | `level-one` ... `level-nine`, `level_one`...                 | The same keys, spelled out                                                                                                                                                                                    |
-| `date-format`, `locale`                                      | How dates print, and the language of month names                                                                                                                                                              |
+| `date-format`, `locale`                                      | How dates print; the language of month names and ordinals, and how amounts are written ([below](#date-format-and-locale))                                                                                     |
+| `meta-yaml-output`, `meta-json-output`, `meta-output-path`   | The names and the directory of the metadata files, when `--export-yaml` or `--export-json` asks for them ([CLI reference](../cli_reference.md))                                                               |
 | `force_commands`                                             | Options the document asks for, honoured by the CLI ([Force commands](force-commands.md))                                                                                                                      |
 | `title`, `author`, `description`, `date`, `lang`, `keywords` | What the HTML output puts in `<head>` and `<html lang>`: `author`, `description`, `date`, `keywords` as `<meta>`, `lang` as the language. The `<title>` is `--title`, then `title`, then the name of the file |
 
@@ -115,7 +116,8 @@ whatever the import says: the header formats, `force_commands`, `date-format`, `
 ## `date-format` and `locale`
 
 `date-format` is the format of every date that has no format of its own, with the same names and
-patterns as `formatDate`. `locale` is the language of `MMMM` and `MMM`.
+patterns as `formatDate`. `locale` is the language of `MMMM` and `MMM`, of the suffix of `ordinal` and of the way
+`formatCurrency`, `formatDollar`, `formatEuro` and `formatPound` write an amount.
 An unknown one (`xx`, `es_ES`) is a warning, and the output is in English.
 
 ```markdown

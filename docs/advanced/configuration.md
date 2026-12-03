@@ -65,15 +65,18 @@ paths:
   input: input # default input directory
   output: output # default output directory
   archive: processed # destination when --archive-source is used
+  imports: # other directories a document may reach (a list)
+    - ../shared-clauses
 ```
 
-| Key             | Type            | Default       | Description              |
-| --------------- | --------------- | ------------- | ------------------------ |
-| `paths.images`  | `string` (path) | `.`           | Directory for images     |
-| `paths.styles`  | `string` (path) | `.`           | Directory for CSS files  |
-| `paths.input`   | `string` (path) | `.`           | Default input directory  |
-| `paths.output`  | `string` (path) | `.`           | Default output directory |
-| `paths.archive` | `string` (path) | `./processed` | Archive destination      |
+| Key             | Type            | Default       | Description                                                                                                                     |
+| --------------- | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `paths.images`  | `string` (path) | `.`           | Directory for images                                                                                                            |
+| `paths.styles`  | `string` (path) | `.`           | Directory for CSS files                                                                                                         |
+| `paths.input`   | `string` (path) | `.`           | Default input directory                                                                                                         |
+| `paths.output`  | `string` (path) | `.`           | Default output directory                                                                                                        |
+| `paths.archive` | `string` (path) | `./processed` | Archive destination                                                                                                             |
+| `paths.imports` | list of paths   | empty         | Other directories a document may reach, relative to the file; `--import-root` adds to it ([Security](../reference/security.md)) |
 
 ### `logging`
 
@@ -121,18 +124,22 @@ processing:
 #### `processing.locale`
 
 Accepts a [BCP 47 language tag](https://www.ietf.org/rfc/bcp/bcp47.txt). This
-controls how numbers, currencies, and dates are formatted in template helpers
-(`formatDate`, `formatCurrency`, `formatNumber`, etc.).
+sets the language of the month names (`MMMM`, `MMM`) and of the ordinals, and how
+`formatCurrency`, `formatDollar`, `formatEuro` and `formatPound` write an amount.
+`formatInteger` and `formatPercent` always write `1,234,567` and `15.00%`, and
+`dddd`, `ddd` and `Do` are always English. What a locale prints, for the date
+2026-03-02 and the amount 1234567.89:
 
-```yaml
-# Examples
-processing:
-  locale: es-ES    # Spanish (Spain)   - 1.234.567,89 - 2 de marzo de 2026
-  locale: en-US    # English (US)      - 1,234,567.89 - March 2, 2026
-  locale: fr-FR    # French (France)   - 1 234 567,89 - 2 mars 2026
-  locale: de-DE    # German (Germany)  - 1.234.567,89 - 2. Marz 2026
-  locale: pt-BR    # Portuguese (Brazil) - 1.234.567,89 - 2 de marco de 2026
-```
+| `locale` | `formatCurrency amount "EUR"` | `formatDate date "long"` | `formatDate date "D MMMM YYYY"` | `ordinal 2` |
+| -------- | ----------------------------- | ------------------------ | ------------------------------- | ----------- |
+| `es-ES`  | 1.234.567,89 €                | marzo 2, 2026            | 2 marzo 2026                    | 2.º         |
+| `en-US`  | 1,234,567.89 €                | March 2, 2026            | 2 March 2026                    | 2nd         |
+| `fr-FR`  | 1 234 567,89 €                | mars 2, 2026             | 2 mars 2026                     | 2e          |
+| `de-DE`  | 1.234.567,89 €                | März 2, 2026             | 2 März 2026                     | 2.          |
+| `pt-BR`  | € 1.234.567,89                | março 2, 2026            | 2 março 2026                    | 2.º         |
+
+French groups the digits with a narrow no-break space. The order of the words
+of `long` is always month, day, year.
 
 If not set, amounts, dates and ordinals are in English. The language of the
 machine (`LC_ALL`, `LANG`) and of the browser is never used. The `locale` of a
@@ -166,12 +173,12 @@ pdf:
 
 #### `pdf.connector`
 
-| Value           | Requires                     | Notes                                                           |
-| --------------- | ---------------------------- | --------------------------------------------------------------- |
-| `auto`          | -                            | Tries connectors in order: puppeteer, system-chrome, weasyprint |
-| `puppeteer`     | `npm install puppeteer-core` | Bundled Chromium, best compatibility                            |
-| `system-chrome` | Chrome/Chromium installed    | Uses system browser, no extra install                           |
-| `weasyprint`    | `weasyprint` CLI installed   | Python-based, best CSS support                                  |
+| Value           | Requires                   | Notes                                                                                                                            |
+| --------------- | -------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `auto`          | -                          | Tries connectors in order: puppeteer, system-chrome, weasyprint                                                                  |
+| `puppeteer`     | A Chrome                   | `puppeteer-core` comes with the package; it runs the system Chrome or the one in Puppeteer's cache and never downloads a browser |
+| `system-chrome` | Chrome/Chromium installed  | Uses the system browser, no extra install                                                                                        |
+| `weasyprint`    | `weasyprint` CLI installed | Python-based, best CSS support                                                                                                   |
 
 #### `pdf.margin` units
 
@@ -193,15 +200,16 @@ pdf:
 Environment variables take precedence over config files. Useful for CI/CD or
 temporary overrides without modifying config files.
 
-| Variable             | Config key      | Values                        |
-| -------------------- | --------------- | ----------------------------- |
-| `LOG_LEVEL`          | `logging.level` | `error` `warn` `info` `debug` |
-| `DEBUG`              | `logging.debug` | `true` `1`                    |
-| `IMAGES_DIR`         | `paths.images`  | any path                      |
-| `STYLES_DIR`         | `paths.styles`  | any path                      |
-| `DEFAULT_INPUT_DIR`  | `paths.input`   | any path                      |
-| `DEFAULT_OUTPUT_DIR` | `paths.output`  | any path                      |
-| `ARCHIVE_DIR`        | `paths.archive` | any path                      |
+| Variable                 | Config key      | Values                                          |
+| ------------------------ | --------------- | ----------------------------------------------- |
+| `LOG_LEVEL`              | `logging.level` | `error` `warn` `info` `debug`                   |
+| `DEBUG`                  | `logging.debug` | `true` `1`                                      |
+| `IMAGES_DIR`             | `paths.images`  | any path                                        |
+| `STYLES_DIR`             | `paths.styles`  | any path                                        |
+| `DEFAULT_INPUT_DIR`      | `paths.input`   | any path                                        |
+| `DEFAULT_OUTPUT_DIR`     | `paths.output`  | any path                                        |
+| `ARCHIVE_DIR`            | `paths.archive` | any path                                        |
+| `LEGAL_MD_PDF_CONNECTOR` | `pdf.connector` | `auto` `puppeteer` `system-chrome` `weasyprint` |
 
 ```bash
 # Example: run with debug output without changing config files
