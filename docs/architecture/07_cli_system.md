@@ -11,7 +11,7 @@
 | `install-browser` | `src/cli/install-browser.ts`   | Downloads Chrome for PDF output                       |
 | anything else     | `src/cli/index.ts`             | The processing CLI, with `init` and `config` commands |
 
-The package also installs `legal-markdown-js` (the same entry), `legal-md-ui` and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
+The package also installs `legal-markdown-js` (the same entry) and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
 
 The CLI does no processing of its own. It parses arguments, hands one set of decisions to `CliService`, and turns errors into exit codes.
 

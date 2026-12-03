@@ -49,7 +49,6 @@ Available binaries (`legal-md ui`, which is experimental, and
 `legal-md playground` work on every install):
 
 - `legal-md` (also installed as `legal-markdown-js`, the name `npx` runs)
-- `legal-md-ui`
 - `legal-md-playground`
 
 ### Homebrew
@@ -168,8 +167,6 @@ Use the browser-based playground for a quick interactive test:
 Launch the terminal UI. It is experimental: it may change in a minor version.
 
 ```bash
-legal-md-ui
-# or
 legal-md ui
 ```
 

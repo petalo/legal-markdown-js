@@ -990,6 +990,7 @@ output has: unknown configuration key
 | The `postinstall` script and the browser that was installed on the first PDF                     | `legal-md install-browser`, section 4.2.                                                                |
 | `force_commands` for `--output-path`, `--export-yaml`, `--export-json` and the `Legal` page size | Pass the flag, section 4.3.                                                                             |
 | A `[[list[0]]]` placeholder for the empty items of a list                                        | The item stays as `{{field}}` and counts as unresolved.                                                 |
+| The `legal-md-ui` executable                                                                     | `legal-md ui`.                                                                                          |
 | The three zip packages of a release, `install-from-npm-osx.sh` and `standalone.html`             | npm, the macOS binaries with `install.sh`, or Homebrew; section 4.5.                                    |
 | `--disable-frontmatter-merge` printing the frontmatter of an import                              | It only stops the merge.                                                                                |
 

@@ -24,6 +24,11 @@ describe('package bins', () => {
     expect(existsSync(sourceOf(pkg.bin['legal-md']))).toBe(true);
   });
 
+  it('has no bin for the UI, which is a subcommand', () => {
+    expect(Object.keys(pkg.bin)).not.toContain('legal-md-ui');
+    expect(Object.values(pkg.bin).join()).not.toContain('interactive');
+  });
+
   it('serves the playground with the Node server, not a python script', () => {
     expect(pkg.bin['legal-md-playground']).toBe('dist/cli/playground/index.js');
     expect(existsSync(sourceOf(pkg.bin['legal-md-playground']))).toBe(true);

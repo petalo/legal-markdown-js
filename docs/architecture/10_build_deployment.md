@@ -20,14 +20,14 @@ the single truth.
 
 ## Build Targets
 
-| Target           | Output                                                                                                   | Source Scripts                                                                        |
-| ---------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| ESM bundle       | `dist/index.js` + `dist/index.d.ts`                                                                      | `npm run build:ts` (`tsc`, NodeNext resolution, explicit `.js` extensions in sources) |
-| CLI entry points | `dist/cli/main.js`, `dist/cli/index.js`, `dist/cli/interactive/index.js`, `dist/cli/playground/index.js` | Built by `tsc`, then made executable by `build:chmod`                                 |
-| CLI binary       | `dist/bin/legal-md-*`                                                                                    | `npm run build:binary:*` (Bun `--compile`), see below                                 |
-| Browser bundle   | `dist/legal-markdown-browser.js` (ES module)                                                             | `npx vite build` (vite.config.ts library mode)                                        |
-| Web SPA          | `dist/web/`                                                                                              | `npm run build:web` (copies bundle + `vite build --config src/web/vite.config.ts`)    |
-| Assets           | `dist/styles/`, `dist/assets/`, `dist/examples/`                                                         | `build:styles`, `build:assets`, `build:examples`                                      |
+| Target           | Output                                                                  | Source Scripts                                                                        |
+| ---------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ESM bundle       | `dist/index.js` + `dist/index.d.ts`                                     | `npm run build:ts` (`tsc`, NodeNext resolution, explicit `.js` extensions in sources) |
+| CLI entry points | `dist/cli/main.js`, `dist/cli/index.js`, `dist/cli/playground/index.js` | Built by `tsc`, then made executable by `build:chmod`                                 |
+| CLI binary       | `dist/bin/legal-md-*`                                                   | `npm run build:binary:*` (Bun `--compile`), see below                                 |
+| Browser bundle   | `dist/legal-markdown-browser.js` (ES module)                            | `npx vite build` (vite.config.ts library mode)                                        |
+| Web SPA          | `dist/web/`                                                             | `npm run build:web` (copies bundle + `vite build --config src/web/vite.config.ts`)    |
+| Assets           | `dist/styles/`, `dist/assets/`, `dist/examples/`                        | `build:styles`, `build:assets`, `build:examples`                                      |
 
 The combined `npm run build` task runs the subtasks in sequence: the generated
 sources, TypeScript, `chmod`, styles, assets, `llms.txt`, examples, the Vite

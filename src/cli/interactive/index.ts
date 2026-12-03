@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 /**
  * Interactive CLI for Legal Markdown Processing
  *
