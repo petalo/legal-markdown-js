@@ -58,14 +58,14 @@ check or `attw`, so run those too: `npm run format:check` and
 [docs/development/scripts-reference.md](docs/development/scripts-reference.md).
 
 The date handling is tested in three time zones. CI runs the suite with `TZ=UTC`
-on both Node versions and, on Node 24, again with `TZ=America/Los_Angeles` and
-`TZ=Pacific/Auckland`. It also runs the unit, integration and golden tests with
-`LC_ALL=es_ES.UTF-8`, because no output follows the language of the machine. Run
+on both Node versions and, on Node 24, the unit, integration and golden tests again
+with `TZ=America/Los_Angeles` and `TZ=Pacific/Auckland` (without the ones that start a
+browser) and with `LC_ALL=es_ES.UTF-8`, because no output follows the language of the machine. Run
 them with:
 
 ```sh
-TZ=America/Los_Angeles npx vitest run
-TZ=Pacific/Auckland npx vitest run
+TZ=America/Los_Angeles npx vitest run tests/unit tests/integration tests/golden
+TZ=Pacific/Auckland npx vitest run tests/unit tests/integration tests/golden
 LC_ALL=es_ES.UTF-8 npx vitest run tests/unit tests/integration tests/golden
 ```
 

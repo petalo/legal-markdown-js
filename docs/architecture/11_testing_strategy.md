@@ -76,7 +76,7 @@ The harness (`tests/golden/harness.ts`) fixes the clock at `2026-03-04T12:00:00Z
 
 ## CI
 
-`.github/workflows/ci.yml` has four jobs, which show up as five checks: the main one runs on Node 24 and on Node 26 (type check, lint, format check, build, test settings, package validation, the docs tests and the tests with coverage; on Node 24 also the examples, the whole suite again in `TZ=America/Los_Angeles` and `TZ=Pacific/Auckland`, and the unit, integration and golden tests in `LC_ALL=es_ES.UTF-8`), one installs the packed tarball outside the repository and checks it, one builds the macOS binary, and a security audit. The time zone runs exist because every date of a document is a calendar date, and the day that prints must not depend on where the tool runs. The locale run is there for the same reason: amounts, dates and ordinals never follow the language of the machine.
+`.github/workflows/ci.yml` has four jobs, which show up as five checks: the main one runs on Node 24 and on Node 26 (type check, lint, format check, build, test settings, package validation, the docs tests and the tests with coverage; on Node 24 also the examples, the unit, integration and golden tests again in `TZ=America/Los_Angeles` and `TZ=Pacific/Auckland`, without the ones that start a browser, and in `LC_ALL=es_ES.UTF-8`), one installs the packed tarball outside the repository and checks it, one builds the macOS binary, and a security audit. The time zone runs exist because every date of a document is a calendar date, and the day that prints must not depend on where the tool runs. The locale run is there for the same reason: amounts, dates and ordinals never follow the language of the machine.
 
 ## Data and Fixtures
 
