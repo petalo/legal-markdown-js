@@ -531,7 +531,8 @@ export class CliService {
     // PHASE 3: Generate all formats from cached result (NO re-processing!)
     const formatGenerationOptions = this.formatOptions(run, { cssPath, pdfConnector });
 
-    // --html --stdout: the caller wants text on stdout, not a file. Render the HTML in
+    // --html --stdout: the caller wants text on stdout, not a file, and one variant: the
+    // review one with --highlight, which asks for it. Render the HTML in
     // memory so nothing is created in (or removed from) the output directory, where a
     // same-named .html of the user's may already exist.
     if (!options.output && options.stdout && options.html && !options.pdf) {
@@ -544,7 +545,7 @@ export class CliService {
         });
         files = written.generatedFiles;
       }
-      process.stdout.write(rendered.normal);
+      process.stdout.write(rendered.highlight ?? rendered.normal);
       this.reportUnresolvedFields();
       return { content, files };
     }
