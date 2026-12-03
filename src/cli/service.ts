@@ -388,6 +388,8 @@ export class CliService {
     if (options.metadataOnly) return undefined;
     const asGiven = !formatted && options.output;
     if (!asGiven && !options.toMarkdown) return undefined;
+    // It goes to stdout: there is nothing else to write
+    if (!asGiven && !formatted && options.stdout) return undefined;
 
     const named = asGiven
       ? this.resolveOutputPath(asGiven)

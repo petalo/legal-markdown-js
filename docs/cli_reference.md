@@ -84,14 +84,14 @@ legal-md --version
 
 ### Output Control
 
-| Option                              | Description                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `--stdout`                          | Write output to standard output (text/HTML workflows only)                            |
-| `--stdin`                           | Read input from standard input                                                        |
-| `--to-markdown`                     | Write the processed Markdown to a file (`<name>.processed.md` without an output name) |
-| `--export-yaml`                     | Export metadata as YAML                                                               |
-| `--export-json`                     | Export metadata as JSON                                                               |
-| `--output-path <path>`, `-o <path>` | Path of the metadata export: a directory, or a file (see below)                       |
+| Option                              | Description                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--stdout`                          | Write output to standard output (text/HTML workflows only)                                                          |
+| `--stdin`                           | Read input from standard input                                                                                      |
+| `--to-markdown`                     | Write the processed Markdown to a file (`<name>.processed.md` without an output name; with `--stdout`, only prints) |
+| `--export-yaml`                     | Export metadata as YAML                                                                                             |
+| `--export-json`                     | Export metadata as JSON                                                                                             |
+| `--output-path <path>`, `-o <path>` | Path of the metadata export: a directory, or a file (see below)                                                     |
 
 ### Format Generation
 

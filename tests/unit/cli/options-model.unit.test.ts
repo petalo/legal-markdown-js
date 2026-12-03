@@ -112,7 +112,7 @@ describe('flags that did nothing (F39)', () => {
     expect((await run(['--stdin', '--no-indent'], DOC)).stdout).toContain('## Sec 1. Two');
   });
 
-  it('--to-markdown alone writes <name>.processed.md; with --stdout, both', async () => {
+  it('--to-markdown alone writes <name>.processed.md; with --stdout it only prints', async () => {
     const result = await run(['doc.md', '--to-markdown']);
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toBe('');
@@ -120,7 +120,10 @@ describe('flags that did nothing (F39)', () => {
 
     fs.rmSync(at('doc.processed.md'));
     expect((await run(['doc.md', '--to-markdown', '--stdout'])).stdout).toContain('Hi Acme.');
-    expect(ls()).toEqual(['doc.md', 'doc.processed.md']);
+    expect(ls()).toEqual(['doc.md']);
+    forced('--output-name named');
+    expect((await run(['doc.md', '--to-markdown', '--stdout'])).stdout).toContain('Hi Acme.');
+    expect(ls()).toEqual(['doc.md']);
   });
 
   it('--to-markdown with --stdin needs a name', async () => {
