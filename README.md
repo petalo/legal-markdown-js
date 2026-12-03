@@ -102,6 +102,8 @@ legal-md contract.md --pdf
 legal-md contract.md --docx
 ```
 
+<!-- prettier-ignore-start -->
+
 <table>
 <tr>
 <th>Input (<code>contract.md</code>)</th>
@@ -132,28 +134,36 @@ Full warranty included.]{include_warranty} </code></pre>
 
 </td>
 <td>
-<pre><code class="language-md">
-&#35; 1. Parties
+<pre><code class="language-md">&#35; 1. Parties
+
 Agreement with **ACME Corp**.
+
 &#35; 2. Services
-&#35;&#35; 2.1. Payment Total due: $5000.
-&#35;&#35; 2.2. Warranty Full warranty included. </code></pre>
+
+&#35;&#35;   1. Payment
+
+Total due: $5000.
+
+&#35;&#35;   2. Warranty
+
+Full warranty included.
+</code></pre>
 
 </td>
 <td>
-<pre><code class="language-html">&lt;h1&gt;1. Parties&lt;/h1&gt;
-&lt;p&gt;Agreement with
-  &lt;strong&gt;ACME Corp&lt;/strong&gt;.
-&lt;/p&gt;
-&lt;h1&gt;2. Services&lt;/h1&gt;
-&lt;h2&gt;2.1. Payment&lt;/h2&gt;
+<pre><code class="language-html">&lt;h1 class="legal-header-level-1"&gt;1. Parties&lt;/h1&gt;
+&lt;p&gt;Agreement with &lt;strong&gt;ACME Corp&lt;/strong&gt;.&lt;/p&gt;
+&lt;h1 class="legal-header-level-1"&gt;2. Services&lt;/h1&gt;
+&lt;h2 class="legal-header-level-2"&gt;1. Payment&lt;/h2&gt;
 &lt;p&gt;Total due: $5000.&lt;/p&gt;
-&lt;h2&gt;2.2. Warranty&lt;/h2&gt;
+&lt;h2 class="legal-header-level-2"&gt;2. Warranty&lt;/h2&gt;
 &lt;p&gt;Full warranty included.&lt;/p&gt;
 </code></pre>
 </td>
 </tr>
 </table>
+
+<!-- prettier-ignore-end -->
 
 ## Playground And UI
 
