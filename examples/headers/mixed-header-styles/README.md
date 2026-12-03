@@ -1,20 +1,20 @@
 # Mixed Header Styles
 
-Demonstrates mixing traditional (l., ll.) and alternative (l1., l2.) header
-syntax in the same document.
+Demonstrates mixing legal headers (`l.`, `ll.`) and Markdown headings (`#`,
+`##`) in the same document.
 
 ## 📋 What this example demonstrates
 
 - Mixed header syntax support
-- Alternative numbering (l1., l2.)
-- Style consistency
-- Format normalization
+- Legal headers are numbered, Markdown headings are not
+- Style consistency (the same CSS for both in HTML)
+- Header formats (`level-one`...`level-five`)
 
 ## 📁 Files
 
 - **document.md** - Document with mixed header styles
-- **document.output.md** - Normalized header output
-- **document.output.html** - Consistently styled headers
+- **document.output.md** - Legal headers numbered, Markdown headings as written
+- **document.output.html** - Both kinds as headings of the same levels
 
 ## 🚀 Usage
 
@@ -24,10 +24,10 @@ syntax in the same document.
 
 ## 🔍 Key features shown
 
-1. **Mixed Syntax**: Supporting both traditional and alternative formats
-2. **Normalization**: Converting to consistent output format
+1. **Mixed Syntax**: Legal headers and Markdown headings in one document
+2. **Numbering**: Only the legal headers (`l.`) take a number
 3. **Flexibility**: Accommodating different input styles
-4. **Consistency**: Uniform output regardless of input variation
+4. **Levels**: `l.` is `#`, `ll.` is `##` in the output
 
 ## 💡 Learn more
 

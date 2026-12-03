@@ -127,7 +127,9 @@ find headers -name run.sh -execdir ./run.sh \;
 - **`*.output.md`** - Processed markdown output
 - **`*.output.html`** - HTML output
 - **`*.output.pdf`** - PDF output for printing/sharing
-- **`*.HIGHLIGHT.output.pdf`** - PDF with field highlighting for review
+- **`*.output.HIGHLIGHT.pdf`**, **`*.output.HIGHLIGHT.html`** - The review
+  variant of the output, with highlighting; `--highlight` writes it next to the
+  normal one
 - **`lib.sh`** - Shared by every `run.sh`: runs the CLI and checks the outputs
 - **`run.sh`** - Executable script of the example
 - **`README.md`** - Documentation of the example

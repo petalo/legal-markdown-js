@@ -15,7 +15,8 @@ sources.
 - **nda-with-data.md** - NDA whose company-specific data is in its front matter
 - **nda-with-data.output.md** - Processed NDA
 - **nda-with-data.output.html** - HTML output
-- **nda-with-data.HIGHLIGHT.output.pdf** - Review PDF with highlighting
+- **nda-with-data.output.pdf** - PDF as it is sent
+- **nda-with-data.output.HIGHLIGHT.pdf** - Review PDF with highlighting
 
 ## 🚀 Usage
 

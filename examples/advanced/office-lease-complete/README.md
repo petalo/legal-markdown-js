@@ -19,7 +19,8 @@ professional document generation.
   template as it is: its fields stay unresolved and the CLI warns about them
 - **lease-with-data.output.md**, **.output.html** - The template filled with
   `lease-data.json` (merged into the front matter by `merge_data` of `lib.sh`)
-- **lease-with-data.HIGHLIGHT.output.pdf** - Review version with highlighting
+- **lease-with-data.output.pdf** - The PDF as it is sent
+- **lease-with-data.output.HIGHLIGHT.pdf** - Review version with highlighting
 - **lease-with-data-frontmatter.output.md** - `lease-with-data.md` processed
 
 ## 🚀 Usage

@@ -15,7 +15,8 @@ Generating PDF output with styling and field highlighting capabilities.
 - **printable-agreement.output.md** - Processed markdown
 - **printable-agreement.output.html** - HTML version
 - **printable-agreement.output.pdf** - Clean PDF output
-- **printable-agreement.HIGHLIGHT.output.pdf** - PDF with field highlighting
+- **printable-agreement.output.HIGHLIGHT.pdf** - PDF with field highlighting
+  (`--highlight` writes it next to the clean one)
 
 ## 🚀 Usage
 
