@@ -85,6 +85,16 @@ jobs:
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
           LEGAL_MD_NO_SANDBOX: '1'
 
+      # Every command and example of docs/, README.md and llms.txt runs against
+      # the code, and docs/migration-5.0.md shows what each change does. A
+      # command option that --help does not know, or an example that fails,
+      # fails the job (T55). It also runs in the full suite below.
+      - name: Docs
+        run: npx vitest run tests/unit/docs
+        env:
+          TZ: UTC
+          VITEST_TEST_TIMEOUT: 45000
+
       - name: Validate test settings
         run: npm run test:settings
 

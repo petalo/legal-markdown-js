@@ -2,9 +2,11 @@
  * Docs test (T08, F35/F87): every `legal-md` invocation and every template
  * example in docs/, README.md and llms.txt is checked against the real CLI.
  *
- * Report mode: findings are printed as a summary and never fail the suite, so
- * CI stays green while the docs are rewritten. T55 makes it mandatory by
- * running it with DOCS_TEST_STRICT=1, which turns any finding into a failure.
+ * Mandatory (T55): there is no report mode. One option that `--help` does not
+ * know, one documented subcommand that does not exist or one example that
+ * fails to process fails the suite, and so CI. The pages checked are every
+ * `.md` of docs/ (except docs/archive/ and docs/audits/, which are history,
+ * and docs/api/, which the build generates), README.md and llms.txt.
  *
  * Checks:
  * 1. Every option on a `legal-md ...` line in a shell code block exists in
@@ -12,8 +14,10 @@
  * 2. `legal-md batch` (a subcommand that does not exist) is not documented.
  * 3. Every Legal Markdown template example (fenced `markdown`/`md` block with
  *    frontmatter or template syntax) is processed with `processLegalMarkdown`.
- *    An example followed by a `text` block with its output is skipped here: the
- *    docs-outputs test runs it and compares the output, errors included.
+ *    An example followed by a `text` block with its output is skipped here
+ *    only on a page that the docs-outputs or docs-migration test runs (see
+ *    OUTPUT_PAGES): those compare the output, errors included. On any other
+ *    page every example is processed here, whether or not a block follows.
  */
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
@@ -23,7 +27,13 @@ import { join, relative, resolve } from 'node:path';
 import { processLegalMarkdown } from '../../../src/index';
 
 const ROOT = resolve(__dirname, '../../..');
-const STRICT = process.env.DOCS_TEST_STRICT === '1';
+/** Pages whose examples, with the output shown next to them, are run and compared by another test. */
+const OUTPUT_PAGES = [
+  /^docs\/(features|helpers)\//,
+  /^docs\/advanced\/custom-headers\.md$/,
+  /^docs\/handlebars-migration\.md$/,
+  /^docs\/migration-5\.0\.md$/,
+];
 const SHELL_LANGS = new Set(['', 'bash', 'sh', 'shell', 'console', 'zsh', 'text']);
 const TEMPLATE_LANGS = new Set(['markdown', 'md', 'legal-markdown']);
 
@@ -33,7 +43,8 @@ function listDocs(): string[] {
     for (const name of readdirSync(dir)) {
       const full = join(dir, name);
       const rel = relative(ROOT, full);
-      if (rel === 'docs/audits' || rel === 'docs/archive') continue;
+      // docs/api is what typedoc generates in the build, and it copies the pages
+      if (rel === 'docs/audits' || rel === 'docs/archive' || rel === 'docs/api') continue;
       if (statSync(full).isDirectory()) walk(full);
       else if (name.endsWith('.md')) out.push(rel);
     }
@@ -107,6 +118,19 @@ describe('docs: CLI invocations and template examples', () => {
   const files = listDocs();
   const blocks = files.flatMap(fencedBlocks);
 
+  it('checks the pages that carry the commands and the examples', () => {
+    expect(files).toEqual(
+      expect.arrayContaining([
+        'README.md',
+        'llms.txt',
+        'docs/cli_reference.md',
+        'docs/migration-5.0.md',
+        'docs/handlebars-migration.md',
+      ])
+    );
+    expect(files.filter(f => /^docs\/(archive|audits|api)\//.test(f))).toEqual([]);
+  });
+
   it('every documented legal-md option exists in --help', () => {
     const known = helpOptions();
     expect(known.size).toBeGreaterThan(30);
@@ -134,7 +158,7 @@ describe('docs: CLI invocations and template examples', () => {
         [...byFile].map(([f, n]) => `  ${n}\t${f}`).join('\n') +
         (unknown.length > 0 ? `\n${unknown.map(u => `  ${u}`).join('\n')}` : '')
     );
-    if (STRICT) expect(unknown).toEqual([]);
+    expect(unknown).toEqual([]);
   });
 
   it('every template example processes without error', async () => {
@@ -147,7 +171,13 @@ describe('docs: CLI invocations and template examples', () => {
         if (!TEMPLATE_LANGS.has(block.lang) || !isTemplateExample(block.body)) continue;
         total++;
         const next = blocks[index + 1];
-        if (next?.file === block.file && next.lang === 'text') continue;
+        if (
+          next?.file === block.file &&
+          next.lang === 'text' &&
+          OUTPUT_PAGES.some(page => page.test(block.file))
+        ) {
+          continue;
+        }
         // A force_commands example would write files; none of them may run here.
         if (/force_commands/.test(block.body)) continue;
         processed++;
@@ -163,9 +193,9 @@ describe('docs: CLI invocations and template examples', () => {
     }
     expect(total).toBeGreaterThan(10);
     console.info(
-      `[docs] ${total} template examples (${processed} processed here, the rest by the docs-outputs test), ${failures.length} fail to process`
+      `[docs] ${total} template examples (${processed} processed here, the rest by the docs-outputs and docs-migration tests), ${failures.length} fail to process`
     );
     if (failures.length > 0) console.info(failures.map(f => `  ${f}`).join('\n'));
-    if (STRICT) expect(failures).toEqual([]);
+    expect(failures).toEqual([]);
   });
 });

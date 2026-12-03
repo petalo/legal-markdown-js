@@ -56,20 +56,26 @@ The playground has its own Playwright suite in `tests/playground/`, run with
 ## Docs tests
 
 `tests/unit/docs/docs-examples.test.ts` reads every page under `docs/` (except
-`docs/audits/` and `docs/archive/`), `README.md` and `llms.txt`. It checks two
-things:
+`docs/audits/`, `docs/archive/` and the generated `docs/api/`), `README.md` and
+`llms.txt`. It checks two things:
 
 - Every option on a `legal-md` line in a shell block exists in `legal-md
 --help`, `legal-md init --help` or `legal-md config --help`.
 - Every template example in a `markdown` block with frontmatter is processed by
   `processLegalMarkdown` without error.
 
-By default it only reports. With `DOCS_TEST_STRICT=1` any finding fails the
-test:
+It is mandatory: one unknown option, one documented subcommand that does not
+exist or one example that fails to process fails the test, and CI runs it in
+its own step. There is no report mode. To run only the docs tests:
 
 ```sh
-DOCS_TEST_STRICT=1 npx vitest run tests/unit/docs
+npx vitest run tests/unit/docs
 ```
+
+Two more tests compare the output shown next to an example with the real one.
+`docs-outputs.test.ts` does it for the feature and helper pages, and
+`docs-migration.test.ts` for `docs/migration-5.0.md`, where each example also
+states the exit code, the warnings or the files that the command produces.
 
 `tests/unit/docs/prettier-docs.test.ts` checks that Prettier leaves the fenced
 Legal Markdown samples in the docs untouched.
