@@ -155,14 +155,14 @@ pdf:
     right: 1in
 ```
 
-| Key                 | Type                  | Values                                          | Default | Description           |
-| ------------------- | --------------------- | ----------------------------------------------- | ------- | --------------------- |
-| `pdf.connector`     | `string` (enum)       | `auto` `puppeteer` `system-chrome` `weasyprint` | `auto`  | PDF rendering backend |
-| `pdf.format`        | `string` (enum)       | `A4` `Letter`                                   | `A4`    | Page size, PDF/DOCX   |
-| `pdf.margin.top`    | `string` (CSS length) | -                                               | `1in`   | Top margin            |
-| `pdf.margin.bottom` | `string` (CSS length) | -                                               | `1in`   | Bottom margin         |
-| `pdf.margin.left`   | `string` (CSS length) | -                                               | `1in`   | Left margin           |
-| `pdf.margin.right`  | `string` (CSS length) | -                                               | `1in`   | Right margin          |
+| Key                 | Type              | Values                                          | Default | Description           |
+| ------------------- | ----------------- | ----------------------------------------------- | ------- | --------------------- |
+| `pdf.connector`     | `string` (enum)   | `auto` `puppeteer` `system-chrome` `weasyprint` | `auto`  | PDF rendering backend |
+| `pdf.format`        | `string` (enum)   | `A4` `Letter`                                   | `A4`    | Page size, PDF/DOCX   |
+| `pdf.margin.top`    | `string` (length) | -                                               | `1in`   | Top margin            |
+| `pdf.margin.bottom` | `string` (length) | -                                               | `1in`   | Bottom margin         |
+| `pdf.margin.left`   | `string` (length) | -                                               | `1in`   | Left margin           |
+| `pdf.margin.right`  | `string` (length) | -                                               | `1in`   | Right margin          |
 
 #### `pdf.connector`
 
@@ -173,9 +173,11 @@ pdf:
 | `system-chrome` | Chrome/Chromium installed  | Uses system browser, no extra install                           |
 | `weasyprint`    | `weasyprint` CLI installed | Python-based, best CSS support                                  |
 
-#### `pdf.margin` CSS length units
+#### `pdf.margin` units
 
-Accepted units: `in` (inches), `cm`, `mm`, `px`, `pt`.
+A margin is `0` or a positive number followed by its unit, with no space:
+`in` (inches), `cm`, `mm`, `px` or `pt`. Anything else (`5`, `10em`, `-1in`) is
+an error, in a configuration file and in `config set`.
 
 ```yaml
 pdf:

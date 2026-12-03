@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE } from '../utils/locale.js';
+import { DEFAULT_LOCALE, recognizedLocale } from '../utils/locale.js';
 
 /**
  * Canonical configuration schema for Legal Markdown runtime behavior.
@@ -131,6 +131,30 @@ function asEnum<T extends string>(
   return value as T;
 }
 
+function asLocale(value: unknown, errors: string[]): string {
+  if (value === undefined) return DEFAULT_CONFIG.processing.locale;
+  if (recognizedLocale(value) === undefined) {
+    errors.push('processing.locale must be the tag of a known language, such as es or en-GB');
+  }
+  return String(value).trim();
+}
+
+/** Zero, or a length in a unit that every PDF connector and DOCX understand. */
+const MARGIN = /^(?:0+|(?:\d+(?:\.\d+)?|\.\d+)(?:in|cm|mm|px|pt))$/i;
+
+function asMargin(
+  value: unknown,
+  side: keyof LegalMdConfig['pdf']['margin'],
+  errors: string[]
+): string {
+  if (value === undefined) return DEFAULT_CONFIG.pdf.margin[side];
+  const margin = value === 0 ? '0' : typeof value === 'string' ? value.trim() : '';
+  if (!MARGIN.test(margin)) {
+    errors.push(`pdf.margin.${side} must be 0 or a length in in, cm, mm, px or pt, such as 2.5cm`);
+  }
+  return margin;
+}
+
 export function validateConfig(config: unknown): LegalMdConfig {
   const errors: string[] = [];
   const candidate = (config ?? {}) as Partial<LegalMdConfig>;
@@ -172,7 +196,7 @@ export function validateConfig(config: unknown): LegalMdConfig {
         candidate.processing?.bracketedAsPending,
         DEFAULT_CONFIG.processing.bracketedAsPending
       ),
-      locale: asNonEmptyString(candidate.processing?.locale, DEFAULT_CONFIG.processing.locale),
+      locale: asLocale(candidate.processing?.locale, errors),
     },
     pdf: {
       connector: asEnum(
@@ -190,10 +214,10 @@ export function validateConfig(config: unknown): LegalMdConfig {
         errors
       ),
       margin: {
-        top: asNonEmptyString(candidate.pdf?.margin?.top, DEFAULT_CONFIG.pdf.margin.top),
-        bottom: asNonEmptyString(candidate.pdf?.margin?.bottom, DEFAULT_CONFIG.pdf.margin.bottom),
-        left: asNonEmptyString(candidate.pdf?.margin?.left, DEFAULT_CONFIG.pdf.margin.left),
-        right: asNonEmptyString(candidate.pdf?.margin?.right, DEFAULT_CONFIG.pdf.margin.right),
+        top: asMargin(candidate.pdf?.margin?.top, 'top', errors),
+        bottom: asMargin(candidate.pdf?.margin?.bottom, 'bottom', errors),
+        left: asMargin(candidate.pdf?.margin?.left, 'left', errors),
+        right: asMargin(candidate.pdf?.margin?.right, 'right', errors),
       },
     },
   };
