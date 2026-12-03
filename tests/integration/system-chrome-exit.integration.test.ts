@@ -12,6 +12,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { SystemChromeConnector } from '../../src/extensions/generators/pdf-connectors/system-chrome-connector';
 import type { PdfOptions } from '../../src/extensions/generators/pdf-connectors/types';
+import { makePng } from '../utils/png.js';
+import { vi } from 'vitest';
 
 const OPTIONS: PdfOptions = {
   format: 'A4',
@@ -73,6 +75,31 @@ describe.skipIf(process.platform === 'win32')('system-chrome connector exit stat
       /exited with code 1/
     );
     expect(fs.existsSync(target)).toBe(false);
+  });
+
+  it('warns when the browser wrote a PDF without the logo, and not otherwise (T57)', async () => {
+    const lines: string[] = [];
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(chunk => {
+      lines.push(String(chunk));
+      return true;
+    });
+    const image = (size: string) =>
+      WHOLE_PDF.replace('%%EOF', `<</Type /XObject\n/Subtype /Image\n${size}\n>>\n%%EOF`);
+    const render = async (pdf: string, logo?: Buffer) => {
+      lines.length = 0;
+      const connector = new SystemChromeConnector(process.platform, fakeBrowser(pdf, 0));
+      await connector.generatePdf('<p>x</p>', path.join(dir, 'doc.pdf'), { ...OPTIONS, logo });
+      return lines.join('');
+    };
+    try {
+      const logo = makePng(12, 7);
+      expect(await render(WHOLE_PDF, logo)).toContain('[WARN] The logo is not in the PDF');
+      expect(await render(image('/Width 120\n/Height 7'), logo)).toContain('The logo is not');
+      expect(await render(image('/Width 12\n/Height 7'), logo)).toBe('');
+      expect(await render(WHOLE_PDF)).toBe('');
+    } finally {
+      stderr.mockRestore();
+    }
   });
 
   it('fails when the browser exits 0 without writing a PDF', async () => {

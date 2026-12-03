@@ -33,20 +33,15 @@ import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import * as https from 'https';
-import * as http from 'http';
 import { logger } from '../../utils/logger.js';
-import { getCurrentDir } from '../../utils/esm-utils.js';
 import type { Root } from 'mdast';
 import { addSuffixToFilename } from '../../utils/file-naming.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 
-// ESM/CJS compatible directory resolution
-const currentDir = getCurrentDir();
 import { htmlGenerator, HtmlGeneratorOptions } from './html-generator.js';
 import { PdfTemplates } from './pdf-templates.js';
 import { createPrivateTempDir, type PrivateTempDir } from '../../utils/private-temp-dir.js';
-import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
+import { loadPdfLogo } from './logo.js';
 import {
   LegalMarkdownError,
   OutputWriteError,
@@ -116,243 +111,20 @@ export interface PdfGeneratorOptions extends HtmlGeneratorOptions {
   printBackground?: boolean;
   /** Whether to prefer CSS page size over format option */
   preferCSSPageSize?: boolean;
-  /** Path to CSS file for automatic logo detection */
+  /** Path to the stylesheet, whose `--logo-filename` is the logo of the automatic header */
   cssPath?: string;
+  /** Logo of the automatic header, as a PNG: instead of the one of `cssPath`, or `null` for none */
+  logo?: Buffer | null;
+  /** Directory of the document, where its logo may be. Default: that of the output */
+  basePath?: string;
+  /** Directories outside `basePath` the logo may also come from */
+  importRoots?: readonly string[];
   /** Document version to display in footer (optional) */
   version?: string;
 }
 
 /** Template that prints nothing, so the browser does not fall back to its own header or footer. */
 const BLANK_PDF_TEMPLATE = '<div></div>';
-
-/**
- * Detects logo filename from CSS file by parsing --logo-filename custom property
- *
- * Searches for CSS custom property `--logo-filename` and extracts the filename value.
- * Handles quoted and unquoted values, removing whitespace and quotes as needed.
- *
- * @param {string} cssPath - Path to the CSS file to parse
- * @returns {Promise<string | null>} Logo filename or null if not found
- * @example
- * ```typescript
- * // CSS contains: --logo-filename: logo.petalo.png;
- * const filename = await detectLogoFromCSS('./styles/contract.css');
- * // Returns: 'logo.petalo.png'
- * ```
- */
-async function detectLogoFromCSS(cssPath: string): Promise<string | null> {
-  try {
-    logger.debug('Detecting logo from CSS file', { cssPath });
-
-    const cssContent = await fs.readFile(cssPath, 'utf8');
-    const match = cssContent.match(/--logo-filename:\s*([^;]+);/);
-
-    if (!match) {
-      logger.debug('No --logo-filename property found in CSS');
-      return null;
-    }
-
-    const filename = match[1].trim().replace(/['"]/g, '');
-    logger.debug('Logo filename detected from CSS', { filename });
-
-    return filename;
-  } catch (error) {
-    logger.warn('Failed to read --logo-filename from CSS', {
-      cssPath,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
-  }
-}
-
-/**
- * Loads and validates logo image file, converting to base64
- *
- * Performs comprehensive validation:
- * - File existence and readability
- * - File size limit (500KB max)
- * - PNG format validation using magic numbers
- * - Base64 encoding for embedding
- *
- * @param {string} logoPath - Absolute path to the logo image file
- * @returns {Promise<string>} Base64 encoded image string
- * @throws {Error} When file validation fails
- * @example
- * ```typescript
- * const base64Logo = await loadAndEncodeImage('./assets/images/logo.png');
- * // Returns: 'iVBORw0KGgoAAAANSUhEUgAAA...'
- * ```
- */
-async function loadAndEncodeImage(logoPath: string): Promise<string> {
-  try {
-    logger.debug('Loading and validating logo file', { logoPath });
-
-    // Check file existence and size
-    const stats = await fs.stat(logoPath);
-    if (stats.size > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-      throw new Error(
-        `Logo file too large: ${stats.size} bytes (max ${PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE})`
-      );
-    }
-
-    // Read file and validate PNG format
-    const logoBuffer = await fs.readFile(logoPath);
-
-    // Validate PNG magic numbers (0x89, 0x50, 0x4E, 0x47)
-    if (
-      logoBuffer.length < 8 ||
-      logoBuffer[0] !== 0x89 ||
-      logoBuffer[1] !== 0x50 ||
-      logoBuffer[2] !== 0x4e ||
-      logoBuffer[3] !== 0x47
-    ) {
-      throw new Error('Invalid logo file format: must be PNG');
-    }
-
-    // Convert to base64
-    const base64Logo = logoBuffer.toString('base64');
-    logger.debug('Logo file loaded and encoded successfully', {
-      size: stats.size,
-      base64Length: base64Logo.length,
-    });
-
-    return base64Logo;
-  } catch (error) {
-    logger.error('Failed to load logo file', {
-      logoPath,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  }
-}
-
-/**
- * Downloads and validates logo image from external URL, converting to base64
- *
- * Performs comprehensive validation:
- * - URL accessibility and download
- * - File size limit (500KB max)
- * - PNG format validation using magic numbers
- * - Base64 encoding for embedding
- *
- * @param {string} logoUrl - URL to the logo image
- * @returns {Promise<string>} Base64 encoded image string
- * @throws {Error} When download or validation fails
- * @example
- * ```typescript
- * const base64Logo = await downloadAndEncodeImage('https://example.com/logo.png');
- * // Returns: 'iVBORw0KGgoAAAANSUhEUgAAA...'
- * ```
- */
-async function downloadAndEncodeImage(logoUrl: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    try {
-      logger.debug('Downloading logo from URL', { logoUrl });
-
-      const protocol = logoUrl.startsWith('https://') ? https : http;
-
-      const request = protocol.get(logoUrl, response => {
-        // Check for redirect
-        if (response.statusCode === 301 || response.statusCode === 302) {
-          const redirectUrl = response.headers.location;
-          if (redirectUrl) {
-            logger.debug('Following redirect', { from: logoUrl, to: redirectUrl });
-            downloadAndEncodeImage(redirectUrl).then(resolve).catch(reject);
-            return;
-          }
-        }
-
-        // Check for successful response
-        if (response.statusCode !== 200) {
-          reject(new Error(`Failed to download logo: HTTP ${response.statusCode}`));
-          return;
-        }
-
-        // Check content length
-        const contentLength = parseInt(response.headers['content-length'] || '0', 10);
-        if (contentLength > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-          reject(
-            new Error(
-              `Logo file too large: ${contentLength} bytes ` +
-                `(max ${PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE})`
-            )
-          );
-          return;
-        }
-
-        const chunks: Buffer[] = [];
-        let downloadedBytes = 0;
-
-        response.on('data', (chunk: Buffer) => {
-          downloadedBytes += chunk.length;
-
-          // Check size limit during download
-          if (downloadedBytes > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-            reject(
-              new Error(
-                `Logo file too large: ${downloadedBytes} bytes ` +
-                  `(max ${PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE})`
-              )
-            );
-            return;
-          }
-
-          chunks.push(chunk);
-        });
-
-        response.on('end', () => {
-          try {
-            const logoBuffer = Buffer.concat(chunks);
-
-            // Validate PNG magic numbers (0x89, 0x50, 0x4E, 0x47)
-            if (
-              logoBuffer.length < 8 ||
-              logoBuffer[0] !== 0x89 ||
-              logoBuffer[1] !== 0x50 ||
-              logoBuffer[2] !== 0x4e ||
-              logoBuffer[3] !== 0x47
-            ) {
-              reject(new Error('Invalid logo file format: must be PNG'));
-              return;
-            }
-
-            // Convert to base64
-            const base64Logo = logoBuffer.toString('base64');
-            logger.debug('Logo downloaded and encoded successfully', {
-              url: logoUrl,
-              size: logoBuffer.length,
-              base64Length: base64Logo.length,
-            });
-
-            resolve(base64Logo);
-          } catch (error) {
-            reject(error);
-          }
-        });
-
-        response.on('error', error => {
-          reject(new Error(`Failed to download logo: ${error.message}`));
-        });
-      });
-
-      request.on('error', error => {
-        reject(new Error(`Failed to download logo: ${error.message}`));
-      });
-
-      // Set timeout for the request
-      request.setTimeout(10000, () => {
-        request.destroy();
-        reject(new Error('Logo download timeout (10 seconds)'));
-      });
-    } catch (error) {
-      logger.error('Failed to download logo from URL', {
-        logoUrl,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      reject(error);
-    }
-  });
-}
 
 /**
  * PDF Generator for Legal Markdown Documents
@@ -672,6 +444,21 @@ Original error: ${original}
   }
 
   /**
+   * The logo of the automatic header; with templates of the caller there is none.
+   *
+   * @throws {InputReadError} When it is outside the allowed directories
+   * @private
+   */
+  private async logoFor(outputPath: string, options: PdfGeneratorOptions): Promise<Buffer | null> {
+    if (options.headerTemplate || options.footerTemplate) return null;
+    if (options.logo !== undefined) return options.logo;
+    return loadPdfLogo(options.cssPath, {
+      dir: options.basePath ?? path.dirname(outputPath),
+      roots: options.importRoots,
+    });
+  }
+
+  /**
    * Generates a PDF document from Legal Markdown content
    *
    * @param {Root | MarkdownString} content - The tree of a processed document, or plain Markdown
@@ -703,6 +490,8 @@ Original error: ${original}
 
       // Generate HTML content first
       const htmlContent = await htmlGenerator.generateHtml(content, options);
+
+      const logo = await this.logoFor(outputPath, options);
 
       // Private per-run directory: the document is not left in the working
       // directory, nor readable by other users, nor shared with another render
@@ -752,48 +541,13 @@ Original error: ${original}
         },
       };
 
-      // Auto-detect logo and generate templates if cssPath provided
-      let logoBase64: string | null = null;
-      if (options.cssPath && !options.headerTemplate && !options.footerTemplate) {
-        try {
-          logger.debug('Auto-detecting logo from CSS', { cssPath: options.cssPath });
-
-          const logoFilename = await detectLogoFromCSS(options.cssPath);
-          if (logoFilename) {
-            // Check if logoFilename is an external URL or local file
-            if (logoFilename.startsWith('http://') || logoFilename.startsWith('https://')) {
-              // Handle external URL
-              logoBase64 = await downloadAndEncodeImage(logoFilename);
-            } else {
-              // Handle local file
-              const logoPath = path.join(RESOLVED_PATHS.IMAGES_DIR, logoFilename);
-              logoBase64 = await loadAndEncodeImage(logoPath);
-            }
-
-            logger.info('Logo detected and loaded successfully', {
-              logoFilename,
-              logoPath: logoFilename.startsWith('http')
-                ? logoFilename
-                : `${currentDir}/../assets/images/${logoFilename}`,
-              cssPath: options.cssPath,
-            });
-          }
-        } catch (error) {
-          logger.warn('Logo detection failed, proceeding without logo', {
-            cssPath: options.cssPath,
-            error: error instanceof Error ? error.message : String(error),
-          });
-          // Continue without logo - graceful fallback
-        }
-      }
-
       // Generate header and footer templates
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
       if (!headerTemplate && !footerTemplate) {
         // Auto-generate templates based on logo detection and version
-        headerTemplate = PdfTemplates.generateHeaderTemplate(logoBase64 || undefined);
+        headerTemplate = PdfTemplates.generateHeaderTemplate(logo?.toString('base64'));
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
         pdfOptions.displayHeaderFooter = true;
 
@@ -808,7 +562,7 @@ Original error: ${original}
         }
 
         logger.debug('Auto-generated header/footer templates', {
-          hasLogo: !!logoBase64,
+          hasLogo: !!logo,
           hasVersion: !!options.version,
           headerLength: headerTemplate.length,
           footerLength: footerTemplate.length,
@@ -912,6 +666,8 @@ Original error: ${original}
         htmlLength: htmlContent.length,
       });
 
+      const logo = await this.logoFor(outputPath, options);
+
       // Private per-run directory: the document is not left in the working
       // directory, nor readable by other users, nor shared with another render
       tempDir = await createPrivateTempDir();
@@ -964,41 +720,13 @@ Original error: ${original}
         },
       };
 
-      // Auto-generate header/footer templates if not provided
-      let logoBase64: string | null = null;
-
-      // Detect logo from CSS if cssPath is provided
-      if (options.cssPath) {
-        try {
-          const logoFilename = await detectLogoFromCSS(options.cssPath);
-          if (logoFilename) {
-            if (logoFilename.startsWith('http://') || logoFilename.startsWith('https://')) {
-              logoBase64 = await downloadAndEncodeImage(logoFilename);
-            } else {
-              const logoPath = path.join(RESOLVED_PATHS.IMAGES_DIR, logoFilename);
-              logoBase64 = await loadAndEncodeImage(logoPath);
-            }
-
-            logger.info('Logo detected and loaded successfully', {
-              logoFilename,
-              cssPath: options.cssPath,
-            });
-          }
-        } catch (error) {
-          logger.warn('Logo detection failed, proceeding without logo', {
-            cssPath: options.cssPath,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
-
       // Generate header and footer templates
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
       if (!headerTemplate && !footerTemplate && options.displayHeaderFooter !== false) {
         // Auto-generate templates based on logo detection and version
-        headerTemplate = PdfTemplates.generateHeaderTemplate(logoBase64 || undefined);
+        headerTemplate = PdfTemplates.generateHeaderTemplate(logo?.toString('base64'));
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
         pdfOptions.displayHeaderFooter = true;
 
@@ -1013,7 +741,7 @@ Original error: ${original}
         }
 
         logger.debug('Auto-generated header/footer templates', {
-          hasLogo: !!logoBase64,
+          hasLogo: !!logo,
           hasVersion: !!options.version,
           headerLength: headerTemplate.length,
           footerLength: footerTemplate.length,
@@ -1137,9 +865,4 @@ Original error: ${original}
 export const pdfGenerator = new PdfGenerator();
 
 // Exported for testing - not part of public API
-export {
-  loadPuppeteer as _loadPuppeteer,
-  loadAndEncodeImage as _loadAndEncodeImage,
-  downloadAndEncodeImage as _downloadAndEncodeImage,
-  detectLogoFromCSS as _detectLogoFromCSS,
-};
+export { loadPuppeteer as _loadPuppeteer };

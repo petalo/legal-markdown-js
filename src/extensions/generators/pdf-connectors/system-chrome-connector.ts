@@ -6,6 +6,7 @@ import { pathToFileURL } from 'url';
 import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
 import { buildPageCss } from './page-footer.js';
 import { runRenderProcess } from './run-process.js';
+import { pngSize } from '../logo.js';
 import { logger } from '../../../utils/logger.js';
 import { resolveNoSandbox, SANDBOX_HINT } from './sandbox.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
@@ -43,6 +44,15 @@ async function isCompletePdf(file: string): Promise<boolean> {
   } finally {
     await handle?.close();
   }
+}
+
+/** Whether a PDF that Chrome wrote has an image of the size of the logo. */
+async function hasLogo(file: string, logo: Buffer): Promise<boolean> {
+  const { width, height } = pngSize(logo);
+  const image = new RegExp(
+    `/Subtype\\s*/Image\\s[^>]*?/Width ${width}\\s[^>]*?/Height ${height}\\s`
+  );
+  return image.test(await fsp.readFile(file, 'latin1'));
 }
 
 export class SystemChromeConnector implements PdfConnector {
@@ -187,6 +197,12 @@ export class SystemChromeConnector implements PdfConnector {
 
       if (!(await isCompletePdf(renderedPath))) {
         throw new Error('System chrome print-to-pdf finished without writing a PDF.');
+      }
+      // Chrome before 131 does not print the margin boxes of a page
+      if (options.logo && !(await hasLogo(renderedPath, options.logo))) {
+        logger.warn(
+          'The logo is not in the PDF: the system-chrome connector needs Chrome 131 or later. Use --pdf-connector puppeteer'
+        );
       }
       await fsp.copyFile(renderedPath, path.resolve(outputPath));
     });

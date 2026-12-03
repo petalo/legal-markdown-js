@@ -1,12 +1,12 @@
 /**
- * @fileoverview Bounded download of remote assets for DOCX generation.
+ * @fileoverview Bounded download of remote assets for PDF and DOCX generation.
  *
- * The DOCX generator downloads the logo named by `--logo-filename` and every
- * remote `<img>`. A plain `fetch` has no deadline: a server or proxy that
+ * The generators download the logo named by `--logo-filename`, and the DOCX one
+ * every remote `<img>`. A plain `fetch` has no deadline: a server or proxy that
  * accepts the connection and never answers keeps the CLI waiting forever
  * with no output. The compiled binary hit this with the default stylesheet,
  * whose logo is a remote URL, because Bun routes `fetch` through
- * `HTTPS_PROXY`. Every remote download in the DOCX path goes through
+ * `HTTPS_PROXY`. Every remote download goes through
  * {@link fetchRemoteAsset}, which gives up after
  * {@link REMOTE_ASSET_TIMEOUT_MS}, logs a warning and lets the document be
  * written without that asset.
@@ -37,7 +37,7 @@ export async function fetchRemoteAsset(
   try {
     const response = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     if (!response.ok) {
-      logger.warn('Skipping remote asset for DOCX: server answered with an error', {
+      logger.warn('Skipping remote asset: server answered with an error', {
         url,
         status: response.status,
       });
@@ -50,8 +50,8 @@ export async function fetchRemoteAsset(
       error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError');
     logger.warn(
       timedOut
-        ? `Skipping remote asset for DOCX: no answer within ${timeoutMs} ms`
-        : 'Skipping remote asset for DOCX: request failed',
+        ? `Skipping remote asset: no answer within ${timeoutMs} ms`
+        : 'Skipping remote asset: request failed',
       { url, error: error instanceof Error ? error.message : String(error) }
     );
     return undefined;
