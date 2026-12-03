@@ -91,10 +91,46 @@ between:
 **PROVIDER**: {{provider.name}} Address: {{provider.address}}
 
 l. Services
-ll. Scope of Work The Provider agrees to perform professional services as detailed in Schedule A.
-ll. Payment Terms Payment is due within {{payment_terms}} days of invoice date.
 
-l. Term and Termination This Agreement shall commence on {{effective_date}} and continue until terminated.
+ll. Scope of Work
+
+The Provider agrees to perform professional services as detailed in Schedule A.
+
+ll. Payment Terms
+
+Payment is due within {{payment_terms}} days of invoice date.
+
+l. Term and Termination
+
+This Agreement shall commence on {{effective_date}} and continue until terminated.
+```
+
+A legal header is the title and nothing else: the clause text goes in the paragraph after it.
+`legal-md agreement.md` prints the numbered document:
+
+```text
+# Service Agreement
+
+This Service Agreement ("Agreement") is entered into on 2024-01-01
+between:
+
+**CLIENT**: Acme Corporation Address: 123 Business Street, City, State 12345
+
+**PROVIDER**: Professional Services LLC Address: 456 Service Avenue, City, State 67890
+
+# 1. Services
+
+##   1. Scope of Work
+
+The Provider agrees to perform professional services as detailed in Schedule A.
+
+##   2. Payment Terms
+
+Payment is due within 30 days of invoice date.
+
+# 2. Term and Termination
+
+This Agreement shall commence on 2024-01-01 and continue until terminated.
 ```
 
 ### Process Your Document
@@ -142,18 +178,34 @@ Use the hierarchical numbering system for legal structure:
 
 ```markdown
 l. Definitions
-ll. Software "Software" means the computer program licensed under this Agreement.
-ll. License "License" means the terms and conditions set forth herein.
+
+ll. Software
+
+"Software" means the computer program licensed under this Agreement.
+
+ll. License
+
+"License" means the terms and conditions set forth herein.
 
 l. Grant of License
-ll. Rights Granted Subject to the terms of this Agreement, Licensor grants Licensee a license to use the Software.
-ll. Restrictions Licensee may not distribute, modify, or reverse engineer the Software.
 
-l. Payment The license fee is ${{license_fee}}, payable upon execution of this Agreement.
+ll. Rights Granted
+
+Subject to the terms of this Agreement, Licensor grants Licensee a license to use the Software.
+
+ll. Restrictions
+
+Licensee may not distribute, modify, or reverse engineer the Software.
+
+l. Payment
+
+The license fee is ${{license_fee}}, payable upon execution of this Agreement.
 
 [Premium support is included for the first year.]{support_included}
 
-l. Governing Law This Agreement shall be governed by the laws of {{jurisdiction}}.
+l. Governing Law
+
+This Agreement shall be governed by the laws of {{jurisdiction}}.
 ```
 
 ### Step 3: Processing
@@ -223,9 +275,13 @@ confidentiality_required: true
 
 This {{contract_type}} is between {{parties.client}} and {{parties.provider}}.
 
-l. Payment Terms Payment is due within {{payment_terms}} days.
+l. Payment Terms
 
-[l. Confidentiality Both parties agree to maintain confidentiality.]{confidentiality_required}
+Payment is due within {{payment_terms}} days.
+
+[l. Confidentiality
+
+Both parties agree to maintain confidentiality.]{confidentiality_required}
 ```
 
 ### Legal Briefs
@@ -250,10 +306,14 @@ Defendant respectfully submits this brief in support of the Motion to Dismiss
 filed on {{filing_date}}.
 
 l. Introduction
+
 ll. Statement of Facts
+
 ll. Argument
 
-l. Conclusion For the foregoing reasons, the Court should grant Defendant's Motion to Dismiss.
+l. Conclusion
+
+For the foregoing reasons, the Court should grant Defendant's Motion to Dismiss.
 
 Respectfully submitted,
 
@@ -278,14 +338,22 @@ gdpr_applicable: true
 Effective Date: {{effective_date}}
 
 l. Information We Collect
+
 ll. Personal Information
+
 ll. Usage Data
 
-l. How We Use Information We use collected information to provide and improve our services.
+l. How We Use Information
 
-l. Data Retention We retain personal data for {{data_retention_days}} days.
+We use collected information to provide and improve our services.
 
-[l. GDPR Rights EU residents have additional rights under GDPR.]{gdpr_applicable}
+l. Data Retention
+
+We retain personal data for {{data_retention_days}} days.
+
+[l. GDPR Rights
+
+EU residents have additional rights under GDPR.]{gdpr_applicable}
 ```
 
 ## Configuration
