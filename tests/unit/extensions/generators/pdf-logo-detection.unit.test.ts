@@ -13,7 +13,7 @@ import { vi, MockedObject } from 'vitest';
 
 // Mock modules
 vi.mock('fs/promises');
-vi.mock('puppeteer', () => ({ launch: vi.fn() }), { virtual: true });
+vi.mock('puppeteer-core', () => ({ launch: vi.fn() }), { virtual: true });
 
 const mockedFs = fs as MockedObject<typeof fs>;
 
@@ -228,7 +228,7 @@ describe('PDF Logo Detection System', () => {
         close: vi.fn().mockResolvedValue(undefined),
       };
 
-      const puppeteer = await import('puppeteer');
+      const puppeteer = await import('puppeteer-core');
       vi.mocked(puppeteer.launch).mockResolvedValue(mockBrowser as any);
 
       // Mock file system operations

@@ -47,7 +47,7 @@ export async function resolvePdfConnector(
 
   throw new PdfDependencyError(
     'No PDF backend is available. Install one of:\n' +
-      '  - npm install puppeteer\n' +
+      '  - npm install puppeteer-core\n' +
       '  - Install Chrome/Chromium/Edge/Brave/Arc\n' +
       '  - brew install weasyprint (or pip install weasyprint)'
   );

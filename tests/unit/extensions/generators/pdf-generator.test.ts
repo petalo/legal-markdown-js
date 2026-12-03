@@ -56,7 +56,7 @@ vi.mock('os', async importOriginal => {
 });
 
 // Mock all external dependencies
-vi.mock('puppeteer', () => ({ launch: vi.fn() }), { virtual: true });
+vi.mock('puppeteer-core', () => ({ launch: vi.fn() }), { virtual: true });
 vi.mock('fs/promises');
 vi.mock('fs');
 vi.mock('../../utils/logger', () => ({
@@ -75,7 +75,7 @@ vi.mock('../../../../src/extensions/generators/html-generator', () => ({
   },
 }));
 
-let mockedPuppeteer: MockedObject<typeof import('puppeteer')>;
+let mockedPuppeteer: MockedObject<typeof import('puppeteer-core')>;
 const mockedFs = fs as MockedObject<typeof fs>;
 const mockedFsSync = fsSync as MockedObject<typeof fsSync>;
 const PRIVATE_DIR = '/tmp/legal-md-render-unit';
@@ -97,17 +97,19 @@ describe('PdfGenerator', () => {
   let mockBrowser: any;
 
   beforeEach(async () => {
-    mockedPuppeteer = (await import('puppeteer')) as MockedObject<typeof import('puppeteer')>;
+    mockedPuppeteer = (await import('puppeteer-core')) as MockedObject<
+      typeof import('puppeteer-core')
+    >;
 
     // Reset all mocks
     vi.clearAllMocks();
 
     // Restore html-generator mock after clearAllMocks (vitest v4 clearAllMocks also
     // clears mock implementations, not just call history)
-    const { htmlGenerator } = await import(
-      '../../../../src/extensions/generators/html-generator'
+    const { htmlGenerator } = await import('../../../../src/extensions/generators/html-generator');
+    vi.mocked(htmlGenerator.generateHtml).mockResolvedValue(
+      '<html><body><h1>Test</h1></body></html>'
     );
-    vi.mocked(htmlGenerator.generateHtml).mockResolvedValue('<html><body><h1>Test</h1></body></html>');
 
     // Setup mock page
     mockPage = {
@@ -272,6 +274,46 @@ describe('PdfGenerator', () => {
       const cachePath = (gen as any).getAvailablePuppeteerCache();
 
       expect(cachePath).toBeTruthy();
+    });
+
+    it.each([
+      ['darwin', 'mac_arm', 'chrome-mac-arm64/Google Chrome for Testing.app'],
+      ['darwin', 'mac', 'chrome-mac-x64/Google Chrome for Testing.app'],
+      ['linux', 'linux', 'chrome-linux64/chrome'],
+      ['linux', 'linux_arm', 'chrome-linux-arm64/chrome'],
+    ])('finds the newest Chrome of install-browser on %s (%s)', (platform, prefix, executable) => {
+      const originalPlatform = process.platform;
+      const originalCache = process.env.PUPPETEER_CACHE_DIR;
+      Object.defineProperty(process, 'platform', { value: platform });
+      process.env.PUPPETEER_CACHE_DIR = '/custom/cache';
+      const versions = ['99.0.1.1', '158.0.8127.88', '158.0.8127.9'].map(v => `${prefix}-${v}`);
+      mockedFsSync.existsSync = vi
+        .fn()
+        .mockImplementation((p: string) => p.startsWith('/custom/cache'));
+      mockedFsSync.readdirSync = vi
+        .fn()
+        .mockImplementation((p: string) => (p === '/custom/cache' ? ['chrome'] : versions));
+      try {
+        expect((new PdfGenerator() as any).getChromeExecutable()).toContain(
+          `/custom/cache/chrome/${prefix}-158.0.8127.88/${executable}`
+        );
+      } finally {
+        Object.defineProperty(process, 'platform', { value: originalPlatform });
+        if (originalCache === undefined) delete process.env.PUPPETEER_CACHE_DIR;
+        else process.env.PUPPETEER_CACHE_DIR = originalCache;
+      }
+    });
+
+    it('takes the browser of PUPPETEER_EXECUTABLE_PATH when there is no system one', () => {
+      const original = process.env.PUPPETEER_EXECUTABLE_PATH;
+      process.env.PUPPETEER_EXECUTABLE_PATH = '/opt/my-chrome';
+      mockedFsSync.existsSync = vi.fn().mockImplementation((p: string) => p === '/opt/my-chrome');
+      try {
+        expect((new PdfGenerator() as any).getChromeExecutable()).toBe('/opt/my-chrome');
+      } finally {
+        if (original === undefined) delete process.env.PUPPETEER_EXECUTABLE_PATH;
+        else process.env.PUPPETEER_EXECUTABLE_PATH = original;
+      }
     });
 
     it('should use global cache as default', () => {
@@ -504,9 +546,10 @@ describe('PdfGenerator', () => {
       mockedFsSync.readdirSync = vi.fn().mockReturnValue([]);
       vi.mocked(spawn).mockClear();
 
-      const failure = await generator
-        .generatePdf(markdown, outputPath)
-        .then(() => null, (error: Error) => error);
+      const failure = await generator.generatePdf(markdown, outputPath).then(
+        () => null,
+        (error: Error) => error
+      );
 
       expect(failure).not.toBeNull();
       expect(failure!.message).toContain('legal-md install-browser');
@@ -526,9 +569,10 @@ describe('PdfGenerator', () => {
         mockedFsSync.existsSync = vi.fn().mockReturnValue(true);
         mockedFsSync.readdirSync = vi.fn().mockReturnValue([]);
 
-        const failure = await generator
-          .generatePdf(markdown, outputPath)
-          .then(() => null, (error: Error) => error);
+        const failure = await generator.generatePdf(markdown, outputPath).then(
+          () => null,
+          (error: Error) => error
+        );
         expect(failure?.message).toMatch(/macOS/);
         expect(failure?.message).toContain('legal-md install-browser');
         expect(failure?.message).toContain('--no-sandbox');
@@ -816,9 +860,8 @@ describe('PdfGenerator', () => {
     });
 
     it('should throw error when HTML generation fails', async () => {
-      const { htmlGenerator } = await import(
-        '../../../../src/extensions/generators/html-generator'
-      );
+      const { htmlGenerator } =
+        await import('../../../../src/extensions/generators/html-generator');
       vi.mocked(htmlGenerator.generateHtml).mockRejectedValue(new Error('HTML gen failed'));
 
       await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow(
@@ -900,9 +943,8 @@ describe('PdfGenerator', () => {
     });
 
     it('should pass all HtmlGeneratorOptions to HTML generator', async () => {
-      const { htmlGenerator } = await import(
-        '../../../../src/extensions/generators/html-generator'
-      );
+      const { htmlGenerator } =
+        await import('../../../../src/extensions/generators/html-generator');
       const options: PdfGeneratorOptions = {
         cssPath: './styles/custom.css',
         includeHighlighting: true,

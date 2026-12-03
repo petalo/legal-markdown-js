@@ -16,7 +16,19 @@ import { fileURLToPath } from 'node:url';
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
 const workDir = mkdtempSync(join(tmpdir(), 'lmd-tarball-'));
-const env = { ...process.env, PUPPETEER_SKIP_DOWNLOAD: '1' };
+const home = join(workDir, 'home');
+mkdirSync(home);
+// Install scripts run, as they do for a user, with a home and a cache of their own: a
+// browser they download stays in workDir and is found there (H1). Nothing of the caller
+// may stop that download.
+const env = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !/^PUPPETEER_/i.test(name))),
+  HOME: home,
+  USERPROFILE: home,
+  XDG_CACHE_HOME: join(home, '.cache'),
+  npm_config_cache: join(workDir, 'npm-cache'),
+  npm_config_ignore_scripts: 'false',
+};
 
 function run(cmd, args, cwd) {
   return execFileSync(cmd, args, {
@@ -25,6 +37,23 @@ function run(cmd, args, cwd) {
     encoding: 'utf8',
     stdio: ['ignore', 'pipe', 'inherit'],
   });
+}
+
+/** Browsers, or the caches of the tools that download them, under a directory. */
+function findBrowsers(dir) {
+  return readdirSync(dir, { recursive: true }).filter(name =>
+    /(^|[\\/])(\.?puppeteer(-global|-cache)?|ms-playwright|chrome(-headless-shell)?|chrom(e|ium)\.exe|\.local-chromium|Google Chrome for Testing)$/.test(
+      name
+    )
+  );
+}
+
+/** Packages of a node_modules directory that npm runs a script of when it installs them. */
+function findInstallScripts(nodeModules) {
+  const lock = JSON.parse(readFileSync(join(nodeModules, '.package-lock.json'), 'utf8'));
+  return Object.entries(lock.packages)
+    .filter(([path, info]) => info.hasInstallScript && path !== `node_modules/${pkg.name}`)
+    .map(([path]) => path);
 }
 
 const failures = [];
@@ -51,15 +80,7 @@ try {
   );
   run(
     'npm',
-    [
-      'install',
-      '--ignore-scripts',
-      '--no-audit',
-      '--no-fund',
-      tarball,
-      'typescript',
-      '@types/node',
-    ],
+    ['install', '--no-audit', '--no-fund', tarball, 'typescript', '@types/node'],
     consumer
   );
 
@@ -83,6 +104,35 @@ try {
       !installedPkg.scripts?.install,
     'package runs nothing at install time (no install lifecycle script)'
   );
+  // 2a. Installing downloads no browser, in a project or globally (H1). The consumer also
+  // has typescript and @types/node, which run nothing either.
+  const reportBrowsers = label => {
+    const browsers = [...findBrowsers(home), ...findBrowsers(join(workDir, 'npm-cache'))];
+    check(
+      browsers.length === 0,
+      `${label} downloads no browser${browsers.length ? ` (found: ${browsers.slice(0, 4).join(', ')})` : ''}`
+    );
+  };
+  reportBrowsers('npm install');
+  const scripted = findInstallScripts(join(consumer, 'node_modules'));
+  check(
+    scripted.length === 0,
+    `no dependency runs a script when it is installed${scripted.length ? ` (found: ${scripted.join(', ')})` : ''}`
+  );
+
+  const prefix = join(workDir, 'global');
+  run('npm', ['install', '-g', '--prefix', prefix, '--no-audit', '--no-fund', tarball], workDir);
+  reportBrowsers('npm install -g');
+  const globalBin = join(prefix, process.platform === 'win32' ? 'legal-md.cmd' : 'bin/legal-md');
+  check(
+    run(globalBin, ['--version'], workDir).trim() === pkg.version,
+    'legal-md runs from a global install'
+  );
+  check(
+    readdirSync(join(consumer, 'node_modules')).includes('puppeteer-core'),
+    'puppeteer-core is installed'
+  );
+
   const distFiles = readdirSync(join(installed, 'dist'));
   check(
     !distFiles.some(f => f.endsWith('.cjs') || f.endsWith('.d.cts')),

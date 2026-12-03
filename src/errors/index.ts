@@ -341,7 +341,7 @@ export class ParseError extends LegalMarkdownError {
  */
 export class PdfDependencyError extends PipelineError {
   constructor(
-    message = 'PDF generation requires the optional Puppeteer dependency. Install with: npm install puppeteer',
+    message = 'PDF generation requires the optional Puppeteer dependency. Install with: npm install puppeteer-core',
     context?: Record<string, unknown>
   ) {
     super(message, context);

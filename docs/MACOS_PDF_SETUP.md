@@ -42,11 +42,11 @@ legal-md install-browser
 
 This is the only command that downloads a browser. It puts Chrome in the cache
 Puppeteer reads: `PUPPETEER_CACHE_DIR`, by default `~/.cache/puppeteer-global`. It
-needs the `puppeteer` package, which is installed with legal-markdown-js unless
+needs the `puppeteer-core` package, which is installed with legal-markdown-js unless
 you installed it with optional dependencies turned off:
 
 ```bash
-npm install puppeteer
+npm install puppeteer-core
 ```
 
 ### 3. WeasyPrint
