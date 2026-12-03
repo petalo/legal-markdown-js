@@ -3,8 +3,8 @@
  * page, and run the CLI (from the sources) in a directory of its own.
  */
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, realpathSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { existsSync, mkdtempSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { getBestCliPath } from './cli-paths';
 
@@ -33,11 +33,30 @@ export function fences(text: string): Fence[] {
   return found;
 }
 
+/**
+ * The browser cache of the real home (read only): the CLI runs with a home of its own,
+ * and without this it would not find the Chrome that Puppeteer installed.
+ */
+function browserCache(): string | undefined {
+  if (process.env.PUPPETEER_CACHE_DIR) return process.env.PUPPETEER_CACHE_DIR;
+  return ['.cache/puppeteer-global', '.cache/puppeteer', 'Library/Caches/puppeteer']
+    .map(dir => join(homedir(), dir))
+    .find(dir => existsSync(dir));
+}
+
 export function legalMd(dir: string, args: string[]) {
   const run = spawnSync(process.execPath, [CLI, ...args], {
     cwd: dir,
     encoding: 'utf8',
-    env: { ...process.env, HOME: dir, NO_COLOR: '1', LOG_LEVEL: 'warn' },
+    env: {
+      ...process.env,
+      HOME: dir,
+      NO_COLOR: '1',
+      LOG_LEVEL: 'warn',
+      // The CI runner restricts the user namespaces that Chrome's sandbox needs
+      ...(process.env.CI ? { LEGAL_MD_NO_SANDBOX: '1' } : {}),
+      ...(browserCache() ? { PUPPETEER_CACHE_DIR: browserCache() } : {}),
+    },
     timeout: 120000,
   });
   return { status: run.status, stdout: run.stdout, stderr: run.stderr };
