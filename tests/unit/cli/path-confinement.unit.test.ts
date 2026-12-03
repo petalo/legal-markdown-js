@@ -219,11 +219,12 @@ describe('metadata export (F4)', () => {
     ['meta-output-path: ../victim', 'a.md:3: meta-output-path'],
     ['meta-yaml-output: ../victim/existing.yaml', 'a.md:3: meta-yaml-output'],
     ['meta-json-output: dangling.json', 'a.md:3: meta-json-output'],
-  ])('4: with --export-json and %s', async (frontmatter, named) => {
+  ])('4: with the format of %s', async (frontmatter, named) => {
+    const flag = frontmatter.includes('meta-yaml') ? '--export-yaml' : '--export-json';
     fs.symlinkSync(at('victim/new.json'), at('in/dangling.json'));
     write('in/a.md', doc(frontmatter));
 
-    const result = await run(['a.md', './out.md', '--export-json']);
+    const result = await run(['a.md', './out.md', flag]);
     expect(result.exitCode).toBe(4);
     expect(error(result.stderr)).toContain(named);
     expect(error(result.stderr)).toContain('paths.imports');
@@ -243,7 +244,7 @@ describe('metadata export (F4)', () => {
   it('nothing is written when one of two outputs is rejected', async () => {
     write('in/a.md', doc('meta-yaml-output: ok.yaml\nmeta-json-output: ../victim/new.json'));
 
-    expect((await run(['a.md', './out.md', '--export-json'])).exitCode).toBe(4);
+    expect((await run(['a.md', './out.md', '--export-json', '--export-yaml'])).exitCode).toBe(4);
     expect(fs.existsSync(at('in/ok.yaml'))).toBe(false);
   });
 

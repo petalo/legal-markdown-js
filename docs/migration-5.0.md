@@ -1123,7 +1123,7 @@ The path of `--output-path` (`-o`), or of `exportPath` in the library, is the on
 over the `meta-json-output` or `meta-yaml-output` of the document, and one file for the two formats,
 or for the export and the document, is a usage error. So is the path without `--export-yaml` or
 `--export-json` in the command: 4.x ignored it and printed the document. An existing directory is a directory, also
-with a dot in its name.
+with a dot in its name. A format that is not asked for is not written, whatever the document names.
 
 <!-- file: meta.md -->
 

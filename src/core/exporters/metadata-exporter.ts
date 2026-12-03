@@ -61,7 +61,8 @@ import {
  *
  * @function exportMetadata
  * @param {Record<string, any>} metadata - Document metadata to export
- * @param {ExportFormat | ExportFormat[]} [format] - What to export: yaml, json or both
+ * @param {ExportFormat | ExportFormat[]} [format] - What to export: yaml, json or both, and nothing
+ *   else. Without it, the formats the document names with `meta-yaml-output` and `meta-json-output`
  * @param {string} [outputPath] - A directory, or the file of the one format asked for
  * @param {DocumentScope} [scope] - What the document may reach; its directory defaults to the cwd.
  *   `outputPath` comes from the caller and is used as given; a file wins over the `meta-*` name
@@ -155,23 +156,18 @@ export function exportMetadata(
       ? confine(name, 'meta-output-path')
       : path.resolve(requestedDir || process.cwd(), name);
 
+  // The document gives a name to what the caller asks for: it does not ask for more.
+  // With no format asked for, the names say what there is to write
+  const pathOf = (name: ExportFormat, documentName: string): string | undefined => {
+    const named = documentName && (formats.length === 0 || formats.includes(name));
+    if (requestedFile && formats.includes(name)) return requestedFile;
+    if (named) return confine(documentName, `meta-${name}-output`);
+    return formats.includes(name) ? defaultPath(`metadata.${name}`) : undefined;
+  };
+
   // Every path is checked before any file is written
-  let yamlPath: string | undefined;
-  if (requestedFile && formats.includes('yaml')) {
-    yamlPath = requestedFile;
-  } else if (yamlOutput) {
-    yamlPath = confine(yamlOutput, 'meta-yaml-output');
-  } else if (formats.includes('yaml')) {
-    yamlPath = defaultPath('metadata.yaml');
-  }
-  let jsonPath: string | undefined;
-  if (requestedFile && formats.includes('json')) {
-    jsonPath = requestedFile;
-  } else if (jsonOutput) {
-    jsonPath = confine(jsonOutput, 'meta-json-output');
-  } else if (formats.includes('json')) {
-    jsonPath = defaultPath('metadata.json');
-  }
+  const yamlPath = pathOf('yaml', yamlOutput);
+  const jsonPath = pathOf('json', jsonOutput);
   if (yamlPath && jsonPath && canonicalPath(yamlPath) === canonicalPath(jsonPath)) {
     throw new MetadataExportError(
       `Cannot write metadata export "${jsonPath}": it is the file of both the YAML and the JSON`,

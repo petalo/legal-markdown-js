@@ -258,7 +258,8 @@ option is an error: exit code 2, and nothing is written.
 
 - A path with no extension, with a final `/` or of a directory that exists is a
   directory. The files are `metadata.yaml` and `metadata.json`, or the ones the
-  document names (`meta-yaml-output`, `meta-json-output`).
+  document names (`meta-yaml-output`, `meta-json-output`). The document only gives
+  names: what is written is the format you export, and no other.
 - Any other path is the file of the format you export, and it wins over the name in
   the document. With the two formats, or with the path of the document output, it is
   an error: exit code 2, and nothing is written.
