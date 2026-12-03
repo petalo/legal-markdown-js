@@ -68,6 +68,7 @@ All errors extend `LegalMarkdownError` (`src/errors/index.ts`), which has a `cod
 | `ProcessingError`       | `PROCESSING_ERROR`        | An unknown failure of the run                        |
 | `FileNotFoundError`     | `FILE_NOT_FOUND`          | The input does not exist                             |
 | `InputReadError`        | `INPUT_READ_ERROR`        | A path is unreadable or outside the allowed roots    |
+| `ConfigurationError`    | `USAGE_ERROR`             | A configuration is unreadable or has invalid values  |
 | `UnsupportedInputError` | `UNSUPPORTED_INPUT`       | The input is a `.tex` or `.rst` file                 |
 | `OutputCollisionError`  | `OUTPUT_COLLISION`        | An output would overwrite the input                  |
 | `OutputWriteError`      | `OUTPUT_WRITE_ERROR`      | An output cannot be written                          |

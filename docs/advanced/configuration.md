@@ -47,6 +47,13 @@ counts only with a `legalmd` key):
 | `legalmd.config.js` | JS            | no          |
 | `legalmd.config.ts` | TypeScript    | no          |
 
+`legalmd.config.ts` needs the `typescript` package next to legal-md
+(`npm install typescript`, with `-g` for a global legal-md). Without it the file is
+an error.
+
+A configuration file that cannot be read, or with an invalid value, is an error
+(exit code 2).
+
 `legal-md config set <key> <value>` writes the file in effect. It rejects keys
 that are not listed below and values that are not valid.
 

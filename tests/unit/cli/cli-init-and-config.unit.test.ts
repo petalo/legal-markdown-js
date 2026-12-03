@@ -166,9 +166,42 @@ describe('legal-md config set value handling', () => {
     const input = path.join(dir, 'doc.md');
     fs.writeFileSync(input, 'Text.\n');
     const result = await run([input, '--stdout']);
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr).toContain('Invalid legal-md configuration');
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('[error] USAGE_ERROR: Invalid legal-md configuration');
     expect(result.stderr).toContain(message);
+  });
+
+  it.each([
+    ['.legalmdrc.yaml', 'pdf: { format: A3 }'],
+    ['.legalmdrc.yaml', 'pdf: [unclosed'],
+    ['.legalmdrc.yaml', '- a\n- b\n'],
+    ['.legalmdrc.json', '{ "pdf": '],
+    ['.legalmdrc', 'just text'],
+    ['package.json', '{ "legalmd": { "pdf": { "connector": "x" } } }'],
+    ['package.json', '{ "legalmd": '],
+    ['legalmd.config.js', 'throw new Error("boom")'],
+    ['.config/legal-md/config.yaml', 'logging: { level: loud }'],
+    ['.config/legal-md/config.yaml', 'logging: ['],
+    ['.config/legal-md/config.yaml', '- a'],
+  ])('an invalid %s (%s) exits with 2, as config set does', async (name, text) => {
+    const input = path.join(dir, 'doc.md');
+    fs.writeFileSync(input, 'Text.\n');
+    const work = path.join(dir, 'work');
+    fs.mkdirSync(work);
+    const file = name.startsWith('.config') ? path.join(dir, name) : path.join(work, name);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+    for (const args of [
+      [input, '--stdout'],
+      ['config', 'show'],
+      ['config', 'get', 'pdf.format'],
+      ['init', '--yes'],
+    ]) {
+      const result = await runCli(args, { dir: work, home: dir });
+      expect({ args, code: result.exitCode }).toEqual({ args, code: 2 });
+      expect(result.stdout).toBe('');
+      expect(result.stderr.trim()).toMatch(/^\[error\] USAGE_ERROR: [^\n]*configuration[^\n]*$/);
+    }
   });
 
   it('ignores the validationMode of an old file, as any other unknown key', async () => {

@@ -1,3 +1,4 @@
+import { ConfigurationError } from '../errors/index.js';
 import { DEFAULT_LOCALE, recognizedLocale } from '../utils/locale.js';
 
 /**
@@ -223,7 +224,7 @@ export function validateConfig(config: unknown): LegalMdConfig {
   };
 
   if (errors.length > 0) {
-    throw new Error(
+    throw new ConfigurationError(
       `Invalid legal-md configuration:\n${errors.map(error => `- ${error}`).join('\n')}`
     );
   }

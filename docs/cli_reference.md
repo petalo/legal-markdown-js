@@ -740,7 +740,7 @@ The CLI returns standard exit codes:
 | ---- | ------------------------------------------------------------------------------------------------ |
 | 0    | Success (there may be warnings)                                                                  |
 | 1    | General error                                                                                    |
-| 2    | Invalid command line arguments or options; `init` without a terminal                             |
+| 2    | Invalid command line arguments, options or configuration; `init` without a terminal              |
 | 3    | Input not found, unreadable or unsupported (`.tex`, `.rst`), or outside the allowed directories  |
 | 4    | Output or metadata export cannot be written, is outside the allowed directories, or is the input |
 | 5    | YAML parsing error in the frontmatter                                                            |
@@ -795,7 +795,8 @@ directory. In each, the first match wins:
 - `.legalmdrc`
 - `.legalmdrc.yaml`
 - `.legalmdrc.json`
-- `legalmd.config.js` and `legalmd.config.ts`, only in the current directory
+- `legalmd.config.js` and `legalmd.config.ts`, only in the current directory. The
+  second needs the `typescript` package, which is not installed with legal-md
 
 `config set` writes the file in effect, or creates `.legalmdrc.yaml` when there
 is none. It rejects unknown keys and invalid values with exit code 2.

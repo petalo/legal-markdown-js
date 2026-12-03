@@ -1194,7 +1194,7 @@ A landscape DOCX has a page wider than it is high, and a `@page` size of a style
 - Without a `locale` in the document or `processing.locale`, amounts, dates and ordinals are in English: 4.x used the language of the machine or the browser. An unknown `locale` is English too, with a warning.
 - `formatDollar`, `formatEuro` and `formatPound` follow the `locale` of the document, as `formatCurrency` does.
 - `processing.validationMode` and `LEGAL_MD_VALIDATION_MODE` are gone: nothing read them. In an old file the key is ignored, as any unknown one.
-- `pdf.margin.*` (0, or a number and `in`, `cm`, `mm`, `px` or `pt`) and `processing.locale` are checked: an invalid value is an error, and exit 2 in `config set`.
+- `pdf.margin.*` (0, or a number and `in`, `cm`, `mm`, `px` or `pt`) and `processing.locale` are checked: an invalid value is an error. An invalid configuration, in a file or in `config set`, exits with 2: 4.x exited with 1.
 - `--pdf --stdout` is a usage error (exit 2), as `--docx --stdout` is: 4.x wrote the PDF and printed nothing.
 - `legal-md playground` takes `--help` and `--port 3000`; an option it does not know is a usage error (exit 2) and no longer ignored.
 - `force_commands` are honored by the CLI only, with paths inside the roots of section 4.1. The

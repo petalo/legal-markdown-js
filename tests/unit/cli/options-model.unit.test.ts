@@ -319,7 +319,7 @@ describe('config set (F40)', () => {
   it('can repair an invalid file, and a broken one is one line', async () => {
     write('.legalmdrc.yaml', 'logging:\n  level: loud\n');
     const broken = await run(['config', 'show']);
-    expect(broken.exitCode).toBe(1);
+    expect(broken.exitCode).toBe(2);
     expect(broken.stderr.trim()).toMatch(/^\[error\] [^\n]*$/);
 
     expect((await run(['config', 'set', 'logging.level', 'info'])).exitCode).toBe(0);
