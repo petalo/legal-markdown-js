@@ -524,6 +524,36 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   document that began with a thematic break lost the text between its first two breaks in the
   HTML.
 
+- A value used as the target of a link keeps its scheme, `javascript:`, `vbscript:` and `data:`
+  included, in `[x]({{u}})` and in `{{{m}}}`. 4.x gave no live link with the value in either form.
+  The values are still escaped as text, and the HTML that the author writes is still not
+  sanitized. See [Security](reference/security.md#output).
+
+<!-- file: link.md -->
+
+```markdown
+---
+u: "javascript:alert(1)"
+m: "[x](javascript:alert(1))"
+---
+
+A [x]({{u}}) B
+
+C {{{m}}} D
+
+E {{m}} F
+```
+
+```bash
+legal-md link.md --html
+```
+
+```text
+file has: link.html | <p>A <a href="javascript:alert(1)">x</a> B</p>
+file has: link.html | <p>C <a href="javascript:alert(1)">x</a> D</p>
+file has: link.html | <p>E [x](javascript:alert(1)) F</p>
+```
+
 <!-- file: breaks.md -->
 
 ```markdown

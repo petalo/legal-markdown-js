@@ -142,6 +142,12 @@ legal-md ~/Downloads/received/contract.md ./out.md
   opened or rendered to PDF. Do not publish the HTML of a document you do not
   trust.
 - Code blocks are escaped.
+- A value that a template uses as the target of a link, `[x]({{u}})` or `{{{m}}}`, keeps its
+  scheme: `javascript:`, `vbscript:` and `data:` give a live link in the HTML, as the same text
+  written in the document does. Values are still escaped as text (`{{m}}` prints the Markdown as
+  text), and the HTML that the author writes is not sanitized (see the first point). If the values
+  come from third parties and the HTML is published, validate the URL before it reaches the
+  template, against a list of allowed schemes: `http`, `https`, `mailto` and `tel`.
 - The `<head>` carries only `title`, `author`, `description`, `date`, `lang` and
   `keywords`, escaped. The rest of the frontmatter is written only by the
   metadata export.
