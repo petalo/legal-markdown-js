@@ -63,7 +63,7 @@ There are three backends. `--pdf-connector` picks one:
 
 | Connector       | What it needs                                                                  |
 | --------------- | ------------------------------------------------------------------------------ |
-| `puppeteer`     | The `puppeteer` package (installed with legal-markdown-js) and a Chrome        |
+| `puppeteer`     | The `puppeteer-core` package (installed with legal-markdown-js) and a Chrome   |
 | `system-chrome` | Chrome, Chromium, Edge, Brave or Arc installed on the machine                  |
 | `weasyprint`    | The `weasyprint` program (`brew install weasyprint`, `pip install weasyprint`) |
 | `auto`          | The default. The first of the three above that is available, in that order     |
@@ -88,7 +88,8 @@ pdf:
   connector: system-chrome
 ```
 
-A connector you ask for by name that is not available is an error:
+`puppeteer` is available only when it finds a Chrome. A connector you ask for by name
+that is not available is an error:
 
 ```text
 [error] PIPELINE_ERROR: Requested PDF connector "weasyprint" is not available on this system. Install it, or use --pdf-connector auto.

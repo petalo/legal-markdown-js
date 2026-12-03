@@ -48,10 +48,11 @@ import {
   PdfDependencyError,
   PipelineError,
 } from '../../errors/index.js';
+import { NO_BROWSER } from './pdf-connectors/ways-out.js';
 import { resolveNoSandbox, SANDBOX_HINT } from './pdf-connectors/sandbox.js';
-import type * as Puppeteer from 'puppeteer';
+import type * as Puppeteer from 'puppeteer-core';
 
-type PuppeteerModule = typeof import('puppeteer');
+type PuppeteerModule = typeof import('puppeteer-core');
 
 let puppeteerModule: PuppeteerModule | null = null;
 
@@ -61,7 +62,7 @@ async function loadPuppeteer(): Promise<PuppeteerModule> {
   }
 
   try {
-    puppeteerModule = await import('puppeteer');
+    puppeteerModule = await import('puppeteer-core');
     return puppeteerModule;
   } catch (error) {
     throw new PdfDependencyError(undefined, {
@@ -72,7 +73,7 @@ async function loadPuppeteer(): Promise<PuppeteerModule> {
 
 export async function isPdfAvailable(): Promise<boolean> {
   try {
-    await import('puppeteer');
+    await import('puppeteer-core');
     return true;
   } catch {
     return false;
@@ -121,6 +122,36 @@ export interface PdfGeneratorOptions extends HtmlGeneratorOptions {
   importRoots?: readonly string[];
   /** Document version to display in footer (optional) */
   version?: string;
+}
+
+/**
+ * Where the Chrome of `install-browser` is inside its cache directory, or null
+ * when it was built for another platform.
+ *
+ * @param versionDir - Directory of the cache, such as `mac_arm-158.0.8127.88`
+ */
+function cachedChromePath(versionDir: string): string | null {
+  const [platform] = versionDir.split('-');
+  const macApp = (folder: string) =>
+    path.join(
+      folder,
+      'Google Chrome for Testing.app',
+      'Contents',
+      'MacOS',
+      'Google Chrome for Testing'
+    );
+  const paths: Record<string, Record<string, string>> = {
+    linux: {
+      linux: path.join('chrome-linux64', 'chrome'),
+      linux_arm: path.join('chrome-linux-arm64', 'chrome'),
+    },
+    darwin: { mac: macApp('chrome-mac-x64'), mac_arm: macApp('chrome-mac-arm64') },
+    win32: {
+      win32: path.join('chrome-win32', 'chrome.exe'),
+      win64: path.join('chrome-win64', 'chrome.exe'),
+    },
+  };
+  return paths[process.platform]?.[platform] ?? null;
 }
 
 /** Template that prints nothing, so the browser does not fall back to its own header or footer. */
@@ -189,14 +220,20 @@ export class PdfGenerator {
   }
 
   /**
-   * Attempts to find Chrome executable on different platforms
-   * @private
+   * The Chrome that is used, or null when there is none: the one of the system, the one
+   * of `PUPPETEER_EXECUTABLE_PATH` or one of the cache of `install-browser`.
    */
-  private getChromeExecutable(): string | null {
+  getChromeExecutable(): string | null {
     // First try system Chrome
     const systemChrome = this.getSystemChromeExecutable();
     if (systemChrome) {
       return systemChrome;
+    }
+
+    // Then the one the user names: puppeteer-core reads no configuration of its own
+    const configuredChrome = process.env.PUPPETEER_EXECUTABLE_PATH;
+    if (configuredChrome && fsSync.existsSync(configuredChrome)) {
+      return configuredChrome;
     }
 
     // Then try Puppeteer Chrome
@@ -205,7 +242,7 @@ export class PdfGenerator {
       return puppeteerChrome;
     }
 
-    logger.debug("No Chrome executable found, will use Puppeteer's default");
+    logger.debug('No Chrome executable found');
     return null;
   }
 
@@ -259,8 +296,19 @@ export class PdfGenerator {
    * @private
    */
   private getPuppeteerChromeExecutable(): string | null {
-    const cacheDir = this.getAvailablePuppeteerCache();
+    for (const cacheDir of this.cachePaths()) {
+      const executablePath = this.findChromeIn(cacheDir);
+      if (executablePath) return executablePath;
+    }
+    logger.debug('Puppeteer Chrome not found in cache');
+    return null;
+  }
 
+  /**
+   * Finds the newest Chrome of a cache directory
+   * @private
+   */
+  private findChromeIn(cacheDir: string): string | null {
     try {
       // Check if cache directory exists and has Chrome
       if (fsSync.existsSync(cacheDir)) {
@@ -272,33 +320,18 @@ export class PdfGenerator {
           const chromePath = path.join(cacheDir, chromeDir);
 
           if (fsSync.existsSync(chromePath)) {
-            // Look for Chrome executable in the directory
+            // Look for Chrome executable in the directory, newest version first
             const versionDirs = fsSync
               .readdirSync(chromePath)
-              .filter(
-                dir => dir.startsWith('linux-') || dir.startsWith('mac-') || dir.startsWith('win')
-              );
+              .filter(dir => /^(linux|mac|win)/.test(dir))
+              .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
 
             for (const versionDir of versionDirs) {
-              let executablePath: string;
-
-              if (process.platform === 'linux') {
-                executablePath = path.join(chromePath, versionDir, 'chrome-linux64', 'chrome');
-              } else if (process.platform === 'darwin') {
-                executablePath = path.join(
-                  chromePath,
-                  versionDir,
-                  'chrome-mac-x64',
-                  'Google Chrome for Testing.app',
-                  'Contents',
-                  'MacOS',
-                  'Google Chrome for Testing'
-                );
-              } else if (process.platform === 'win32') {
-                executablePath = path.join(chromePath, versionDir, 'chrome-win64', 'chrome.exe');
-              } else {
+              const relativePath = cachedChromePath(versionDir);
+              if (!relativePath) {
                 continue;
               }
+              const executablePath = path.join(chromePath, versionDir, relativePath);
 
               if (fsSync.existsSync(executablePath)) {
                 logger.debug(`Using Puppeteer Chrome at: ${executablePath}`);
@@ -314,7 +347,6 @@ export class PdfGenerator {
       );
     }
 
-    logger.debug('Puppeteer Chrome not found in cache');
     return null;
   }
 
@@ -356,26 +388,30 @@ Original error: ${original}
    * @private
    */
   private async ensureChrome(): Promise<void> {
-    const systemChrome = this.getSystemChromeExecutable();
-    const puppeteerChrome = this.getPuppeteerChromeExecutable();
-    const hasCache = this.hasChromiumCache();
+    const executable = this.getChromeExecutable();
 
     logger.debug('Chrome availability check:', {
-      systemChrome: systemChrome ? 'Found' : 'Not found',
-      puppeteerChrome: puppeteerChrome ? 'Found' : 'Not found',
-      puppeteerCache: hasCache ? 'Found' : 'Not found',
+      executable: executable ?? 'Not found',
+      puppeteerCache: this.hasChromiumCache() ? 'Found' : 'Not found',
     });
 
-    if (systemChrome || puppeteerChrome || hasCache) {
+    if (executable) {
       return;
     }
 
-    throw new PdfDependencyError(
-      'No browser was found to generate the PDF. Do one of:\n' +
-        '  1. Run: legal-md install-browser (downloads Chrome for Puppeteer)\n' +
-        '  2. Install Chrome, Chromium, Edge, Brave or Arc, and use --pdf-connector=system-chrome\n' +
-        '  3. Install WeasyPrint (brew install weasyprint or pip install weasyprint) and use --pdf-connector=weasyprint'
-    );
+    throw new PdfDependencyError(NO_BROWSER);
+  }
+
+  /** Where the browsers that Puppeteer downloads may be, in order of preference. */
+  private cachePaths(): string[] {
+    return [
+      ...(process.env.PUPPETEER_CACHE_DIR ? [process.env.PUPPETEER_CACHE_DIR] : []),
+      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
+      path.join(os.homedir(), '.cache', 'puppeteer'),
+      path.join(os.homedir(), '.puppeteer-cache'),
+      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
+      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
+    ];
   }
 
   /**
@@ -383,13 +419,7 @@ Original error: ${original}
    * @private
    */
   private getAvailablePuppeteerCache(): string {
-    const cachePaths = [
-      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
-      path.join(os.homedir(), '.cache', 'puppeteer'),
-      path.join(os.homedir(), '.puppeteer-cache'),
-      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
-      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
-    ];
+    const cachePaths = this.cachePaths();
 
     logger.debug('Checking cache paths');
     for (const cachePath of cachePaths) {
@@ -422,13 +452,7 @@ Original error: ${original}
    * @private
    */
   private hasChromiumCache(): boolean {
-    const cachePaths = [
-      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
-      path.join(os.homedir(), '.cache', 'puppeteer'),
-      path.join(os.homedir(), '.puppeteer-cache'),
-      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
-      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
-    ];
+    const cachePaths = this.cachePaths();
 
     return cachePaths.some(cachePath => {
       try {

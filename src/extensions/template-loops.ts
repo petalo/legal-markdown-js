@@ -729,8 +729,13 @@ class TemplateRun {
       kind: 'highlight',
       attributes: { 'data-logic-helper': helper, 'data-logic-result': String(result) },
     };
-    const wrap = (content: string): string =>
-      values.add({ type: 'start', span }) + content + values.add({ type: 'end', span });
+    const wrap = (content: string): string => {
+      // Each stretch has its own limits
+      const own = { ...span };
+      return (
+        values.add({ type: 'start', span: own }) + content + values.add({ type: 'end', span: own })
+      );
+    };
 
     if (!STRUCTURE.test(text)) return before + wrap(text) + after;
 

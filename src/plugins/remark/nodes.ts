@@ -7,7 +7,7 @@
  * @module plugins/remark/nodes
  */
 
-import type { Heading, Html, Link, Paragraph, Parent, PhrasingContent, Text } from 'mdast';
+import type { Heading, Html, Link, Paragraph, Parent, PhrasingContent, Root, Text } from 'mdast';
 import type { Node } from 'unist';
 import type { ValueSpan } from '../../core/pipeline/value-table.js';
 import { fieldSpanProperties } from '../../extensions/tracking/field-span.js';
@@ -32,6 +32,10 @@ export interface LegalHeader {
 }
 
 declare module 'mdast' {
+  interface RootData {
+    /** The same document with its review markup, when its fields are tracked */
+    highlighted?: Root;
+  }
   interface HeadingData {
     legalHeader?: LegalHeader;
   }
@@ -58,9 +62,15 @@ export function isTitle(node: Node): node is TitleNode {
   return node.type === 'heading' || isLegalHeader(node);
 }
 
+/** Where a tracked stretch starts or ends inside the value of a node. */
+export interface SpanMark {
+  at: number;
+  boundary: SpanBoundary;
+}
+
 /** A text and the positions of its underscores that the Markdown must escape. */
 export interface EscapedText extends Text {
-  data?: Text['data'] & { escapes?: number[] };
+  data?: Text['data'] & { escapes?: number[]; marks?: SpanMark[] };
 }
 
 /** The address of a link that the document writes as it is, with no brackets. */
@@ -89,11 +99,15 @@ export interface SignatureLine extends Parent {
 
 /** What a node with no children, such as HTML or code, keeps of the spans in its text. */
 export interface SpanData {
-  /** The HTML without tracking spans, and with the ones that are whole inside it */
-  untracked?: string;
+  /** The HTML with the tracking spans that are whole inside it */
   highlighted?: string;
   /** The limits that the text cannot show */
   boundaries?: SpanBoundary[];
+  /** The limits inside the value, until `remarkValues` runs */
+  marks?: SpanMark[];
+  /** The limits right before and right after the node, until `remarkValues` runs */
+  spanBefore?: SpanBoundary[];
+  spanAfter?: SpanBoundary[];
 }
 
 /** HTML of the document that has values. */
@@ -126,20 +140,44 @@ export function escapesOf(text: EscapedText): number[] {
   return (text.data.escapes ??= []);
 }
 
-/** A part of a text, with its escapes. */
+/**
+ * A part of a text, with its escapes. A limit of a tracked stretch that is at one of
+ * its ends is in the part too: the first one that is read counts.
+ */
 export function sliceText(text: EscapedText, start: number, end = text.value.length): EscapedText {
   const part: EscapedText = { type: 'text', value: text.value.slice(start, end) };
   const escapes = (text.data?.escapes ?? [])
     .filter(at => at >= start && at < end)
     .map(at => at - start);
+  const marks = (text.data?.marks ?? [])
+    .filter(({ at }) => at >= start && at <= end)
+    .map(mark => ({ ...mark, at: mark.at - start }));
   if (escapes.length > 0) part.data = { escapes };
+  if (marks.length > 0) part.data = { ...part.data, marks };
+  return part;
+}
+
+/** A part of a text when the rest goes away: the limits of the rest stay, at its ends. */
+export function keepText(text: EscapedText, start: number, end = text.value.length): EscapedText {
+  const part = sliceText(text, start, end);
+  const marks = text.data?.marks?.map(mark => ({
+    ...mark,
+    at: Math.min(Math.max(mark.at, start), end) - start,
+  }));
+  if (marks) part.data = { ...part.data, marks };
   return part;
 }
 
 /** Adds a text to the end of another one. */
 export function appendText(text: EscapedText, added: EscapedText): void {
   const escapes = added.data?.escapes ?? [];
-  if (escapes.length > 0) escapesOf(text).push(...escapes.map(at => at + text.value.length));
+  const marks = added.data?.marks ?? [];
+  const length = text.value.length;
+  if (escapes.length > 0) escapesOf(text).push(...escapes.map(at => at + length));
+  if (marks.length > 0) {
+    text.data ??= {};
+    (text.data.marks ??= []).push(...marks.map(mark => ({ ...mark, at: mark.at + length })));
+  }
   text.value += added.value;
 }
 
@@ -148,11 +186,11 @@ export function trimTexts(nodes: PhrasingContent[]): PhrasingContent[] {
   const trimmed = [...nodes];
   const [first, last] = [trimmed[0], trimmed[trimmed.length - 1]];
   if (first?.type === 'text') {
-    trimmed[0] = sliceText(first, first.value.length - first.value.trimStart().length);
+    trimmed[0] = keepText(first, first.value.length - first.value.trimStart().length);
   }
   if (last?.type === 'text') {
     const end = trimmed[trimmed.length - 1] as EscapedText;
-    trimmed[trimmed.length - 1] = sliceText(end, 0, end.value.trimEnd().length);
+    trimmed[trimmed.length - 1] = keepText(end, 0, end.value.trimEnd().length);
   }
   return trimmed.filter(node => node.type !== 'text' || node.value !== '');
 }

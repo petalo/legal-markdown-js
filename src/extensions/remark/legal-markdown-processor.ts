@@ -52,10 +52,11 @@ import {
   remarkSignatureLines,
   remarkValues,
 } from '../../plugins/remark/index.js';
+import remarkSpanBoundaries from '../../plugins/remark/span-boundaries.js';
 import { getUnresolved } from '../../plugins/remark/diagnostics.js';
 import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator.js';
 import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
-import { FieldTracker, FieldStatus } from '../tracking/field-tracker.js';
+import { FieldTracker, FieldStatus, type TrackedField } from '../tracking/field-tracker.js';
 import { flattenObject } from '../../core/utils/object-flattener.js';
 import {
   assembleDocument,
@@ -72,7 +73,7 @@ import { applyStringTransformations } from '../../core/pipeline/string-transform
 import { stringifyMarkdown } from '../../core/pipeline/markdown-options.js';
 import { legalMarkdownSyntax, parseMarkdown } from '../../core/pipeline/markdown-syntax.js';
 import type { LiteralText } from '../../core/pipeline/literal-text.js';
-import type { ValueTable } from '../../core/pipeline/value-table.js';
+import type { BoundaryAt, ValueTable } from '../../core/pipeline/value-table.js';
 import {
   describeIgnoredCommands,
   readForceCommands,
@@ -101,6 +102,9 @@ export interface LegalMarkdownProcessorOptions {
 
   /** Enable field tracking and highlighting */
   enableFieldTracking?: boolean;
+
+  /** Whether the Markdown has the tracking spans too. Default: with `enableFieldTracking`, yes */
+  enableFieldTrackingInMarkdown?: boolean;
 
   /** Use AST-first field tracking pipeline */
   astFieldTracking?: boolean;
@@ -173,7 +177,7 @@ export interface LegalMarkdownProcessorResult {
   fieldReport?: {
     totalFields: number;
     uniqueFields: number;
-    fields: Map<string, import('../../extensions/tracking/field-tracker.js').TrackedField>;
+    fields: Map<string, TrackedField>;
   };
 
   /** Processing statistics and debugging info */
@@ -212,10 +216,30 @@ function resolveTrackingOptions(options: {
   };
 }
 
+/** The report of the tracked fields, with the keys that the document declares and never prints. */
+function reportFields(
+  fields: Map<string, TrackedField>,
+  metadata: Record<string, YamlValue>,
+  totalFields: number
+): NonNullable<LegalMarkdownProcessorResult['fieldReport']> {
+  for (const [key, value] of Object.entries(flattenObject(metadata))) {
+    if (!key.startsWith('_') && !fields.has(key)) {
+      fields.set(key, {
+        name: key,
+        status: FieldStatus.DECLARED,
+        value: value as YamlValue,
+        hasLogic: false,
+      });
+    }
+  }
+  return { totalFields, uniqueFields: fields.size, fields };
+}
+
 /** What the steps of one document share. */
 interface DocumentState {
   literals: LiteralText;
   values: ValueTable;
+  boundaries: BoundaryAt[];
   tracker: FieldTracker;
   /** Names the origin of a line of the assembled document */
   locate: (line: number) => string;
@@ -255,7 +279,10 @@ function createLegalMarkdownProcessor(
   document: DocumentState
 ) {
   const { literals, values, tracker, locate } = document;
-  const processor = unified().use(remarkParse).use(legalMarkdownSyntax);
+  const processor = unified()
+    .use(remarkParse)
+    .use(legalMarkdownSyntax)
+    .use(remarkSpanBoundaries, { boundaries: document.boundaries });
 
   // Track plugin names for order validation
   const pluginOrder: string[] = [];
@@ -300,7 +327,11 @@ function createLegalMarkdownProcessor(
   processor.use(function () {
     this.compiler = tree => {
       document.tree = tree as Root;
-      return stringifyMarkdown(document.tree);
+      const tracked =
+        options.enableFieldTrackingInMarkdown === false
+          ? undefined
+          : document.tree.data?.highlighted;
+      return stringifyMarkdown(tracked ?? document.tree);
     };
   });
 
@@ -447,14 +478,17 @@ export async function processLegalMarkdown(
       });
     }
 
-    if (keyProcessingDisabled && !options.enableFieldTracking) {
+    if (keyProcessingDisabled) {
       if (options.debug) {
         logger.debug('Key processing disabled, returning original content');
       }
 
+      const metadata = mergeImported({ ...yamlMetadata, ...options.additionalMetadata });
       return {
         content: asMarkdown(contentWithoutYaml),
-        metadata: mergeImported({ ...yamlMetadata, ...options.additionalMetadata }),
+        metadata,
+        // Nothing is tracked, and the document is the same as without tracking
+        fieldReport: options.enableFieldTracking ? reportFields(new Map(), metadata, 0) : undefined,
         sourceMap,
         ast: parseMarkdown(contentWithoutYaml),
         stats: {
@@ -560,7 +594,8 @@ export async function processLegalMarkdown(
     }
 
     // Create and configure processor
-    const document: DocumentState = { literals, values, tracker, locate };
+    const { boundaries } = stringTransformResult;
+    const document: DocumentState = { literals, values, boundaries, tracker, locate };
     const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);
 
     // Track which plugins are being used
@@ -603,24 +638,7 @@ export async function processLegalMarkdown(
         ])
       );
 
-      // Add YAML keys that were declared but never used as template fields
-      const flatMeta = flattenObject(combinedMetadata);
-      for (const [key, value] of Object.entries(flatMeta)) {
-        if (!key.startsWith('_') && !fields.has(key)) {
-          fields.set(key, {
-            name: key,
-            status: FieldStatus.DECLARED,
-            value: value as YamlValue,
-            hasLogic: false,
-          });
-        }
-      }
-
-      fieldReport = {
-        totalFields: fieldsTracked,
-        uniqueFields: fields.size,
-        fields: fields,
-      };
+      fieldReport = reportFields(fields, combinedMetadata, fieldsTracked);
     }
 
     // Handle metadata export if requested

@@ -62,7 +62,7 @@ import {
   finishClauses,
   translateClauses,
 } from './optional-clauses.js';
-import { ValueTable } from './value-table.js';
+import { ValueTable, type BoundaryAt } from './value-table.js';
 
 /**
  * Options for string-level transformations
@@ -111,6 +111,9 @@ interface StringTransformationResult {
 
   /** The printed values, as markers in `content` */
   values: ValueTable;
+
+  /** Where the tracked stretches of `content` start and end */
+  boundaries: BoundaryAt[];
 
   /** Fields and helper calls without a value, in order of appearance */
   unresolvedFields: string[];
@@ -209,15 +212,18 @@ export async function applyStringTransformations(
       cause: error.cause ?? error,
     });
   }
-  processedContent = finishClauses(processedContent, literals.mark);
+  processedContent = finishClauses(processedContent, literals.mark, values);
+  // The Markdown is read without them, so that it is the same with and without tracking
+  const { text: finalContent, boundaries } = values.takeBoundaries(processedContent);
 
   if (options.debug) {
     logger.debug('Template loops processed');
-    logger.debug('Final content length', processedContent.length);
+    logger.debug('Final content length', finalContent.length);
   }
 
   return {
-    content: processedContent,
+    content: finalContent,
+    boundaries,
     metadata,
     literals,
     values,

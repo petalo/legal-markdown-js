@@ -40,9 +40,17 @@ export type ValueEntry =
   | { type: 'start'; span: ValueSpan }
   | { type: 'end'; span: ValueSpan };
 
+/** A start or an end of a tracked stretch, and where it is in a text that does not have it. */
+export interface BoundaryAt {
+  offset: number;
+  entry: Exclude<ValueEntry, { type: 'value' }>;
+}
+
 /** The values printed by one document. */
 export class ValueTable {
   private readonly entries: ValueEntry[] = [];
+  /** Apart, so that the values have the same markers with and without tracking */
+  private readonly boundaries: ValueEntry[] = [];
   private readonly pattern: RegExp;
   private readonly open: string;
   private readonly close: string;
@@ -51,13 +59,21 @@ export class ValueTable {
   /** @param alphabet - {@link VALUE_ALPHABET_SIZE} characters that are in no text of the document */
   constructor(alphabet: string[]) {
     [this.open, this.close, ...this.digits] = alphabet;
-    this.pattern = new RegExp(`${this.open}([${this.digits.join('')}]+)${this.close}`);
+    this.pattern = new RegExp(
+      `${this.open}(${this.open}?)([${this.digits.join('')}]+)${this.close}`,
+      'g'
+    );
   }
 
   /** Keeps an entry and returns its marker. */
   add(entry: ValueEntry): string {
-    const id = String(this.entries.push(entry) - 1);
-    return this.open + id.replace(/\d/g, digit => this.digits[Number(digit)]) + this.close;
+    const isValue = entry.type === 'value';
+    const id = String((isValue ? this.entries : this.boundaries).push(entry) - 1);
+    return (
+      (isValue ? this.open : this.open + this.open) +
+      id.replace(/\d/g, digit => this.digits[Number(digit)]) +
+      this.close
+    );
   }
 
   /** The pieces of a text, with the markers as entries. */
@@ -68,15 +84,38 @@ export class ValueTable {
   /** The pieces of a text as it has them, the markers with their entries. */
   pieces(text: string): { raw: string; entry?: ValueEntry }[] {
     if (!text.includes(this.open)) return text ? [{ raw: text }] : [];
-    // The odd pieces are the numbers of the markers
-    return text
-      .split(this.pattern)
-      .map((piece, index) => {
-        if (index % 2 === 0) return { raw: piece };
-        const id = piece.replace(/./g, char => String(this.digits.indexOf(char)));
-        return { raw: this.open + piece + this.close, entry: this.entries[Number(id)] };
-      })
-      .filter(({ raw }) => raw !== '');
+    const pieces: { raw: string; entry?: ValueEntry }[] = [];
+    let position = 0;
+    for (const { 0: raw, 1: limit, 2: digits, index } of text.matchAll(this.pattern)) {
+      pieces.push({ raw: text.slice(position, index) });
+      const id = digits.replace(/./g, char => String(this.digits.indexOf(char)));
+      pieces.push({ raw, entry: (limit ? this.boundaries : this.entries)[Number(id)] });
+      position = index + raw.length;
+    }
+    pieces.push({ raw: text.slice(position) });
+    return pieces.filter(({ raw }) => raw !== '');
+  }
+
+  /**
+   * Takes the limits of the tracked stretches out of a text, which is then the one of a
+   * document without tracking. A stretch with nothing inside has no limits.
+   */
+  takeBoundaries(text: string): { text: string; boundaries: BoundaryAt[] } {
+    let clean = '';
+    const boundaries: BoundaryAt[] = [];
+    const starts = new Map<ValueSpan, number>();
+    const empty = new Set<ValueSpan>();
+    for (const { raw, entry } of this.pieces(text)) {
+      if (!entry || entry.type === 'value') {
+        clean += raw;
+        continue;
+      }
+      const offset = clean.length;
+      if (entry.type === 'start') starts.set(entry.span, offset);
+      else if (starts.get(entry.span) === offset) empty.add(entry.span);
+      boundaries.push({ offset, entry });
+    }
+    return { text: clean, boundaries: boundaries.filter(({ entry }) => !empty.has(entry.span)) };
   }
 
   /** The text with its values as they are. */

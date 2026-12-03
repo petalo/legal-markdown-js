@@ -71,8 +71,8 @@ The line is a node, not a string with a tag in it. Alone in its line it is a sig
 | Node                   | Made by                                             | Markdown writes                | HTML writes                     |
 | ---------------------- | --------------------------------------------------- | ------------------------------ | ------------------------------- |
 | `signatureLine`        | `remarkSignatureLines`                              | the underscores                | `<span class="signature-line">` |
-| `trackedSpan`          | `remarkValues` with field tracking                  | a `<span class="legal-field">` | the same span, or none          |
-| `spanStart`, `spanEnd` | `remarkValues`, around a stretch that crosses nodes | the open and close tags        | `placeSpans` or `removeSpans`   |
+| `trackedSpan`          | `remarkValues` with field tracking                  | a `<span class="legal-field">` | the same span                   |
+| `spanStart`, `spanEnd` | `remarkValues`, around a stretch that crosses nodes | the open and close tags        | `placeSpans`                    |
 
 ## Putting the Values in the Tree
 
@@ -87,14 +87,14 @@ An entry that carries a line (`markDefinitions`) prints nothing; it tells `remar
 
 ## Markdown from the Tree
 
-`stringifyMarkdown` (`src/core/pipeline/markdown-options.ts`) is `remark-stringify` with GFM and handlers for the project's nodes. Underscores are written as they were: the escaped ones are in the tree, and no other is emphasis where it stands. The compiler stores the tree in `DocumentState` before writing, which is how `result.ast` is the same tree the Markdown was written from.
+`stringifyMarkdown` (`src/core/pipeline/markdown-options.ts`) is `remark-stringify` with GFM and handlers for the project's nodes. Underscores are written as they were: the escaped ones are in the tree, and no other is emphasis where it stands. The compiler stores the tree in `DocumentState` before writing, which is how `result.ast` is the same tree the Markdown was written from. Markdown with tracking spans is written from its `data.highlighted`.
 
 ## HTML from the Tree
 
 `renderHtmlBody` (`src/core/pipeline/html-body.ts`) is the only way from a document to HTML. The HTML, PDF and DOCX outputs and the browser bundle all use it.
 
-1. It clones the tree, so the result can be rendered again.
-2. With `highlight`, `placeSpans` makes the tracking spans of the review variant; without it, `removeSpans` takes them out.
+1. It clones the tree, so the result can be rendered again. With `highlight` the tree is its `data.highlighted`, the one of the review variant.
+2. With `highlight`, `placeSpans` makes the tracking spans.
 3. `remark-rehype` and `rehype-stringify` write the HTML. Code and text are escaped whatever they hold; HTML that the author wrote is kept.
 4. `applyDomTransformations` adapts it to a legal document with cheerio: short lists get `no-break`, one-paragraph items are compacted, tables are wrapped in `table-responsive`, images get an empty `alt`, and footnotes become a `footnotes` block.
 

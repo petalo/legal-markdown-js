@@ -52,11 +52,11 @@ The source map describes the assembled text. A step that adds or removes lines (
 
 ### 6. One template pass
 
-`applyStringTransformations` (`src/core/pipeline/string-transformations.ts`) runs Handlebars once over the assembled text (`renderTemplate` in `src/extensions/template-loops.ts`). Clauses and `{{#if}}` share one evaluator. Every printed value comes out as an opaque marker; the value is kept in a `ValueTable` that belongs to the call. With `--no-mixins` only the clauses use the template engine, and every other `{{ }}` stays as written.
+`applyStringTransformations` (`src/core/pipeline/string-transformations.ts`) runs Handlebars once over the assembled text (`renderTemplate` in `src/extensions/template-loops.ts`). Clauses and `{{#if}}` share one evaluator. Every printed value comes out as an opaque marker; the value is kept in a `ValueTable` that belongs to the call. The marks of a tracked branch are taken out of the text, with their offsets, so the Markdown is the same with and without field tracking. With `--no-mixins` only the clauses use the template engine, and every other `{{ }}` stays as written.
 
 ### 7. Parse with remark and run the plugins
 
-`unified().use(remarkParse).use(legalMarkdownSyntax)` parses the text with GitHub Flavored Markdown plus the rules of this project (a run of ten or more underscores is a signature line, never emphasis). Then the plugins run in a fixed order:
+`unified().use(remarkParse).use(legalMarkdownSyntax)` parses the text with GitHub Flavored Markdown plus the rules of this project (a run of ten or more underscores is a signature line, never emphasis). Then `remarkSpanBoundaries` puts the limits of the tracked branches in the tree, as data that no other plugin reads, and the plugins run in a fixed order:
 
 1. `remarkLegalHeadersParser`: `l.` to `lllllllll.` lines become headings (levels 1 to 6) or paragraphs (7 to 9), marked with `data.legalHeader`
 2. `remarkHeaderNumbers`: the numbering of every legal header, in `data.legalHeader.prefix`
@@ -70,7 +70,7 @@ The source map describes the assembled text. A step that adds or removes lines (
 
 ### 8. Put the values in the tree
 
-`remarkValues` (`src/plugins/remark/values.ts`) replaces each marker with its value, deciding by the type of the node the marker is in. In text the value is literal text; `{{{field}}}` is read as inline Markdown; in code and in a link destination it is the text alone.
+`remarkValues` (`src/plugins/remark/values.ts`) replaces each marker with its value, deciding by the type of the node the marker is in. In text the value is literal text; `{{{field}}}` is read as inline Markdown; in code and in a link destination it is the text alone. With field tracking it makes a second tree from the same reading, the one of the review variant, in `data.highlighted`.
 
 ### 9. Write the outputs
 
@@ -94,7 +94,7 @@ The source map describes the assembled text. A step that adds or removes lines (
 | `exportedFiles`    | With `exportMetadata`: the files written                                                                |
 | `stats`            | Time, plugins used, references found, fields tracked                                                    |
 
-Two early returns skip steps 4 to 9: `yamlOnly` (`--yaml`) and the combination of `noHeaders`, `noReferences` and `noMixins` without field tracking. Both return the assembled text.
+Two early returns skip steps 4 to 9: `yamlOnly` (`--yaml`) and the combination of `noHeaders`, `noReferences` and `noMixins`. Both return the assembled text.
 
 An absent or `null` field stays literal and is reported as unresolved; an empty one prints nothing. With `--strict` the CLI exits with code 7 when `unresolvedFields` is not empty, after writing the outputs.
 

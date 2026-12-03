@@ -12,7 +12,7 @@
  */
 
 import * as cheerio from 'cheerio';
-import type { Node, Parent, PhrasingContent, Root, RootContent } from 'mdast';
+import type { Node, Parent, PhrasingContent, Root } from 'mdast';
 import rehypeStringify from 'rehype-stringify';
 import remarkRehype from 'remark-rehype';
 import { unified } from 'unified';
@@ -22,7 +22,6 @@ import {
   type SpanBoundary,
   type SpanData,
   type TrackedHtml,
-  type TrackedSpan,
 } from '../../plugins/remark/nodes.js';
 import type { ValueSpan } from './value-table.js';
 
@@ -39,9 +38,9 @@ const toHtml = unified()
 
 /** Writes a tree as the content of a HTML `<body>`. */
 export function renderHtmlBody(tree: Root, { highlight = false }: HtmlBodyOptions = {}): string {
-  const copy = structuredClone(tree);
+  const { data, ...clean } = tree;
+  const copy = structuredClone((highlight && data?.highlighted) || (clean as Root));
   if (highlight) placeSpans(copy);
-  else removeSpans(copy);
   const html = toHtml.stringify(toHtml.runSync(copy));
   const $ = cheerio.load(html, null, false);
   applyDomTransformations($);
@@ -52,20 +51,6 @@ const boundariesOf = (node: Node): SpanBoundary[] =>
   node.type === 'spanStart' || node.type === 'spanEnd'
     ? [node as unknown as SpanBoundary]
     : ((node.data as SpanData | undefined)?.boundaries ?? []);
-
-/** Takes the review markup out of a tree. */
-function removeSpans(parent: Parent): void {
-  parent.children = parent.children.flatMap((child): RootContent[] => {
-    if (child.type === 'html') {
-      const { data } = child as TrackedHtml;
-      return [{ type: 'html', value: data?.untracked ?? child.value }];
-    }
-    if (isBoundary(child)) return [];
-    if ('children' in child) removeSpans(child);
-    const isSpan = (child as unknown as TrackedSpan).type === 'trackedSpan';
-    return isSpan ? ((child as unknown as TrackedSpan).children as RootContent[]) : [child];
-  });
-}
 
 function isBoundary(node: Node): boolean {
   return node.type === 'spanStart' || node.type === 'spanEnd';
@@ -159,7 +144,7 @@ export function applyDomTransformations($: cheerio.CheerioAPI): void {
   // Short lists do not break across pages
   $('ul, ol').each((_, element) => {
     const list = $(element);
-    if (list.children().length <= MAX_LIST_ITEMS_NO_BREAK) list.addClass('no-break');
+    if (itemCount($, list) <= MAX_LIST_ITEMS_NO_BREAK) list.addClass('no-break');
   });
 
   // Items with one paragraph are compact
@@ -190,6 +175,17 @@ export function applyDomTransformations($: cheerio.CheerioAPI): void {
     notes.replaceWith(block.append(notes.contents()));
   });
   $('[data-footnote-ref]').removeAttr('aria-describedby');
+}
+
+/** The elements of a list: a tracking span is none. */
+function itemCount($: cheerio.CheerioAPI, parent: ReturnType<cheerio.CheerioAPI>): number {
+  return parent
+    .children()
+    .toArray()
+    .reduce((count, element) => {
+      const child = $(element);
+      return count + (child.hasClass('legal-field') ? itemCount($, child) : 1);
+    }, 0);
 }
 
 /** Whether a value is a Markdown tree. */

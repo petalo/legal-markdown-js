@@ -207,11 +207,7 @@
   },
   "optionalDependencies": {
     "@puppeteer/browsers": "^3.3.0",
-    "puppeteer": "^25.19.0"
-  },
-  "puppeteer": {
-    "skipDownload": true,
-    "cacheDirectory": "~/.cache/puppeteer-global"
+    "puppeteer-core": "^25.19.0"
   },
   "overrides": {
     "serialize-javascript": "^7.0.3",

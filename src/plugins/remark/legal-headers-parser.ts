@@ -18,11 +18,13 @@ import type { Plugin } from 'unified';
 import { SKIP, visit } from 'unist-util-visit';
 import {
   appendText,
+  keepText,
   MAX_HEADING_LEVEL,
   sliceText,
   trimTexts,
   type EscapedText,
   type LegalHeaderNode,
+  type TrackedHtml,
 } from './nodes.js';
 
 const MARKER = /^(l{1,9})\.[^\S\n]+/;
@@ -125,7 +127,7 @@ function withoutMarker([first, ...others]: PhrasingContent[]): PhrasingContent[]
   const content = contentOf(first);
   if (content) return [withContent(first, withoutMarker(content)), ...others];
   const text = first as EscapedText;
-  return [sliceText(text, MARKER.exec(text.value)![0].length), ...others];
+  return [keepText(text, MARKER.exec(text.value)![0].length), ...others];
 }
 
 function withContent(node: PhrasingContent, children: PhrasingContent[]): PhrasingContent {
@@ -154,11 +156,14 @@ function cutLine(nodes: PhrasingContent[], isHeader: boolean): Cut {
     if (!content || !(isHeader || hasNextHeader(content))) continue;
     const inside = isHeader ? cutLine(content, true) : cutBeforeHeader(content);
     if (!inside.after) continue;
-    const part = (children: PhrasingContent[]): PhrasingContent[] =>
-      children.length > 0 ? [withContent(node, children)] : [];
+    // A tracked stretch that starts before the node, or ends after it, does so once
+    const part = (children: PhrasingContent[], limit: 'spanBefore' | 'spanAfter') =>
+      children.length > 0
+        ? [{ ...withContent(node, children), data: { ...node.data, [limit]: undefined } }]
+        : [];
     return {
-      before: [...before, ...part(inside.before)],
-      after: [...part(inside.after), ...after],
+      before: [...before, ...part(inside.before, 'spanAfter')] as PhrasingContent[],
+      after: [...part(inside.after, 'spanBefore'), ...after] as PhrasingContent[],
       isInside: inside.after.length > 0,
     };
   }
@@ -181,7 +186,12 @@ function cutBeforeHeader(nodes: PhrasingContent[]): Cut {
 
 /** A tag of the document may have line breaks, and a header may not. */
 function inOneLine(node: PhrasingContent): PhrasingContent {
-  if (node.type === 'html') return { ...node, value: node.value.replace(/\s*\n\s*/g, ' ') };
+  if (node.type === 'html') {
+    const fold = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+    const { marks } = (node as TrackedHtml).data ?? {};
+    const folded = marks?.map(mark => ({ ...mark, at: fold(node.value.slice(0, mark.at)).length }));
+    return { ...node, value: fold(node.value), data: { ...node.data, marks: folded } as never };
+  }
   const content = contentOf(node);
   return content ? withContent(node, content.map(inOneLine)) : node;
 }

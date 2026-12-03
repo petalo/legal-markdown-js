@@ -166,12 +166,12 @@ pdf:
 
 #### `pdf.connector`
 
-| Value           | Requires                   | Notes                                                           |
-| --------------- | -------------------------- | --------------------------------------------------------------- |
-| `auto`          | -                          | Tries connectors in order: puppeteer, system-chrome, weasyprint |
-| `puppeteer`     | `npm install puppeteer`    | Bundled Chromium, best compatibility                            |
-| `system-chrome` | Chrome/Chromium installed  | Uses system browser, no extra install                           |
-| `weasyprint`    | `weasyprint` CLI installed | Python-based, best CSS support                                  |
+| Value           | Requires                     | Notes                                                           |
+| --------------- | ---------------------------- | --------------------------------------------------------------- |
+| `auto`          | -                            | Tries connectors in order: puppeteer, system-chrome, weasyprint |
+| `puppeteer`     | `npm install puppeteer-core` | Bundled Chromium, best compatibility                            |
+| `system-chrome` | Chrome/Chromium installed    | Uses system browser, no extra install                           |
+| `weasyprint`    | `weasyprint` CLI installed   | Python-based, best CSS support                                  |
 
 #### `pdf.margin` units
 

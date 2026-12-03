@@ -32,6 +32,7 @@ import {
   type LooseBracket,
   type StrayEnd,
 } from './unpaired-brackets.js';
+import type { ValueTable } from './value-table.js';
 
 /** Text with its clauses as blocks of the template. */
 export interface TranslatedClauses {
@@ -211,14 +212,16 @@ export function droppedValueWarnings(
  * Removes the marks of {@link translateClauses} from the rendered text, and the
  * headers whose whole title was a clause that has been removed.
  */
-export function finishClauses(text: string, mark: string): string {
+export function finishClauses(text: string, mark: string, values: ValueTable): string {
   if (!text.includes(mark)) return text;
   return text
     .split('\n')
     .map(line => {
       if (!line.includes(mark)) return line;
       const clean = line.replaceAll(mark, '');
-      return EMPTY_HEADER.test(clean) ? '' : clean;
+      if (!EMPTY_HEADER.test(values.takeBoundaries(clean).text)) return clean;
+      const limits = values.pieces(clean).filter(({ entry }) => entry && entry.type !== 'value');
+      return limits.map(({ raw }) => raw).join('');
     })
     .join('\n');
 }

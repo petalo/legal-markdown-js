@@ -7,7 +7,7 @@ Field tracking lets a reviewer see which parts of a document came from a templat
 Tracking has two parts that work together:
 
 - the **tracker** (`FieldTracker`, `src/extensions/tracking/field-tracker.ts`) records which fields the template printed. There is one tracker per call of `processLegalMarkdown`, so documents processed at once never see each other's fields
-- the **spans** mark where each value is in the output. A span is described by a `ValueSpan` (`src/core/pipeline/value-table.ts`) and travels in the value table; `remarkValues` turns it into nodes in the tree
+- the **spans** mark where each value is in the output. A span is described by a `ValueSpan` (`src/core/pipeline/value-table.ts`) and travels in the value table; `remarkValues` turns it into nodes of the review tree
 
 Both are decided in step 6 (the template) and realised in step 8 (`remarkValues`); see `03_processing_pipeline.md`.
 
@@ -15,7 +15,7 @@ Both are decided in step 6 (the template) and realised in step 8 (`remarkValues`
 
 | Option                          | CLI flag                      | Effect                                                                          |
 | ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
-| `enableFieldTracking`           | (implied by `--highlight`)    | Record fields and put spans in the tree                                         |
+| `enableFieldTracking`           | (implied by `--highlight`)    | Record fields and make the tree of the review variant                           |
 | `enableFieldTrackingInMarkdown` | `--enable-field-tracking`     | Also write the spans in the Markdown output. It turns on the next two           |
 | `astFieldTracking`              | `--ast-field-tracking`        | Allow the template to mark branches; with `logicBranchHighlighting`, it does    |
 | `logicBranchHighlighting`       | `--logic-branch-highlighting` | Mark the winning branch of `{{#if}}` and `{{#unless}}`                          |
@@ -64,7 +64,7 @@ A span is never written as a string into the text. It is a `trackedSpan` node, o
 - code, a link destination, an `alt`, a title and a table cell get no span, because a tag there would be text or break the structure
 - a span never covers a line break at the edge of its text
 - `stringifyMarkdown` writes the nodes as inline HTML (`fieldSpanStart`, `FIELD_SPAN_END` in `src/extensions/tracking/field-span.ts`)
-- `renderHtmlBody` keeps them for the review variant (`highlight: true`) and removes them for the clean one, from the same tree
+- the tree of the result has none of them; they are in its `data.highlighted`, made from the same reading of the Markdown, which is what `renderHtmlBody` writes for the review variant (`highlight: true`)
 
 The clean and review HTML therefore never differ in anything but the spans.
 

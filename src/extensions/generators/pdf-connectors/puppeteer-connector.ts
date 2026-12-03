@@ -16,8 +16,9 @@ export class PuppeteerConnector implements PdfConnector {
 
   async isAvailable(): Promise<boolean> {
     try {
-      await import('puppeteer');
-      return true;
+      await import('puppeteer-core');
+      // The package brings no browser
+      return new PdfGenerator().getChromeExecutable() !== null;
     } catch {
       return false;
     }
@@ -49,7 +50,7 @@ export class PuppeteerConnector implements PdfConnector {
   async getInfo(): Promise<ConnectorInfo> {
     let version = 'unknown';
     try {
-      const pkg = (await import('puppeteer/package.json', { with: { type: 'json' } })) as {
+      const pkg = (await import('puppeteer-core/package.json', { with: { type: 'json' } })) as {
         default?: { version?: string };
       };
       version = pkg.default?.version ?? 'unknown';
@@ -57,14 +58,7 @@ export class PuppeteerConnector implements PdfConnector {
       /* optional import - version unknown is fine */
     }
 
-    const generator = new PdfGenerator();
-    // `getChromeExecutable` is an internal method on PdfGenerator that exposes
-    // the path resolved by the bundled Puppeteer. It is not part of the public
-    // type, so we use a structural cast to read it without modifying PdfGenerator's
-    // public surface.
-    const executablePath = (
-      generator as unknown as { getChromeExecutable?: () => string | null }
-    ).getChromeExecutable?.();
+    const executablePath = new PdfGenerator().getChromeExecutable();
 
     return {
       name: this.name,

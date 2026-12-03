@@ -38,7 +38,7 @@ node scripts/ensure-generated.cjs
 | Variable                | Read by                                                                | Effect                                                                                                                                                |
 | ----------------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `LEGAL_MD_NO_SANDBOX=1` | PDF generation (`src/extensions/generators/pdf-connectors/sandbox.ts`) | Starts Chrome without its sandbox. The default keeps the sandbox on. Use it only where the sandbox cannot start, such as a container running as root. |
-| `PUPPETEER_CACHE_DIR`   | Puppeteer and `scripts/check-pdf-backends.cjs`                         | Where `npx puppeteer browsers install chrome` puts Chrome. CI uses `~/.cache/puppeteer-global`.                                                       |
+| `PUPPETEER_CACHE_DIR`   | PDF generation, `install-browser` and `scripts/check-pdf-backends.cjs` | Where `install-browser` puts Chrome, and one place PDF generation looks for it. CI uses `~/.cache/puppeteer-global`.                                  |
 | `TZ`                    | Node and the tests                                                     | Time zone the date tests run in. CI uses `UTC`, `America/Los_Angeles` and `Pacific/Auckland`.                                                         |
 | `VITEST_TEST_TIMEOUT`   | `vitest.config.ts`                                                     | Per-test timeout in milliseconds. CI sets 45000.                                                                                                      |
 | `LEGAL_MD_BINARY`       | Binary e2e tests                                                       | Path of the compiled binary to run them against.                                                                                                      |
@@ -58,9 +58,9 @@ branch protection requires:
 | `CI / Binary (macOS)`                                                         | Runs `npm run build:binaries` on `macos-latest`, the DOCX smoke test and the binary e2e tests.                                                                                                                         |
 | `CI / Security Audit (pull_request)`                                          | `npm audit --audit-level high --omit=dev`.                                                                                                                                                                             |
 
-Every job installs with `npm ci`, or with `npm ci --ignore-scripts` and
-`PUPPETEER_SKIP_DOWNLOAD=1` where no browser is needed. Chrome is installed
-only in the test job, by an explicit `npx puppeteer browsers install chrome`.
+Every job installs with `npm ci`, or with `npm ci --ignore-scripts` where no
+browser is needed. Chrome is installed only in the test job, by an explicit
+`npx tsx src/cli/main.ts install-browser`.
 
 `release.yml` runs on pushes to `main`. It publishes the release. See
 [releasing.md](releasing.md).
@@ -72,7 +72,7 @@ generated sources do not exist yet. Run `node scripts/ensure-generated.cjs` (see
 above).
 
 **PDF output fails with a Chrome launch error.** Install Chrome with
-`npx puppeteer browsers install chrome`. If Chrome starts but its sandbox does
+`npx tsx src/cli/main.ts install-browser`. If Chrome starts but its sandbox does
 not, and you understand what that means, set `LEGAL_MD_NO_SANDBOX=1` for that
 run. Do not set it on a workstation where it is not needed.
 

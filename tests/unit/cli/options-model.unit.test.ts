@@ -7,6 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { renderHtmlBody } from '../../../src/core/pipeline/html-body.js';
 import { generateDocx, generateHtml, processLegalMarkdown } from '../../../src/index.js';
 import { runCli } from './helpers/run-cli-in-process.js';
 
@@ -494,7 +495,10 @@ describe('library (F41)', () => {
 
     await generateDocx(styled, at('o.docx'), options);
     expect(await pageWidth('o.docx')).toBe(LETTER);
-    expect((await processLegalMarkdown(doc, options)).content).toContain('legal-field');
+    // `--highlight` is for the review variant; the Markdown stays as it is sent
+    const { ast, content } = await processLegalMarkdown(doc, options);
+    expect(renderHtmlBody(ast, { highlight: true })).toContain('legal-field');
+    expect(content).not.toContain('legal-field');
   });
 
   it("confines the document's stylesheet", async () => {

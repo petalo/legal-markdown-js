@@ -30,8 +30,6 @@ jobs:
 
       - name: Install dependencies
         run: npm ci --ignore-scripts
-        env:
-          PUPPETEER_SKIP_DOWNLOAD: '1'
 
       - name: Build project
         run: npm run build

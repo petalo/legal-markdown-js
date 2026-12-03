@@ -24,14 +24,14 @@ npm ci
 
 `npm ci` installs exactly what `package-lock.json` records. Its `prepare` script
 installs the Git hooks (Husky), so `git commit` runs commitlint and lint-staged
-from the start. The install does not download a browser:
-`puppeteer.skipDownload` is set in `package.json`.
+from the start. The install does not download a browser: `puppeteer-core` has no
+install script.
 
 Chrome is needed only by the PDF tests and by PDF output. Install it when you
 need it:
 
 ```sh
-npx puppeteer browsers install chrome
+npx tsx src/cli/main.ts install-browser
 ```
 
 WeasyPrint is the second PDF backend. CI installs it with `apt-get` on Ubuntu
