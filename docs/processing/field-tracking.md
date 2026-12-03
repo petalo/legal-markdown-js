@@ -73,12 +73,12 @@ Every tracked value is wrapped in `<span class="legal-field KIND" data-field="NA
 
 `data-field` is the name of the field:
 
-- For a field, its path: `client.name`.
+- For a field, its path as it is written: `client.name`; `name` inside `{{#with client}}`.
 - For a helper call, the path of its argument when it has exactly one field
   argument, otherwise the name of the helper.
 - For a cross-reference, `crossref.` followed by the key.
 - For an `{{#if}}` or `{{#unless}}` block, `logic.branch.N`.
-- Inside `{{#each}}`, `.` for the current item.
+- For `{{this}}`, the current item of an `{{#each}}`, `.`.
 
 ```markdown
 {{titleCase p.contact.name}} {{max 10 25}} {{concat code "-" suffix}}
@@ -144,15 +144,23 @@ interface TrackedField {
 }
 ```
 
-| Status     | Meaning                                                                  |
-| ---------- | ------------------------------------------------------------------------ |
-| `filled`   | Printed a value. An empty string counts as a value                       |
-| `empty`    | No value in the data: the field stays `{{field}}` in the output          |
-| `logic`    | A cross-reference that found its header                                  |
-| `declared` | In the front matter but never used in the document; not printed anywhere |
+| Status     | Meaning                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `filled`   | Printed a value. An empty string counts as a value                                                                                       |
+| `empty`    | No value in the data: the field stays `{{field}}` in the output                                                                          |
+| `logic`    | A cross-reference that found its header, or a field in the front matter that is not printed and decides a condition, a clause or a block |
+| `declared` | In the front matter but never used in the document                                                                                       |
 
 `fields` has one entry per name: a name used twice is counted twice in
-`totalFields` and once in `uniqueFields`.
+`totalFields` and once in `uniqueFields`. A field that is only read, and not printed,
+is not counted in `totalFields`.
+
+The name is the path in the data of the document, wherever the field is read:
+`{{name}}` is `client.name` inside `{{#with client}}`, and `items.0.name`,
+`items.1.name` inside `{{#each items}}`, whose list is `logic`. The same goes for
+`../`, `@root`, `this`, the names of `as |item|` and the arguments of a helper. What a
+helper gives to a block, as in `{{#with (default a b)}}`, has no path and is not in the
+report. A condition on a field that the data does not have adds nothing.
 
 A field that stays literal is also in `result.unresolvedFields` and, as a
 sentence, in `result.warnings`. The CLI prints those as the `[WARN]` line and exits

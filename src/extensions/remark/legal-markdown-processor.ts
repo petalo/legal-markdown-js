@@ -65,6 +65,7 @@ import {
 } from '../../core/imports/assemble-document.js';
 import { mergeSequentially } from '../../core/utils/frontmatter-merger.js';
 import type { DocumentSource } from '../../utils/path-confinement.js';
+import { readsKey } from '../template-scopes.js';
 import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 import { asMarkdown } from '../../types/content-formats.js';
@@ -207,19 +208,24 @@ function marksBranches({
   return astFieldTracking && logicBranchHighlighting;
 }
 
-/** The report of the tracked fields, with the keys that the document declares and never prints. */
+/**
+ * The report of the tracked fields, with the keys of the front matter that are not printed:
+ * the ones that only decide something, and the ones that the document never reads.
+ */
 function reportFields(
   fields: Map<string, TrackedField>,
   metadata: Record<string, YamlValue>,
-  totalFields: number
+  totalFields: number,
+  reads: string[][] = []
 ): NonNullable<LegalMarkdownProcessorResult['fieldReport']> {
   for (const [key, value] of Object.entries(flattenObject(metadata))) {
     if (!key.startsWith('_') && !fields.has(key)) {
+      const hasLogic = reads.some(path => readsKey(path, key, Array.isArray(value)));
       fields.set(key, {
         name: key,
-        status: FieldStatus.DECLARED,
+        status: hasLogic ? FieldStatus.LOGIC : FieldStatus.DECLARED,
         value: value as YamlValue,
-        hasLogic: false,
+        hasLogic,
       });
     }
   }
@@ -626,7 +632,8 @@ export async function processLegalMarkdown(
         ])
       );
 
-      fieldReport = reportFields(fields, combinedMetadata, fieldsTracked);
+      const reads = stringTransformResult.fieldReads.map(path => path.map(restore));
+      fieldReport = reportFields(fields, combinedMetadata, fieldsTracked, reads);
     }
 
     // Handle metadata export if requested
