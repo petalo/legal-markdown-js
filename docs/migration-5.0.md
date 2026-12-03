@@ -524,6 +524,7 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   name of the file, also in the interactive UI. The command of 4.x never read the frontmatter.
 - The PDF of the command prints the logo of `--logo-filename`, with every connector. 4.x printed it
   only from the library with `puppeteer`.
+- A dot that is not a document extension is part of the name: `"v1.2" --html` writes `v1.2.html`, not `v1.html`.
 - `--html --stdout --highlight` prints the highlighted variant, without writing a file.
 
 <!-- file: contract.md -->

@@ -3,13 +3,13 @@
  */
 
 import { input } from '@inquirer/prompts';
-import * as path from 'path';
+import { splitDocumentExtension } from '../../../utils/document-extension.js';
 
 /**
  * Prompt user for output filename (without extension)
  */
 export async function promptOutputFilename(inputFile: string): Promise<string> {
-  const inputBasename = path.basename(inputFile, path.extname(inputFile));
+  const inputBasename = splitDocumentExtension(inputFile).name;
 
   const filename = await input({
     message: 'Enter output filename (without extension):',

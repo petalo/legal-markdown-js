@@ -41,6 +41,7 @@ import {
   UnsupportedInputError,
 } from '../errors/index.js';
 import { logger } from '../utils/logger.js';
+import { DOCUMENT_EXTENSION, splitDocumentExtension } from '../utils/document-extension.js';
 import { assertOutputsAreNotInput, isSameFile } from '../utils/output-guard.js';
 import { exportFile, exportFormats } from '../core/exporters/export-target.js';
 import {
@@ -122,8 +123,6 @@ interface Run {
 
 /** Input formats that look like text and would pass through unprocessed. */
 const UNSUPPORTED_EXTENSIONS = new Set(['.tex', '.rst']);
-/** Extensions of the outputs, which an `--output-name` may carry. */
-const OUTPUT_EXTENSION = /\.(?:md|markdown|html?|pdf|docx)$/i;
 /** Formats that Markdown is never written as. */
 const BINARY_EXTENSION = /\.(?:pdf|docx)$/i;
 
@@ -355,14 +354,14 @@ export class CliService {
       const target = this.resolveOutputPath(options.output);
       return {
         outputDir: path.dirname(target),
-        baseName: path.basename(target, path.extname(target)),
+        baseName: splitDocumentExtension(target).name,
       };
     }
     if (options.outputName) {
-      const target = path.resolve(outputDir, options.outputName.replace(OUTPUT_EXTENSION, ''));
+      const target = path.resolve(outputDir, options.outputName.replace(DOCUMENT_EXTENSION, ''));
       return { outputDir: path.dirname(target), baseName: path.basename(target) };
     }
-    return { outputDir, baseName: path.parse(source.path ?? source.name).name };
+    return { outputDir, baseName: splitDocumentExtension(source.path ?? source.name).name };
   }
 
   private resolveMarkdownPath({ source, options, outputDir, baseName, formatted }: Run) {
