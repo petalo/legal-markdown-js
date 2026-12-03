@@ -156,11 +156,11 @@ name.
 | `105-crossref-misplaced-key`           | `Article 1.` reference text and the warning badge (C9, C81)                                            | Key at the start of the title; reference prints the header prefix; a `\|key\|` elsewhere in a title is a reference, left literal when undefined; no badge                                                                                 | T47      | Spec, green (T47)                                                                                                                     |
 | `106-loop-missing-value-placeholders`  | `[Other Party]` rendered as missing; empty loop items as `[[...]]` with `data-field="."` (C83, C85)    | `[Other Party]` is an ordinary value; an empty string prints nothing and counts as filled, in loops too                                                                                                                                   | T44      | Spec, green; markup written by hand                                                                                                   |
 
-Two more fixtures pin output that is wrong or undecided, outside the 34:
+One more fixture pins output outside the 34, now decided:
 
-| Fixture                  | Issue                                                                                 | Task      | Now           |
-| ------------------------ | ------------------------------------------------------------------------------------- | --------- | ------------- |
-| `103-helpers-power-trim` | Unrounded floats (`1.1576250000000001`); section 2 does not say whether helpers round | Undecided | Snapshot only |
+| Fixture                  | Issue                                                         | Task    | Now                                            |
+| ------------------------ | ------------------------------------------------------------- | ------- | ---------------------------------------------- |
+| `103-helpers-power-trim` | Unrounded floats (`1.1576250000000001`) from the power helper | Decided | No rounding, by decision; snapshot stays as is |
 
 ## Known limits
 
