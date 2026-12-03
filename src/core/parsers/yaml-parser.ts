@@ -65,6 +65,9 @@ const CalendarDateType = new yaml.Type('tag:yaml.org,2002:timestamp', {
   represent: (data: unknown) => toCalendarDate(data).toISO(),
 });
 
+/**
+ * The YAML of a front matter: calendar dates instead of timestamps.
+ */
 const LEGAL_MARKDOWN_SCHEMA = yaml.DEFAULT_SCHEMA.extend({ implicit: [CalendarDateType] });
 
 const MAX_YAML_SIZE = 1024 * 1024;
@@ -262,7 +265,11 @@ export function parseYamlFrontMatter(content: string, source?: string): YamlPars
  *
  * @throws {YamlParsingError} When the text is not a YAML mapping or is nested too deep
  */
-function loadFrontMatterYaml(yamlText: string, source?: string): Record<string, YamlValue> {
+function loadFrontMatterYaml(
+  yamlText: string,
+  source?: string,
+  resolveToday = true
+): Record<string, YamlValue> {
   const masked = maskTodayTokens(yamlText);
   let currentLine = 0;
   let parsed: unknown;
@@ -307,7 +314,8 @@ function loadFrontMatterYaml(yamlText: string, source?: string): Record<string, 
     throw invalid('expected "key: value" fields', 0);
   }
 
-  const todayValue = (token: string, format: string | undefined): CalendarDate => {
+  const todayValue = (token: string, format: string | undefined): CalendarDate | string => {
+    if (!resolveToday) return token;
     const today = CalendarDate.today();
     if (format === undefined) return today;
     try {
@@ -320,6 +328,26 @@ function loadFrontMatterYaml(yamlText: string, source?: string): Record<string, 
   };
 
   return resolveTodayValues(parsed, masked.unmask, todayValue) as Record<string, YamlValue>;
+}
+
+/**
+ * Parses the text of a front matter block as {@link parseYamlFrontMatter} does,
+ * leaving each `@today` as the token, so the result can be written back.
+ *
+ * @throws {YamlParsingError} When the text is not a valid YAML mapping
+ * @internal
+ */
+export function parseFrontMatterSource(yamlText: string): Record<string, YamlValue> {
+  return loadFrontMatterYaml(yamlText, undefined, false);
+}
+
+/**
+ * Writes metadata as the text of a front matter block, one line per value.
+ *
+ * @internal
+ */
+export function dumpFrontMatter(metadata: Record<string, YamlValue>): string {
+  return yaml.dump(metadata, { schema: LEGAL_MARKDOWN_SCHEMA, quotingType: '"', lineWidth: -1 });
 }
 
 /** An unquoted `@today` or `@today[format]` that ends its value. */
@@ -369,7 +397,7 @@ function maskTodayTokens(yamlText: string): {
 function resolveTodayValues(
   value: unknown,
   unmask: (value: string) => string,
-  todayValue: (token: string, format: string | undefined) => CalendarDate,
+  todayValue: (token: string, format: string | undefined) => CalendarDate | string,
   seen: Set<object> = new Set()
 ): unknown {
   if (typeof value === 'string') {
