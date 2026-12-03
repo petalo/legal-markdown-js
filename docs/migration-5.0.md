@@ -1230,7 +1230,7 @@ output has: archive directory
 ### 4.4 The command and the library
 
 - `legal-md`, and the new `legal-markdown-js` that `npx legal-markdown-js` runs, point to the router,
-  so `legal-md ui` and `legal-md playground` work from every channel. The playground is served by
+  so `legal-md ui` (experimental, and an error without a terminal) and `legal-md playground` work from every channel. The playground is served by
   Node, on `127.0.0.1`, with no Python.
 - Errors are printed as `[error] CODE: message`, with the stack only under `--debug`.
 - `processLegalMarkdown` rejects with `LegalMarkdownError` subclasses (`YamlParsingError`,

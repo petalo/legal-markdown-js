@@ -87,7 +87,7 @@ Every allowed directory is allowed for reading and for metadata files.
 - The HTML output keeps image and link addresses as written. Whoever opens it
   loads them.
 - The output name that a document gives in `force_commands` is not confined in
-  `legal-md ui`.
+  `legal-md ui` (experimental).
 - The check happens before the file is opened. Another process that changes links
   in the directory at that moment can defeat it.
 

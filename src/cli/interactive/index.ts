@@ -18,7 +18,7 @@
  * @example
  * ```bash
  * # Launch interactive mode
- * legal-md-ui
+ * legal-md ui
  * ```
  */
 
@@ -37,7 +37,7 @@ import { formatSuccessMessage, formatErrorMessage } from './utils/format-helpers
 import { readFileSync as readFileSyncUtil } from '../../utils/index.js';
 import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
 import { readForceCommands, type ForceCommands } from '../../core/parsers/force-commands-parser.js';
-import { exitCodeFor } from '../exit-codes.js';
+import { exitCodeFor, formatCliError, UsageError } from '../exit-codes.js';
 import { getPackageVersion } from '../../utils/package-resources.js';
 import { loadConfig } from '../../config/index.js';
 
@@ -143,6 +143,14 @@ async function continueInteractiveFlow(inputFile: string): Promise<void> {
  * @throws Error when processing fails or user cancels operation
  */
 async function runInteractiveMode(): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    const error = new UsageError(
+      'ui needs a terminal to ask questions. Without one use: legal-md <input> [output], or: ... | legal-md --stdin. See legal-md --help.'
+    );
+    console.error(chalk.red(formatCliError(error)));
+    process.exit(exitCodeFor(error));
+  }
+
   try {
     await loadConfig();
 
@@ -170,8 +178,10 @@ const program = new Command();
 
 // Setup CLI information
 program
-  .name('legal-md-ui')
-  .description('Interactive CLI for Legal Markdown document processing')
+  .name('legal-md ui')
+  .description(
+    'Interactive CLI for Legal Markdown document processing (experimental: it may change in a minor version)'
+  )
   .version(version)
   .action(async () => {
     await runInteractiveMode();

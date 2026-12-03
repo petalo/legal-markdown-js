@@ -8,7 +8,7 @@
  *
  * Usage:
  *   legal-md [options] [input] [output]  - standard processing CLI
- *   legal-md ui                          - interactive UI mode
+ *   legal-md ui                          - interactive UI mode (experimental)
  *   legal-md playground                  - local web playground
  *   legal-md install-browser             - download Chrome for PDF output
  */

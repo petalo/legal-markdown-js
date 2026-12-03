@@ -1,5 +1,5 @@
 /**
- * The `legal-md-ui` flow end to end with a scripted user: prompts are answered
+ * The `legal-md ui` flow end to end with a scripted user: prompts are answered
  * from a script, everything else (parsing, processing, writing files) is real.
  */
 import * as fs from 'node:fs';
@@ -83,7 +83,7 @@ afterEach(() => {
 const run = () => runCli([], { dir }, 'interactive/index');
 const filesInDir = () => fs.readdirSync(dir, { recursive: true }).map(String);
 
-describe('legal-md-ui', () => {
+describe('legal-md ui', () => {
   it('writes the chosen Markdown output and reports it', async () => {
     const result = await run();
 
@@ -233,7 +233,32 @@ describe('legal-md-ui', () => {
   });
 });
 
-describe('legal-md-ui and force_commands (F82)', () => {
+describe('legal-md ui without a terminal (T66)', () => {
+  it.each(['stdin', 'stdout'] as const)(
+    '%s is not one: code 2, nothing read or written',
+    async s => {
+      process[s].isTTY = false;
+      const result = await run();
+
+      expect(result.exitCode).toBe(2);
+      expect(result.stdout).toBe('');
+      expect(result.stderr.trim().split('\n')).toHaveLength(1);
+      expect(result.stderr).toContain('legal-md <input> [output]');
+      expect(filesInDir()).toEqual(['contract.md']);
+    }
+  );
+
+  it.each(['--help', '--version'])('%s works', async flag => {
+    process.stdin.isTTY = process.stdout.isTTY = false;
+    const result = await runCli([flag], { dir }, 'interactive/index');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toBe('');
+    if (flag === '--help') expect(result.stdout).toContain('experimental');
+  });
+});
+
+describe('legal-md ui and force_commands (F82)', () => {
   const force = (text: string) =>
     fs.writeFileSync(
       script.inputFile,
