@@ -50,7 +50,7 @@ describe('legal-md init', () => {
   const script = (scope?: string) => {
     if (scope) answers.select.push(scope);
     answers.input.push('imgs', 'css', 'in', 'out', 'arch');
-    answers.select.push('warn', 'strict');
+    answers.select.push('warn');
     answers.confirm.push(true);
   };
 
@@ -70,7 +70,8 @@ describe('legal-md init', () => {
       archive: 'arch',
     });
     expect(written.logging).toMatchObject({ level: 'warn', debug: true });
-    expect(written.processing.validationMode).toBe('strict');
+    expect(written.processing).not.toHaveProperty('validationMode');
+    expect(written.processing.locale).toBe('en');
   });
 
   it('skips the scope question with --global and writes the global file', async () => {
@@ -122,6 +123,23 @@ describe('legal-md config set value handling', () => {
       expect.stringMatching(/^\[error\] USAGE_ERROR: .*logging\.level must be one of/),
     ]);
     expect(fs.readFileSync(path.join(dir, '.legalmdrc.yaml'), 'utf8')).toBe(before);
+  });
+
+  it('ignores the validationMode of an old file, as any other unknown key', async () => {
+    fs.writeFileSync(
+      path.join(dir, '.legalmdrc.yaml'),
+      'processing: { validationMode: bogus, other: 1, locale: es }\n'
+    );
+    const shown = await run(['config', 'show']);
+    expect(shown.exitCode).toBe(0);
+    expect(shown.stdout).toMatch(/processing\.locale\s+es\s+\(set\)/);
+    expect(shown.stdout).not.toContain('validationMode');
+  });
+
+  it('rejects validationMode, which is gone', async () => {
+    const result = await run(['config', 'set', 'processing.validationMode', 'strict']);
+    expect(result.exitCode).toBe(2);
+    expect(result.stderr).toContain('unknown configuration key');
   });
 
   it('shows both the global and the project source when both exist', async () => {

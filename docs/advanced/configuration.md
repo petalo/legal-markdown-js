@@ -106,19 +106,17 @@ processing:
   enableFieldTracking: false
   astFieldTracking: false
   logicBranchHighlighting: false
-  validationMode: auto
   locale: es-ES
 ```
 
-| Key                                  | Type              | Values                       | Default       | Description                                          |
-| ------------------------------------ | ----------------- | ---------------------------- | ------------- | ---------------------------------------------------- |
-| `processing.highlight`               | `boolean`         | `true` `false`               | `false`       | Also write the HIGHLIGHT variant of HTML/PDF/DOCX    |
-| `processing.enableFieldTracking`     | `boolean`         | `true` `false`               | `false`       | Add tracking spans in markdown output                |
-| `processing.astFieldTracking`        | `boolean`         | `true` `false`               | `false`       | AST-first tracking route (Phase 2 tokens -> Phase 3) |
-| `processing.logicBranchHighlighting` | `boolean`         | `true` `false`               | `false`       | Winner-branch annotations for conditionals           |
-| `processing.bracketedAsPending`      | `boolean`         | `true` `false`               | `false`       | Count values such as `[To be defined]` as unresolved |
-| `processing.validationMode`          | `string` (enum)   | `strict` `permissive` `auto` | `auto`        | YAML validation strictness                           |
-| `processing.locale`                  | `string` (BCP 47) | -                            | system locale | Locale for number and date formatting                |
+| Key                                  | Type              | Values         | Default | Description                                          |
+| ------------------------------------ | ----------------- | -------------- | ------- | ---------------------------------------------------- |
+| `processing.highlight`               | `boolean`         | `true` `false` | `false` | Also write the HIGHLIGHT variant of HTML/PDF/DOCX    |
+| `processing.enableFieldTracking`     | `boolean`         | `true` `false` | `false` | Add tracking spans in markdown output                |
+| `processing.astFieldTracking`        | `boolean`         | `true` `false` | `false` | AST-first tracking route (Phase 2 tokens -> Phase 3) |
+| `processing.logicBranchHighlighting` | `boolean`         | `true` `false` | `false` | Winner-branch annotations for conditionals           |
+| `processing.bracketedAsPending`      | `boolean`         | `true` `false` | `false` | Count values such as `[To be defined]` as unresolved |
+| `processing.locale`                  | `string` (BCP 47) | -              | `en`    | Language of amounts, dates and ordinals              |
 
 #### `processing.locale`
 
@@ -193,17 +191,15 @@ pdf:
 Environment variables take precedence over config files. Useful for CI/CD or
 temporary overrides without modifying config files.
 
-| Variable                   | Config key                  | Values                                          |
-| -------------------------- | --------------------------- | ----------------------------------------------- |
-| `LOG_LEVEL`                | `logging.level`             | `error` `warn` `info` `debug`                   |
-| `DEBUG`                    | `logging.debug`             | `true` `1`                                      |
-| `IMAGES_DIR`               | `paths.images`              | any path                                        |
-| `STYLES_DIR`               | `paths.styles`              | any path                                        |
-| `DEFAULT_INPUT_DIR`        | `paths.input`               | any path                                        |
-| `DEFAULT_OUTPUT_DIR`       | `paths.output`              | any path                                        |
-| `ARCHIVE_DIR`              | `paths.archive`             | any path                                        |
-| `LEGAL_MD_VALIDATION_MODE` | `processing.validationMode` | `strict` `permissive` `auto`                    |
-| `LEGAL_MD_PDF_CONNECTOR`   | `pdf.connector`             | `auto` `puppeteer` `system-chrome` `weasyprint` |
+| Variable             | Config key      | Values                        |
+| -------------------- | --------------- | ----------------------------- |
+| `LOG_LEVEL`          | `logging.level` | `error` `warn` `info` `debug` |
+| `DEBUG`              | `logging.debug` | `true` `1`                    |
+| `IMAGES_DIR`         | `paths.images`  | any path                      |
+| `STYLES_DIR`         | `paths.styles`  | any path                      |
+| `DEFAULT_INPUT_DIR`  | `paths.input`   | any path                      |
+| `DEFAULT_OUTPUT_DIR` | `paths.output`  | any path                      |
+| `ARCHIVE_DIR`        | `paths.archive` | any path                      |
 
 ```bash
 # Example: run with debug output without changing config files
@@ -231,7 +227,6 @@ logging:
 
 processing:
   locale: es-ES
-  validationMode: auto
   highlight: false
   enableFieldTracking: false
   astFieldTracking: false

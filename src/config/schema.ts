@@ -31,7 +31,7 @@ export interface LegalMdConfig {
     astFieldTracking: boolean;
     logicBranchHighlighting: boolean;
     bracketedAsPending: boolean;
-    validationMode: 'strict' | 'permissive' | 'auto';
+    /** Language of amounts, dates and ordinals in a document without a `locale` */
     locale: string;
   };
   pdf: {
@@ -75,7 +75,6 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
     astFieldTracking: false,
     logicBranchHighlighting: false,
     bracketedAsPending: false,
-    validationMode: 'auto',
     locale: DEFAULT_LOCALE,
   },
   pdf: {
@@ -91,11 +90,6 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
 };
 
 const LOG_LEVELS = new Set<LegalMdConfig['logging']['level']>(['error', 'warn', 'info', 'debug']);
-const VALIDATION_MODES = new Set<LegalMdConfig['processing']['validationMode']>([
-  'strict',
-  'permissive',
-  'auto',
-]);
 const PDF_CONNECTORS = new Set<LegalMdConfig['pdf']['connector']>([
   'auto',
   'puppeteer',
@@ -177,13 +171,6 @@ export function validateConfig(config: unknown): LegalMdConfig {
       bracketedAsPending: asBoolean(
         candidate.processing?.bracketedAsPending,
         DEFAULT_CONFIG.processing.bracketedAsPending
-      ),
-      validationMode: asEnum(
-        candidate.processing?.validationMode,
-        VALIDATION_MODES,
-        DEFAULT_CONFIG.processing.validationMode,
-        'processing.validationMode',
-        errors
       ),
       locale: asNonEmptyString(candidate.processing?.locale, DEFAULT_CONFIG.processing.locale),
     },

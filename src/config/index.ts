@@ -64,7 +64,7 @@ function deepMerge<T>(...objects: Array<Partial<T>>): T {
 /**
  * Apply process.env overrides for developer convenience.
  * Supports: LOG_LEVEL, DEBUG, IMAGES_DIR, STYLES_DIR, DEFAULT_INPUT_DIR,
- * DEFAULT_OUTPUT_DIR, ARCHIVE_DIR, LEGAL_MD_VALIDATION_MODE, LEGAL_MD_PDF_CONNECTOR
+ * DEFAULT_OUTPUT_DIR, ARCHIVE_DIR, LEGAL_MD_PDF_CONNECTOR
  */
 function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfig> {
   if (typeof process === 'undefined' || !process.env) return config;
@@ -89,17 +89,6 @@ function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfi
   if (env.DEFAULT_OUTPUT_DIR)
     overrides.paths = { ...overrides.paths, output: env.DEFAULT_OUTPUT_DIR };
   if (env.ARCHIVE_DIR) overrides.paths = { ...overrides.paths, archive: env.ARCHIVE_DIR };
-
-  // Processing
-  if (
-    env.LEGAL_MD_VALIDATION_MODE &&
-    ['strict', 'permissive', 'auto'].includes(env.LEGAL_MD_VALIDATION_MODE)
-  ) {
-    overrides.processing = {
-      ...overrides.processing,
-      validationMode: env.LEGAL_MD_VALIDATION_MODE as LegalMdConfig['processing']['validationMode'],
-    };
-  }
 
   // PDF
   if (
@@ -197,7 +186,7 @@ function rebasePaths(config: PartialDeep<LegalMdConfig>, dir: string): PartialDe
  * import { loadConfig } from './config';
  *
  * const config = await loadConfig();
- * console.log(config.processing.validationMode);
+ * console.log(config.processing.locale);
  * ```
  */
 export async function loadConfig(): Promise<LegalMdConfig> {

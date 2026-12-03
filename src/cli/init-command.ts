@@ -101,18 +101,6 @@ export async function runInit(options: InitOptions, deps: InitDeps): Promise<Ini
     ? await confirm({ message: 'Enable debug logging?', default: current.logging.debug })
     : current.logging.debug;
 
-  const validationMode = interactive
-    ? await select({
-        message: 'Validation mode',
-        default: current.processing.validationMode,
-        choices: [
-          { name: 'auto', value: 'auto' },
-          { name: 'strict', value: 'strict' },
-          { name: 'permissive', value: 'permissive' },
-        ],
-      })
-    : current.processing.validationMode;
-
   const config = validateConfig({
     ...current,
     paths: {
@@ -124,7 +112,6 @@ export async function runInit(options: InitOptions, deps: InitDeps): Promise<Ini
       archive: archiveDir,
     },
     logging: { ...current.logging, level: logLevel, debug },
-    processing: { ...current.processing, validationMode },
   });
 
   // `LegalMdConfig` is structurally compatible with `Record<string, unknown>`

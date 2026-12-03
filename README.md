@@ -362,7 +362,6 @@ Configuration loading supports:
 Useful env overrides:
 
 - `LEGAL_MD_PDF_CONNECTOR`
-- `LEGAL_MD_VALIDATION_MODE`
 - `LOG_LEVEL`
 - `DEBUG`
 - `IMAGES_DIR`

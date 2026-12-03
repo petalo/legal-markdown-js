@@ -780,7 +780,7 @@ legal-md config show
 legal-md config get paths.input
 
 # Set one value
-legal-md config set processing.validationMode strict
+legal-md config set processing.locale es-ES
 ```
 
 ### Supported project config files
@@ -816,7 +816,6 @@ processing:
   enableFieldTracking: false
   astFieldTracking: false
   logicBranchHighlighting: false
-  validationMode: auto # strict | permissive | auto
   locale: en
 
 pdf:

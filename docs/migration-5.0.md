@@ -1188,6 +1188,7 @@ Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
   source as `<name>.ORIGINAL.md`.
 - Without a `locale` in the document or `processing.locale`, amounts, dates and ordinals are in English: 4.x used the language of the machine or the browser. An unknown `locale` is English too, with a warning.
 - `formatDollar`, `formatEuro` and `formatPound` follow the `locale` of the document, as `formatCurrency` does.
+- `processing.validationMode` and `LEGAL_MD_VALIDATION_MODE` are gone: nothing read them. In an old file the key is ignored, as any unknown one.
 - `force_commands` are honored by the CLI only, with paths inside the roots of section 4.1. The
   library ignores them unless the caller passes `honorForceCommands`. `--output-name` works now. Using
   an option that `force_commands` replaces prints a warning.
