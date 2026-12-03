@@ -14,7 +14,7 @@ The project uses **semantic-release** that generates versions automatically:
 
 ```bash
 # 1. Make commit with specific format
-git commit -m "feat: nueva funcionalidad"
+git commit -m "feat: add a new feature"
 
 # 2. Push to main
 git push origin main
@@ -26,9 +26,9 @@ git push origin main
 
 | Commit                       | Version   | Example       |
 | ---------------------------- | --------- | ------------- |
-| `fix: corregir bug`          | **PATCH** | 1.0.0 → 1.0.1 |
-| `feat: nueva funcionalidad`  | **MINOR** | 1.0.0 → 1.1.0 |
-| `feat!: cambio incompatible` | **MAJOR** | 1.0.0 → 2.0.0 |
+| `fix: fix a bug`             | **PATCH** | 1.0.0 → 1.0.1 |
+| `feat: add a new feature`    | **MINOR** | 1.0.0 → 1.1.0 |
+| `feat!: incompatible change` | **MAJOR** | 1.0.0 → 2.0.0 |
 
 ### Practical Examples
 
@@ -91,19 +91,19 @@ When you do `git push origin main`:
 
 ```bash
 # 1. Develop new functionality
-git checkout -b feature/nueva-funcionalidad
+git checkout -b feature/new-feature
 # ... make changes ...
 git add .
 git commit -m "feat: add new functionality"
 
 # 2. Merge to main
 git checkout main
-git merge feature/nueva-funcionalidad
+git merge feature/new-feature
 
 # 3. Push (this triggers automatic release!)
 git push origin main
 
-# 4. Wait ~2-5 minutes
+# 4. Wait for the release workflow to finish
 # 5. New release appears on GitHub with the binaries!
 ```
 

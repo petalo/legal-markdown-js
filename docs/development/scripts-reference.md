@@ -80,13 +80,11 @@ contents of `package.json`, so they are not repeated here as examples.
 | `npm run dev:web:server` | The playground on port 5174                                            |
 | `npm run web:serve`      | The playground from `dist/` (needs `npm run build`)                    |
 
-## Documentation and generators
+## Documentation
 
-| Script                         | Runs                                                                                                  |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------- |
-| `npm run docs`                 | TypeDoc (`typedoc.json`)                                                                              |
-| `npm run generate:readmes`     | `scripts/generate-readmes.cjs`. Rewrites `examples/*/README.md`; review the result before committing. |
-| `npm run generate:run-scripts` | `scripts/generate-run-scripts.cjs`. Rewrites `examples/*/run.sh`.                                     |
+| Script         | Runs                     |
+| -------------- | ------------------------ |
+| `npm run docs` | TypeDoc (`typedoc.json`) |
 
 ## Release
 
