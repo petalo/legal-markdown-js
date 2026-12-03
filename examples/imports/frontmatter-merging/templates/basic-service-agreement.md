@@ -55,12 +55,18 @@ l. Project Details
 
 l. Financial Terms
 
-ll. Total Project Cost The total cost for this engagement is
+ll. Total Project Cost
+
+The total cost for this engagement is
 **{{formatCurrency project.budget project.currency}} {{project.currency}}**.
 
-ll. Payment Terms Payment terms are **{{payment_terms}}** from invoice date.
+ll. Payment Terms
 
-ll. Liability Total liability is capped at
+Payment terms are **{{payment_terms}}** from invoice date.
+
+ll. Liability
+
+Total liability is capped at
 **{{formatCurrency liability_cap project.currency}}**.
 
 ---

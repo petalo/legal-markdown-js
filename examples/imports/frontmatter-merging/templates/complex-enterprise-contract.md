@@ -75,8 +75,10 @@ This {{document_type}} establishes the framework for {{project.name}}, a
 
 l. Engagement Overview
 
-ll. Project Scope The **{{project.name}}** encompasses {{project.description}}
-to be delivered over {{project.phases}} phases from {{project.start_date}} to
+ll. Project Scope
+
+The **{{project.name}}** encompasses {{project.description}} to be delivered
+over {{project.phases}} phases from {{project.start_date}} to
 {{project.end_date}}.
 
 ll. Financial Framework
@@ -134,7 +136,9 @@ ll. Enterprise Governance
 
 l. Financial Terms and Conditions
 
-ll. Contract Value Structure The total contract value of
+ll. Contract Value Structure
+
+The total contract value of
 **{{formatCurrency contract_value project.currency}}** is allocated as follows:
 
 - **Development:**
@@ -162,10 +166,14 @@ ll. Liability and Insurance
 
 l. Legal Framework
 
-ll. Governing Law and Jurisdiction This agreement is governed by
-**{{governing_law}}** and subject to exclusive jurisdiction of New York courts.
+ll. Governing Law and Jurisdiction
 
-ll. Dispute Resolution Progressive dispute resolution:
+This agreement is governed by **{{governing_law}}** and subject to exclusive
+jurisdiction of New York courts.
+
+ll. Dispute Resolution
+
+Progressive dispute resolution:
 
 1. Direct negotiation (30 days)
 2. Mediation (60 days)

@@ -38,13 +38,10 @@ ll. The Vendor agrees to provide {{service_type}} services to the Client.
 
 l. **Payment Terms**
 
-ll. The Client shall pay {{payment_terms.amount}} {{payment_terms.currency}},
-paid {{payment_terms.schedule}}.
+ll. The Client shall pay {{payment_terms.amount}} {{payment_terms.currency}}, paid {{payment_terms.schedule}}.
 
-ll. [Any payment not received within 30 days of the due date incurs a late fee
-of 1.5% per month on the overdue amount.]{payment_terms.late_fee}
+ll. [Any payment not received within 30 days of the due date incurs a late fee of 1.5% per month on the overdue amount.]{payment_terms.late_fee}
 
 l. **Duration**
 
-ll. This agreement commences on {{start_date}} and continues for
-{{duration_months}} months.
+ll. This agreement commences on {{start_date}} and continues for {{duration_months}} months.

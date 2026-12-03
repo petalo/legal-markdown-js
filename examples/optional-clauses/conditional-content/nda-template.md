@@ -40,8 +40,7 @@ ll. Indirect, incidental, or consequential damages
 
 ll. Loss of profits, revenue, or business opportunities
 
-ll. Damages exceeding the total amount paid under this
-agreement]{include_liability}
+ll. Damages exceeding the total amount paid under this agreement]{include_liability}
 
 l. **General Provisions**
 

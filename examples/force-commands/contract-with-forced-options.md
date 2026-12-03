@@ -26,15 +26,19 @@ between:
 
 ## Terms and Conditions
 
-l. **Contract Value** The total contract value is
-{{formatCurrency contract_value currency}} ({{numberToWords contract_value}}
-{{currency}}).
+l. **Contract Value**
 
-l. **Effective Date** This agreement becomes effective on
+The total contract value is {{formatCurrency contract_value currency}}
+({{numberToWords contract_value}} {{currency}}).
+
+l. **Effective Date**
+
+This agreement becomes effective on
 {{formatDate effective_date "MMMM Do, YYYY"}}.
 
-l. **Jurisdiction** This agreement shall be governed by the laws of
-{{jurisdiction}}.
+l. **Jurisdiction**
+
+This agreement shall be governed by the laws of {{jurisdiction}}.
 
 ## Force Commands Demonstration
 
