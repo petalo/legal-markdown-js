@@ -28,8 +28,8 @@ legal-md contract.md --html --highlight
 📄 Generated files:
 
    HTML:
-   contract.html
-   contract.HIGHLIGHT.html
+   /path/to/contract.html
+   /path/to/contract.HIGHLIGHT.html
 [WARN] 1 unresolved field: client.email
 ```
 

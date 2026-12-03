@@ -431,6 +431,20 @@ Services for Acme.
 Main title / Acme
 ```
 
+`@import` is a directive only on a line that holds nothing else. In a sentence, a list item, a
+quote or a clause it is text: 4.x imported the file there, and 5.0 prints it as written, with a
+warning and exit 0.
+
+```markdown
+Services for @import parts/party.md in a sentence.
+```
+
+```text
+Services for @import parts/party.md in a sentence.
+
+warning: is not alone on its line
+```
+
 ### 1.10 Code and `\{{ }}` are literal
 
 Fields, clauses and imports are not read inside a fenced block or inline code, and `\{{field}}`
@@ -513,13 +527,13 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   `legal-field` and `data-field` spans. Code blocks are escaped. A signature line is
   `span.signature-line` also when it is alone in a line. Footnotes are in `div.footnotes`. See
   [CSS classes](output/css-classes.md).
-- An `@import` that is not alone on its line is text, with a warning.
 - In Markdown, an escaped underscore keeps its escape, and bare e-mail addresses and URLs keep their
   form; in the other outputs they are links, but an address printed by a field is text: write
   `[{{contact.email}}](mailto:{{contact.email}})`. The inline code of a title stays code. Links, images and escapes of a title are kept.
 - In Markdown, emphasis and bold are always written with asterisks, also when one is inside the other.
-- The footer of a PDF with the version and the page number is printed only when the document has a
-  `version`; there is no header or footer from the browser. Without a `--logo-filename` the default
+- The footer of a PDF with the version and the page number is printed by the command only when the
+  document has a `version`; the library (`generatePdf` with `puppeteer`) prints `Pg: 1 / 1` and no
+  version either way. There is no header or footer from the browser. Without a `--logo-filename` the default
   stylesheet does not ask for a logo from the network.
 - The Markdown that is written next to an HTML, PDF or DOCX is indented by level, unless
   `--no-indent`. 4.x wrote it flat.
@@ -676,9 +690,7 @@ signed: 2025-02-30
 Error (exit 5): Invalid date: 2025-02-30
 ```
 
-The `---` fences of the frontmatter must be lines of their own. `@import` is a directive only on a
-line that holds nothing else. In a sentence, a list item or a
-quote it is text.
+The `---` fences of the frontmatter must be lines of their own.
 
 ```markdown
 ---
@@ -748,8 +760,6 @@ More text
 ```
 
 ```markdown
-Text with an @import parts/party.md in a sentence.
-
 @import parts/party.md extra
 ```
 
@@ -762,7 +772,7 @@ Error (exit 6): @import
 | Document                                                                                                                                                                      | 4.x                                                                            | 5.0                                                          |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------ |
 | A key of a cross-reference defined twice                                                                                                                                      | numbered both headers                                                          | exit 6 naming the two lines                                  |
-| A `[` with no pair in front of an optional clause in the same paragraph, or one that starts a paragraph and has the form of a clause of several                               | dropped text without a message                                                 | exit 6; write `\[` for a bracket that is text                |
+| A `[` with no pair in front of an optional clause in the same paragraph, or one that starts a paragraph and has the form of a clause of several                               | paired the `[` with the clause; a false condition dropped text, silently       | exit 6; write `\[` for a bracket that is text                |
 | A `]{condition}` with no `[` left for it, after another bracket or clause that is closed in the same paragraph, or after one that starts a paragraph when it ends a later one | printed the text and `]{condition}`                                            | exit 6; write `\]` for a bracket that is text                |
 | A clause whose condition cannot be evaluated                                                                                                                                  | removed its text                                                               | exit 6                                                       |
 | A chained comparison, `a > b > c`, in a block or in a clause                                                                                                                  | compared `true` or `false` with `c` in a block; removed the text of the clause | exit 6; write `a > b && b > c` (`(a > b) == c` is as before) |

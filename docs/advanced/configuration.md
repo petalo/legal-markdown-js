@@ -80,10 +80,21 @@ paths:
 | --------------- | --------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------------- |
 | `paths.images`  | `string` (path) | `.`           | Directory for images                                                                                                            |
 | `paths.styles`  | `string` (path) | `.`           | Directory for CSS files                                                                                                         |
-| `paths.input`   | `string` (path) | `.`           | Default input directory                                                                                                         |
+| `paths.input`   | `string` (path) | `.`           | Directory where relative input paths are looked up (see below)                                                                  |
 | `paths.output`  | `string` (path) | `.`           | Default output directory                                                                                                        |
 | `paths.archive` | `string` (path) | `./processed` | Archive destination                                                                                                             |
 | `paths.imports` | list of paths   | empty         | Other directories a document may reach, relative to the file; `--import-root` adds to it ([Security](../reference/security.md)) |
+
+A relative input path is looked up inside `paths.input`, whatever it contains. With
+`paths.input: in`, the file `in/c.md` is read as `c.md`, and `in/c.md` as written from the
+current directory is not found. An absolute path is used as it is.
+
+```bash
+legal-md c.md --html     # reads in/c.md
+legal-md in/c.md --html  # looks for in/in/c.md: file not found, exit 3
+```
+
+The error says where it looked: `relative inputs are looked up in paths.input`.
 
 ### `logging`
 

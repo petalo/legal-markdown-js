@@ -24,7 +24,7 @@ legal-md contract.md --pdf
 [ok] Files generated successfully!
 
 📄 Generated files:
-   contract.pdf
+   /path/to/contract.pdf
 ```
 
 The file is written in the current directory, named after the input. With
@@ -36,8 +36,8 @@ legal-md contract.md --pdf --highlight
 
 ```text
    PDF:
-   contract.pdf
-   contract.HIGHLIGHT.pdf
+   /path/to/contract.pdf
+   /path/to/contract.HIGHLIGHT.pdf
 ```
 
 `contract.HIGHLIGHT.pdf` has the colored review markup; see
@@ -159,9 +159,10 @@ The margins above are the defaults. `legal-md config show` lists the values in
 use.
 
 A `@page` rule with a `margin` in a stylesheet of yours wins over `pdf.margin` with
-`puppeteer` and `weasyprint`. Its `size` does not: the size and the orientation are
-those of `--format` and `--landscape`. The default stylesheet has no `@page` rule: an
-HTML printed from a browser takes the paper and the margins of the print dialog.
+`puppeteer` and `weasyprint`; `system-chrome` always uses `pdf.margin`. The `size` of a
+`@page` rule never wins: the size and the orientation are those of `--format` and
+`--landscape`. The default stylesheet has no `@page` rule: an HTML printed from a
+browser takes the paper and the margins of the print dialog.
 
 ## Header, footer and logo
 

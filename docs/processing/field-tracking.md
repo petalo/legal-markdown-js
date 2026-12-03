@@ -204,11 +204,12 @@ and in the configuration as `processing.enableFieldTracking`,
 `processing.bracketedAsPending`. See the [CLI reference](../cli_reference.md). There
 are no environment variables for them.
 
-The two branch options do nothing without tracking. With it the branches are marked,
-unless one of the two is `false`: in the library, or in the configuration of the
-command line. `--ast-field-tracking` and `--logic-branch-highlighting` (also in
-`force_commands`) win over a `false` of the configuration; the second one turns both
-on.
+The two branch options do nothing without tracking. With it, the branches are marked when both
+are `true`, as they are by default; a `false` in the library or in the configuration turns the
+marks off. On the command line, `--logic-branch-highlighting` (also in `force_commands`) turns
+both on and marks the branches whatever the configuration says. `--ast-field-tracking` overrides
+only `processing.astFieldTracking`: with `processing.logicBranchHighlighting: false` the
+branches stay unmarked.
 
 ## Troubleshooting
 

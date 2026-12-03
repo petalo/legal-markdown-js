@@ -12,6 +12,7 @@ import * as path from 'path';
 import { promisify } from 'util';
 import { SystemChromeConnector } from '../../src/extensions/generators/pdf-connectors/system-chrome-connector';
 import { WeasyprintConnector } from '../../src/extensions/generators/pdf-connectors/weasyprint-connector';
+import { generatePdf } from '../../src/index.js';
 import { getBestCliPath } from '../utils/cli-paths.js';
 import { extractPdfPages } from '../utils/pdf-text.js';
 
@@ -79,4 +80,18 @@ describe('E2E: PDF header and footer (F22)', () => {
       }, 120000);
     });
   }
+
+  // T69: the guide and docs/output/pdf-generation.md say that the library is not the command
+  it('the library with puppeteer prints Pg: 1 / 1 and no version, with or without a version', async () => {
+    for (const [name, front] of [
+      ['plain', ''],
+      ['versioned', '---\nversion: "2.1"\n---\n'],
+    ]) {
+      const out = path.join(dir, `${name}.pdf`);
+      await generatePdf(`${front}Agreement\n`, out, { basePath: dir, pdfConnector: 'puppeteer' });
+      const [text] = await extractPdfPages(out);
+      expect(text, name).toContain('Pg: 1 / 1');
+      expect(text, name).not.toMatch(/\bv\d/);
+    }
+  }, 120000);
 });

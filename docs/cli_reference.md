@@ -35,7 +35,9 @@ specified, the processed content is written to stdout.
 legal-md input.md output.md
 ```
 
-- `input`: Path to the input file (required unless using `--stdin`)
+- `input`: Path to the input file (required unless using `--stdin`). A relative path is
+  looked up inside `paths.input` when the configuration sets it; see
+  [Configuration](advanced/configuration.md#paths)
 - `output`: Path to the output file (optional, defaults to stdout). With `--html`,
   `--pdf` or `--docx` each format adds its extension: only `.md`, `.markdown`, `.txt`,
   `.html`, `.htm`, `.pdf` and `.docx` are replaced, and any other dot is part of the

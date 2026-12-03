@@ -116,6 +116,18 @@ day
 parties
 ```
 
+The spec of Legal Markdown writes the word first, `{{pluralize "day" 2}}`. That order is read too, when
+the first argument is not a number and the second is, and it gives the same text. The
+[helpers reference](../../examples/playground/02-helpers-reference.md) of the playground uses it.
+
+```markdown
+{{pluralize "day" 2}} {{pluralize 2 "day"}}
+```
+
+```text
+days days
+```
+
 ## See also
 
 - [Utility helpers](utility-helpers.md): `concat`, `join`, `length`, `default`

@@ -27,7 +27,7 @@ The processor is built for each call, with the value table, the tracker and the 
 `legalMarkdownSyntax` (`src/core/pipeline/markdown-syntax.ts`) is GitHub Flavored Markdown with three changes:
 
 - a run of ten or more underscores (`SIGNATURE_LENGTH`) is a line to sign on, never emphasis
-- an e-mail address in prose is text, and a URL in prose is a link that keeps the way it was written
+- an e-mail address or a URL in prose is a link that keeps the way it was written: the Markdown output writes it back as it was, and the HTML, PDF and DOCX have the link. A value that a field prints is text, and so is an address in code or in braces
 - a text node remembers which of its underscores were escaped, in `data.escapes`
 
 `parseMarkdown` builds a tree with the same dialect, for the places that start from Markdown text instead of a result.
