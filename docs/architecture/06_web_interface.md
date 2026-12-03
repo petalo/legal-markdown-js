@@ -54,7 +54,7 @@ The bundle is built from `src/browser-modern.ts` with Vite in library mode (`vit
 | `version`                                     | The library version                           |
 | `isModernBundle`                              | Always `true`                                 |
 
-`src/browser-modern.ts` first sets a `Buffer` polyfill, which is why the bundle loads as a script before any other code. The Node-only modules (`fs`, `path`, Puppeteer) are replaced by empty shims or kept external; imports from the document's directory, the stylesheet of `force_commands` and PDF need a file system or a browser process, which the page does not have.
+`src/browser-modern.ts` first sets a `Buffer` polyfill, which is why the bundle loads as a script before any other code. The Node-only modules (`fs`, `path`, Puppeteer) are replaced by empty shims or kept external; imports from the document's directory, the stylesheet of `force_commands` and PDF need a file system or a browser process, which the page does not have: `@import` and the metadata export are errors that say so, and a DOCX leaves out the images that are files.
 
 ### Bundle build
 

@@ -19,6 +19,8 @@ import {
 import type { AnyNode, Element as DomElement } from 'domhandler';
 import type { DocxStylesPreset } from './css-style-adapter.js';
 import { resolveDocumentInput, type DocumentSource } from '../../../utils/path-confinement.js';
+import { logger } from '../../../utils/logger.js';
+import { hasFileSystem } from '../../../utils/runtime-environment.js';
 import { fetchRemoteAsset, isRemoteAsset } from './remote-assets.js';
 
 type OrderedListStyle = DocxStylesPreset['lists']['ordered'];
@@ -366,6 +368,10 @@ async function loadImageData(
     return fetchRemoteAsset(source);
   }
 
+  if (!hasFileSystem()) {
+    logger.warn('Skipping image: files cannot be read in the browser', { source });
+    return undefined;
+  }
   const resolved = resolveDocumentInput(source, 'image', {
     dir: options.basePath ?? process.cwd(),
     roots: options.importRoots,

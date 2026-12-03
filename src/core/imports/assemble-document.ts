@@ -46,6 +46,7 @@ import {
   type DocumentSource,
 } from '../../utils/path-confinement.js';
 import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
+import { hasFileSystem } from '../../utils/runtime-environment.js';
 import { scanMarkdown } from '../utils/markdown-scan.js';
 
 /** Longest chain of nested imports; the main document is not counted. */
@@ -223,6 +224,13 @@ class Assembler {
   }
 
   private import(directive: Directive, frame: Frame, origin: LineOrigin, where: string): void {
+    if (!hasFileSystem()) {
+      throw new ImportProcessingError(
+        `${where}: ${directive.text}: files cannot be imported in the browser. ` +
+          'Paste the text of the file in its place, or use the legal-md command',
+        directive.path
+      );
+    }
     const importPath = this.resolve(directive, frame, where);
     const { index, isNew, metadata, lines, firstLine } = this.read(
       importPath,

@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema.js';
 import { getRuntimeConfig, setRuntimeConfig } from './runtime.js';
 import { logger } from '../utils/logger.js';
+import { hasFileSystem } from '../utils/runtime-environment.js';
 
 type ConfigPrimitive = string | number | boolean | null | undefined;
 type PartialDeep<T> = {
@@ -194,7 +195,7 @@ export async function loadConfig(): Promise<LegalMdConfig> {
     return cachedConfig;
   }
 
-  if (typeof process === 'undefined' || !process.versions?.node) {
+  if (!hasFileSystem()) {
     return getRuntimeConfig();
   }
 
