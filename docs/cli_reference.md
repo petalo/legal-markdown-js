@@ -249,8 +249,8 @@ legal-md --export-yaml --export-json -o ./metadata input.md output.md
 ```
 
 `--output-path` (`-o`) is only the path of the metadata export. The document goes to
-the second argument, or to stdout, and without `--export-yaml` or `--export-json`
-the option does nothing.
+the second argument, or to stdout. Without `--export-yaml` or `--export-json` the
+option is an error: exit code 2, and nothing is written.
 
 - A path with no extension, with a final `/` or of a directory that exists is a
   directory. The files are `metadata.yaml` and `metadata.json`, or the ones the

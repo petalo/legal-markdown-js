@@ -122,10 +122,33 @@ describe.each(['file', 'stdin'])('CLI from %s', via => {
   });
 });
 
-it('-o without --export-yaml or --export-json is not an output', async () => {
-  const result = await runCli(['c.md', '-o', at('x.md')], { dir });
-  expect(result).toMatchObject({ exitCode: 0, stdout: expect.stringContaining('Text.') });
-  expect(files()).toEqual([]);
+describe('-o without --export-yaml or --export-json is a usage error', () => {
+  it.each([
+    ['alone', ['c.md', '-o', 'x.md']],
+    ['the long name', ['c.md', '--output-path', 'x.json']],
+    ['an empty path', ['c.md', '-o', '']],
+    ['with an output', ['c.md', './o.md', '-o', 'x.json']],
+    ['with HTML and the Markdown', ['c.md', '--html', '--to-markdown', '-o', 'x.html']],
+    ['with --stdout', ['c.md', '--stdout', '-o', 'x.md']],
+    ['with --headers', ['c.md', '--headers', '-o', 'x.md']],
+    ['from stdin', ['--stdin', './o.md', '-o', 'x.json']],
+  ])('%s', async (_name, args) => {
+    const result = await runCli(args, { dir, stdin: args[0] === '--stdin' ? doc() : undefined });
+    expect(result).toMatchObject({ exitCode: 2, stdout: '' });
+    expect(result.stderr).toMatch(
+      /USAGE_ERROR: --output-path \(-o\) is the path of the metadata export.*--export-yaml or --export-json/
+    );
+    expect(files()).toEqual([]);
+  });
+
+  it('neither force_commands nor the configuration can give a path', async () => {
+    fs.writeFileSync(at('c.md'), doc('force_commands: --output-path x.json -o y.json\n'));
+    fs.writeFileSync(at('.legalmdrc.yaml'), 'exportPath: z.json\noutputPath: z.json\n');
+    const result = await runCli(['c.md', './o.md'], { dir });
+    expect(result.exitCode).toBe(0);
+    expect(result.stderr).toContain('Ignored in force_commands: --output-path, -o');
+    expect(files()).toEqual(['.legalmdrc.yaml', 'o.md']);
+  });
 });
 
 describe('library', () => {

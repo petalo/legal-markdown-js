@@ -1118,7 +1118,8 @@ The path of `--output-path` (`-o`), or of `exportPath` in the library, is the on
 4.x used it for the YAML only: `--export-json -o x.json` wrote `metadata.json`, and with
 `--export-yaml --export-json` only the YAML was written. Now the two formats are written, a file wins
 over the `meta-json-output` or `meta-yaml-output` of the document, and one file for the two formats,
-or for the export and the document, is a usage error. An existing directory is a directory, also
+or for the export and the document, is a usage error. So is the path without `--export-yaml` or
+`--export-json` in the command: 4.x ignored it and printed the document. An existing directory is a directory, also
 with a dot in its name.
 
 <!-- file: meta.md -->
@@ -1157,6 +1158,15 @@ legal-md meta.md out.md --export-yaml --export-json -o x.json
 ```text
 exit 2
 output has: Give a directory
+```
+
+```bash
+legal-md meta.md -o out.json
+```
+
+```text
+exit 2
+output has: add --export-yaml or --export-json
 ```
 
 ### 4.2 Chrome and PDF

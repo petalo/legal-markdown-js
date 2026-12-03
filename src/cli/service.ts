@@ -313,6 +313,11 @@ export class CliService {
   }
 
   private assertFlagsMakeSense(options: CliOptions, formatted: boolean): void {
+    if (options.exportPath !== undefined && !options.exportMetadata) {
+      throw new UsageError(
+        '--output-path (-o) is the path of the metadata export, not of the document: add --export-yaml or --export-json. The output of the document is the second argument.'
+      );
+    }
     if (!options.autoPopulateHeaders) return;
     if (formatted || options.toMarkdown || options.exportMetadata || options.archiveSource) {
       throw new UsageError(
