@@ -5,7 +5,7 @@
  *
  * Usage: node scripts/verify-tarball.mjs
  */
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
 import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -286,9 +286,25 @@ export const run = async () => {
       child.kill('SIGTERM');
     });
 
-  const ui = await startBin('legal-md', ['ui'], '', /Interactive CLI/);
-  await stop(ui.child);
-  check(ui.ok && !/File not found/.test(ui.out), '`legal-md ui` starts the interactive UI');
+  check(!bins.includes('legal-md-ui'), 'no legal-md-ui bin');
+  const ui = (...args) =>
+    spawnSync(join(binDir, 'legal-md'), ['ui', ...args], {
+      cwd: fixture,
+      env: { ...env, PATH: dirname(process.execPath) },
+      encoding: 'utf8',
+      input: '',
+      timeout: 20000,
+    });
+  const noTerminal = ui();
+  check(
+    noTerminal.status === 2 && /needs a terminal/.test(noTerminal.stderr),
+    '`legal-md ui` without a terminal exits with 2'
+  );
+  const uiHelp = ui('--help');
+  check(
+    uiHelp.status === 0 && /Usage: legal-md ui/.test(uiHelp.stdout),
+    '`legal-md ui --help` reaches the interactive UI'
+  );
 
   const freePort = () =>
     new Promise(resolvePromise => {

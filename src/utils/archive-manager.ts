@@ -8,6 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
+import { splitDocumentExtension } from './document-extension.js';
 import { generateArchivePaths, areContentsIdentical } from './file-naming.js';
 
 /**
@@ -146,14 +147,13 @@ export class ArchiveManager {
    */
   private generateUniqueFilename(targetPath: string): string {
     const dir = path.dirname(targetPath);
-    const ext = path.extname(targetPath);
-    const baseName = path.basename(targetPath, ext);
+    const { name, ext } = splitDocumentExtension(targetPath);
 
     let counter = 1;
     let uniquePath: string;
 
     do {
-      uniquePath = path.join(dir, `${baseName}_${counter}${ext}`);
+      uniquePath = path.join(dir, `${name}_${counter}${ext}`);
       counter++;
     } while (fs.existsSync(uniquePath));
 

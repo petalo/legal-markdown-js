@@ -45,11 +45,10 @@ Install the package locally in a project:
 npm install legal-markdown-js
 ```
 
-Available binaries (`legal-md ui` and `legal-md playground` work on every
-install):
+Available binaries (`legal-md ui`, which is experimental, and
+`legal-md playground` work on every install):
 
 - `legal-md` (also installed as `legal-markdown-js`, the name `npx` runs)
-- `legal-md-ui`
 - `legal-md-playground`
 
 ### Homebrew
@@ -64,7 +63,7 @@ brew install legal-md
 After installing with Homebrew, you can use:
 
 - `legal-md`
-- `legal-md ui`
+- `legal-md ui` (experimental)
 - `legal-md playground`
 
 ### Install script
@@ -165,11 +164,9 @@ Use the browser-based playground for a quick interactive test:
 
 ### Interactive CLI
 
-Launch the terminal UI:
+Launch the terminal UI. It is experimental: it may change in a minor version.
 
 ```bash
-legal-md-ui
-# or
 legal-md ui
 ```
 

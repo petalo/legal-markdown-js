@@ -36,7 +36,10 @@ legal-md input.md output.md
 ```
 
 - `input`: Path to the input file (required unless using `--stdin`)
-- `output`: Path to the output file (optional, defaults to stdout)
+- `output`: Path to the output file (optional, defaults to stdout). With `--html`,
+  `--pdf` or `--docx` each format adds its extension: only `.md`, `.markdown`, `.txt`,
+  `.html`, `.htm`, `.pdf` and `.docx` are replaced, and any other dot is part of the
+  name (`"contract v1.2" --html` writes `contract v1.2.html`)
 
 ### Global Options
 

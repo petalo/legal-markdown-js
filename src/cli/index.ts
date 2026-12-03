@@ -580,7 +580,7 @@ program.addHelpText(
 program.addHelpText(
   'after',
   `Subcommands (pass as first argument before any options):
-  legal-md ui                       Launch interactive terminal UI
+  legal-md ui                       Launch interactive terminal UI (experimental: it may change in a minor version)
   legal-md playground               Start local web playground (http://127.0.0.1:7891)
   legal-md install-browser          Download Chrome for PDF output (the only command that downloads a browser)
 `

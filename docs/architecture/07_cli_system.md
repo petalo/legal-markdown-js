@@ -6,12 +6,12 @@
 
 | First argument    | Goes to                        | What it is                                            |
 | ----------------- | ------------------------------ | ----------------------------------------------------- |
-| `ui`              | `src/cli/interactive/index.ts` | The interactive terminal UI                           |
+| `ui`              | `src/cli/interactive/index.ts` | The interactive terminal UI (experimental)            |
 | `playground`      | `src/cli/playground/index.ts`  | A local server for the web playground                 |
 | `install-browser` | `src/cli/install-browser.ts`   | Downloads Chrome for PDF output                       |
 | anything else     | `src/cli/index.ts`             | The processing CLI, with `init` and `config` commands |
 
-The package also installs `legal-markdown-js` (the same entry), `legal-md-ui` and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
+The package also installs `legal-markdown-js` (the same entry) and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
 
 The CLI does no processing of its own. It parses arguments, hands one set of decisions to `CliService`, and turns errors into exit codes.
 
@@ -67,7 +67,7 @@ Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/index.
 
 ## The Interactive Flow
 
-`legal-md ui` (`src/cli/interactive/index.ts`) asks, with `@inquirer/prompts` (`src/cli/interactive/prompts/`), for the input file, the output formats, the processing options, the stylesheet and the archive. If the document has `force_commands`, it offers to use them. `InteractiveService` maps the answers to a `CliOptions` and calls `CliService` exactly as the command line does, so the interactive UI and the CLI cannot differ in what a run does. What the user did not answer is `undefined`, which `resolveOptions` fills from the document, the configuration or the defaults.
+`legal-md ui` (`src/cli/interactive/index.ts`) is experimental: it may change in a minor version. It needs a terminal: without one, on stdin or stdout, it exits with 2 and reads and writes nothing. It asks, with `@inquirer/prompts` (`src/cli/interactive/prompts/`), for the input file, the output formats, the processing options, the stylesheet and the archive. If the document has `force_commands`, it offers to use them. `InteractiveService` maps the answers to a `CliOptions` and calls `CliService` exactly as the command line does, so the interactive UI and the CLI cannot differ in what a run does. What the user did not answer is `undefined`, which `resolveOptions` fills from the document, the configuration or the defaults.
 
 ## Service Layer
 

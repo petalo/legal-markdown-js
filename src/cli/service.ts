@@ -41,6 +41,7 @@ import {
   UnsupportedInputError,
 } from '../errors/index.js';
 import { logger } from '../utils/logger.js';
+import { DOCUMENT_EXTENSION, splitDocumentExtension } from '../utils/document-extension.js';
 import { assertOutputsAreNotInput, isSameFile } from '../utils/output-guard.js';
 import { exportFile, exportFormats } from '../core/exporters/export-target.js';
 import {
@@ -71,6 +72,7 @@ import {
 } from '../core/pipeline/index.js';
 import { resolvePdfConnector } from '../extensions/generators/pdf-connectors/index.js';
 import { UsageError } from './exit-codes.js';
+import { groupByFormat } from './generated-files.js';
 import chalk from 'chalk';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -122,8 +124,6 @@ interface Run {
 
 /** Input formats that look like text and would pass through unprocessed. */
 const UNSUPPORTED_EXTENSIONS = new Set(['.tex', '.rst']);
-/** Extensions of the outputs, which an `--output-name` may carry. */
-const OUTPUT_EXTENSION = /\.(?:md|markdown|html?|pdf|docx)$/i;
 /** Formats that Markdown is never written as. */
 const BINARY_EXTENSION = /\.(?:pdf|docx)$/i;
 
@@ -355,14 +355,14 @@ export class CliService {
       const target = this.resolveOutputPath(options.output);
       return {
         outputDir: path.dirname(target),
-        baseName: path.basename(target, path.extname(target)),
+        baseName: splitDocumentExtension(target).name,
       };
     }
     if (options.outputName) {
-      const target = path.resolve(outputDir, options.outputName.replace(OUTPUT_EXTENSION, ''));
+      const target = path.resolve(outputDir, options.outputName.replace(DOCUMENT_EXTENSION, ''));
       return { outputDir: path.dirname(target), baseName: path.basename(target) };
     }
-    return { outputDir, baseName: path.parse(source.path ?? source.name).name };
+    return { outputDir, baseName: splitDocumentExtension(source.path ?? source.name).name };
   }
 
   private resolveMarkdownPath({ source, options, outputDir, baseName, formatted }: Run) {
@@ -449,7 +449,7 @@ export class CliService {
 
     const files = this.deliverMarkdown(run, result.content);
     if (result.exportedFiles && result.exportedFiles.length > 0) {
-      this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'info');
+      this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'success');
       files.push(...result.exportedFiles);
     }
 
@@ -567,7 +567,7 @@ export class CliService {
     // same-named .html of the user's may already exist.
     if (!options.output && options.stdout && options.html && !options.pdf) {
       const rendered = await renderHtmlContent(processedResult, formatGenerationOptions);
-      let files: string[] = [];
+      let files = processedResult.exportedFiles ?? [];
       if (formatGenerationOptions.markdown) {
         const written = await generateAllFormats(processedResult, {
           ...formatGenerationOptions,
@@ -576,6 +576,7 @@ export class CliService {
         files = written.generatedFiles;
       }
       process.stdout.write(rendered.highlight ?? rendered.normal);
+      this.showGeneratedFiles(files);
       this.reportUnresolvedFields();
       return { content, files };
     }
@@ -607,54 +608,12 @@ export class CliService {
     console.error(chalk.bold('\n📄 Generated files:'));
 
     if (hasHighlight) {
-      // Group files by extension
-      const grouped = new Map<string, { normal: string; highlight?: string }>();
-
-      for (const file of files) {
-        const ext = path.extname(file);
-        const basename = path.basename(file, ext);
-        const isHighlight = basename.includes('.HIGHLIGHT');
-
-        if (isHighlight) {
-          const normalBasename = basename.replace('.HIGHLIGHT', '');
-          const key = `${normalBasename}${ext}`;
-          const existing = grouped.get(key) || { normal: '' };
-          existing.highlight = file;
-          grouped.set(key, existing);
-        } else {
-          const key = `${basename}${ext}`;
-          const existing = grouped.get(key) || { normal: file };
-          existing.normal = file;
-          grouped.set(key, existing);
-        }
-      }
-
-      // Show grouped files by extension
-      const extensions = new Set(
-        Array.from(grouped.keys()).map(key => key.split('.').pop()?.toLowerCase())
-      );
-
-      for (const ext of ['md', 'html', 'pdf', 'docx']) {
-        if (!extensions.has(ext)) continue;
-
-        console.error(chalk.gray(`\n   ${ext.toUpperCase()}:`));
-
-        for (const [key, fileGroup] of grouped) {
-          if (!key.endsWith(`.${ext}`)) continue;
-
-          if (fileGroup.normal) {
-            console.error(`   ${chalk.cyan(fileGroup.normal)}`);
-          }
-          if (fileGroup.highlight) {
-            console.error(`   ${chalk.cyan(fileGroup.highlight)}`);
-          }
-        }
+      for (const group of groupByFormat(files)) {
+        console.error(chalk.gray(`\n   ${group.label}:`));
+        for (const file of group.files) console.error(`   ${chalk.cyan(file)}`);
       }
     } else {
-      // Simple list when no highlight
-      for (const file of files) {
-        console.error(`   ${chalk.cyan(file)}`);
-      }
+      for (const file of files) console.error(`   ${chalk.cyan(file)}`);
     }
   }
 

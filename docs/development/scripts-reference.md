@@ -74,7 +74,7 @@ contents of `package.json`, so they are not repeated here as examples.
 | Script                   | Runs                                                                   |
 | ------------------------ | ---------------------------------------------------------------------- |
 | `npm run cli`            | The CLI from source (`src/cli/index.ts`)                               |
-| `npm run cli:ui`         | The interactive terminal UI from source                                |
+| `npm run cli:ui`         | The interactive terminal UI (experimental) from source                 |
 | `npm run dev`            | The CLI in watch mode. Arguments go after `--`, as with `npm run cli`. |
 | `npm run dev:web`        | The playground, opened in a browser                                    |
 | `npm run dev:web:server` | The playground on port 5174                                            |

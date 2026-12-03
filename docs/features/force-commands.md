@@ -20,7 +20,7 @@ with the title `Service Agreement for Acme Corp`, and prints which commands were
 
 ## Who honours them
 
-- The `legal-md` command and its interactive UI do. The UI shows what the document asks for before
+- The `legal-md` command and its interactive UI (`legal-md ui`, experimental) do. The UI shows what the document asks for before
   it asks for confirmation.
 - The library (`processLegalMarkdown`) ignores them, unless the caller passes the option
   `honorForceCommands`.

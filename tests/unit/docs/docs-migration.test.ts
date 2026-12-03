@@ -280,7 +280,7 @@ describe('docs: the migration page shows what 5.0 does with the old documents', 
     expect(pkg.exports['.']).not.toHaveProperty('require');
     expect(pkg.scripts).not.toHaveProperty('postinstall');
     expect(Object.keys(pkg.bin).sort()).toEqual(
-      ['legal-markdown-js', 'legal-md', 'legal-md-playground', 'legal-md-ui'].sort()
+      ['legal-markdown-js', 'legal-md', 'legal-md-playground'].sort()
     );
   });
 });

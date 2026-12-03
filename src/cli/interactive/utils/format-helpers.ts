@@ -8,7 +8,7 @@
 
 import chalk from 'chalk';
 import * as fs from 'fs';
-import * as path from 'path';
+import { groupByFormat } from '../../generated-files.js';
 import { InteractiveConfig, PlannedRun, ProcessingResult } from '../types.js';
 import { COMMAND_FLAGS, type ForceCommands } from '../../../core/parsers/force-commands-parser.js';
 
@@ -127,48 +127,9 @@ export function formatSuccessMessage(
   const hasHighlight = outputFiles.some(file => file.includes('.HIGHLIGHT.'));
 
   if (hasHighlight) {
-    // Group files by extension
-    const grouped = new Map<string, { normal?: string; highlight?: string }>();
-
-    for (const file of outputFiles) {
-      const ext = path.extname(file);
-      const basename = path.basename(file, ext);
-      const isHighlight = basename.includes('.HIGHLIGHT');
-
-      if (isHighlight) {
-        const normalBasename = basename.replace('.HIGHLIGHT', '');
-        const key = `${normalBasename}${ext}`;
-        const existing = grouped.get(key) || {};
-        existing.highlight = file;
-        grouped.set(key, existing);
-      } else {
-        const key = `${basename}${ext}`;
-        const existing = grouped.get(key) || {};
-        existing.normal = file;
-        grouped.set(key, existing);
-      }
-    }
-
-    // Show grouped files by extension
-    const extensions = new Set(
-      Array.from(grouped.keys()).map(key => key.split('.').pop()?.toLowerCase())
-    );
-
-    for (const ext of ['md', 'html', 'pdf', 'docx']) {
-      if (!extensions.has(ext)) continue;
-
-      message += chalk.gray(`\n   ${ext.toUpperCase()}:\n`);
-
-      for (const [key, fileGroup] of grouped) {
-        if (!key.endsWith(`.${ext}`)) continue;
-
-        if (fileGroup.normal) {
-          message += `   ${chalk.cyan(fileGroup.normal)}\n`;
-        }
-        if (fileGroup.highlight) {
-          message += `   ${chalk.cyan(fileGroup.highlight)}\n`;
-        }
-      }
+    for (const group of groupByFormat(outputFiles)) {
+      message += chalk.gray(`\n   ${group.label}:\n`);
+      for (const file of group.files) message += `   ${chalk.cyan(file)}\n`;
     }
   } else {
     // Simple list when no highlight

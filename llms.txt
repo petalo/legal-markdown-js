@@ -6,7 +6,7 @@ TypeScript/Node.js implementation of LegalMarkdown for processing legal document
 
 - Converts Legal Markdown into processed Markdown, HTML, PDF, DOCX, and metadata exports.
 - Targets legal and structured business documents that need automatic numbering, templating, conditional clauses, imports, and review highlighting.
-- Exposes both a CLI (`legal-md`, `legal-md-ui`, `legal-md-playground`) and a programmatic TypeScript API.
+- Exposes both a CLI (`legal-md`, `legal-md-playground`) and a programmatic TypeScript API.
 
 ## Core Capabilities
 

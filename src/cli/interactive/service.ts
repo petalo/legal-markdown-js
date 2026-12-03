@@ -93,7 +93,7 @@ export class InteractiveService {
       this.outputPath
     );
 
-    // Archived Markdown files are listed with the rest
+    // Archived files are listed with the rest
     const archived = archive?.success
       ? [
           ...new Set([
@@ -101,7 +101,7 @@ export class InteractiveService {
             archive.archivedProcessedPath,
             archive.archivedPath,
           ]),
-        ].filter((file): file is string => file?.endsWith('.md') === true)
+        ].filter((file): file is string => file !== undefined)
       : [];
 
     return {

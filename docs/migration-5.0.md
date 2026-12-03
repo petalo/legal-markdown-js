@@ -524,6 +524,7 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   name of the file, also in the interactive UI. The command of 4.x never read the frontmatter.
 - The PDF of the command prints the logo of `--logo-filename`, with every connector. 4.x printed it
   only from the library with `puppeteer`.
+- A dot that is not a document extension is part of the name: `"v1.2" --html` writes `v1.2.html`, not `v1.html`. The list of written files includes the metadata.
 - `--html --stdout --highlight` prints the highlighted variant, without writing a file.
 
 <!-- file: contract.md -->
@@ -989,6 +990,7 @@ output has: unknown configuration key
 | The `postinstall` script and the browser that was installed on the first PDF                     | `legal-md install-browser`, section 4.2.                                                                |
 | `force_commands` for `--output-path`, `--export-yaml`, `--export-json` and the `Legal` page size | Pass the flag, section 4.3.                                                                             |
 | A `[[list[0]]]` placeholder for the empty items of a list                                        | The item stays as `{{field}}` and counts as unresolved.                                                 |
+| The `legal-md-ui` executable                                                                     | `legal-md ui`.                                                                                          |
 | The three zip packages of a release, `install-from-npm-osx.sh` and `standalone.html`             | npm, the macOS binaries with `install.sh`, or Homebrew; section 4.5.                                    |
 | `--disable-frontmatter-merge` printing the frontmatter of an import                              | It only stops the merge.                                                                                |
 
@@ -1229,7 +1231,7 @@ output has: archive directory
 ### 4.4 The command and the library
 
 - `legal-md`, and the new `legal-markdown-js` that `npx legal-markdown-js` runs, point to the router,
-  so `legal-md ui` and `legal-md playground` work from every channel. The playground is served by
+  so `legal-md ui` (experimental, and an error without a terminal) and `legal-md playground` work from every channel. The playground is served by
   Node, on `127.0.0.1`, with no Python.
 - Errors are printed as `[error] CODE: message`, with the stack only under `--debug`.
 - `processLegalMarkdown` rejects with `LegalMarkdownError` subclasses (`YamlParsingError`,

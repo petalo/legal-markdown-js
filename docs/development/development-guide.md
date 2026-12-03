@@ -12,7 +12,7 @@ Setup, the checks to run before a pull request and the commit rules are in
 ```sh
 npm run cli -- input.md output.html    # the legal-md CLI, through tsx
 npm run cli -- --help
-npm run cli:ui                         # the interactive terminal UI
+npm run cli:ui                         # the interactive terminal UI (experimental)
 npm run dev:web:server                 # the browser playground on port 5174
 ```
 
