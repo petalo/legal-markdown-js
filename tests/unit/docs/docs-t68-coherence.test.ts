@@ -27,12 +27,21 @@ describe('docs T69: the margin of a stylesheet and pdf.margin (docs/output/pdf-g
         join(dir, '.legalmdrc.yaml'),
         'pdf:\n  margin:\n    top: 1in\n    left: 1in\n    right: 1in\n    bottom: 1in\n'
       );
-      legalMd(dir, ['d.md', '--pdf', '--css', 's.css', '--pdf-connector', 'puppeteer']);
+      const run = legalMd(dir, ['d.md', '--pdf', '--css', 's.css', '--pdf-connector', 'puppeteer']);
+      expect(run.status, run.stdout + run.stderr).toBe(0);
       const pp = await left(join(dir, 'd.pdf'));
       expect(pp.x).toBeGreaterThan(200); // 3 in = 216 pt
       expect(Math.round(pp.width)).toBe(596); // A4, not A3
       if (await new SystemChromeConnector().isAvailable()) {
-        legalMd(dir, ['d.md', '--pdf', '--css', 's.css', '--pdf-connector', 'system-chrome']);
+        const run2 = legalMd(dir, [
+          'd.md',
+          '--pdf',
+          '--css',
+          's.css',
+          '--pdf-connector',
+          'system-chrome',
+        ]);
+        expect(run2.status, run2.stdout + run2.stderr).toBe(0);
         const sc = await left(join(dir, 'd.pdf'));
         expect(sc.x).toBeLessThan(100); // 1 in = 72 pt
       }
