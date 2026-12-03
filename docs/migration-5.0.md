@@ -304,19 +304,6 @@ Other changes of the numbering, all described in [Headers and numbering](feature
 - Letters go on after `z` with `aa`, `ab`; 4.x printed `{`.
 - Zero padding in a format (`%02n`) is at most 20 digits.
 - Levels 7 to 9 are numbered paragraphs, with no `#`, and have their own CSS class.
-- A hard break ends a header: the lines after it are the text that follows, not part of the title.
-  4.x glued them onto the title (`# 1. Partiesthe rest`).
-
-```markdown
-l. Parties\
-the rest
-```
-
-```text
-# 1. Parties
-
-the rest
-```
 
 ```markdown
 ---
@@ -361,6 +348,20 @@ llll. Control
 ###     (1) Affiliate
 
 ####       (1a) Control
+```
+
+A hard break ends a header: the lines after it are the text that follows, not part of the title.
+4.x glued them onto the title (`# 1. Partiesthe rest`).
+
+```markdown
+l. Parties\
+the rest
+```
+
+```text
+# 1. Parties
+
+the rest
 ```
 
 ### 1.8 Optional clauses `[text]{condition}` are evaluated
@@ -519,40 +520,36 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   stylesheet does not ask for a logo from the network.
 - The Markdown that is written next to an HTML, PDF or DOCX is indented by level, unless
   `--no-indent`. 4.x wrote it flat.
-- The HTML generator no longer looks for front matter in the text it receives. 4.x took a text that
-  starts with a `---` line as front matter and dropped everything up to the next `---` line, so a
-  document that began with a thematic break lost the text between its first two breaks in the
-  HTML.
 
-- A value used as the target of a link keeps its scheme, `javascript:`, `vbscript:` and `data:`
-  included, in `[x]({{u}})` and in `{{{m}}}`. 4.x gave no live link with the value in either form.
-  The values are still escaped as text, and the HTML that the author writes is still not
-  sanitized. See [Security](reference/security.md#output).
-
-<!-- file: link.md -->
+<!-- file: contract.md -->
 
 ```markdown
----
-u: "javascript:alert(1)"
-m: "[x](javascript:alert(1))"
----
+l. Services
 
-A [x]({{u}}) B
-
-C {{{m}}} D
-
-E {{m}} F
+ll. Scope
 ```
 
 ```bash
-legal-md link.md --html
+legal-md contract.md --html --to-markdown
 ```
 
 ```text
-file has: link.html | <p>A <a href="javascript:alert(1)">x</a> B</p>
-file has: link.html | <p>C <a href="javascript:alert(1)">x</a> D</p>
-file has: link.html | <p>E [x](javascript:alert(1)) F</p>
+file: contract.html
+file has: contract.processed.md | ##   1. Scope
 ```
+
+```bash
+legal-md contract.md --html --to-markdown --no-indent
+```
+
+```text
+file has: contract.processed.md | ## 1. Scope
+```
+
+The HTML generator no longer looks for front matter in the text it receives. 4.x took a text that
+starts with a `---` line as front matter and dropped everything up to the next `---` line, so a
+document that began with a thematic break lost the text between its first two breaks in the
+HTML.
 
 <!-- file: breaks.md -->
 
@@ -578,29 +575,34 @@ legal-md breaks.md --html
 file has: breaks.html | Kept in 5.0.
 ```
 
-<!-- file: contract.md -->
+A value used as the target of a link keeps its scheme, `javascript:`, `vbscript:` and `data:`
+included, in `[x]({{u}})` and in `{{{m}}}`. 4.x gave no live link with the value in either form.
+The values are still escaped as text, and the HTML that the author writes is still not
+sanitized. See [Security](reference/security.md#output).
+
+<!-- file: link.md -->
 
 ```markdown
-l. Services
+---
+u: "javascript:alert(1)"
+m: "[x](javascript:alert(1))"
+---
 
-ll. Scope
+A [x]({{u}}) B
+
+C {{{m}}} D
+
+E {{m}} F
 ```
 
 ```bash
-legal-md contract.md --html --to-markdown
+legal-md link.md --html
 ```
 
 ```text
-file: contract.html
-file has: contract.processed.md | ##   1. Scope
-```
-
-```bash
-legal-md contract.md --html --to-markdown --no-indent
-```
-
-```text
-file has: contract.processed.md | ## 1. Scope
+file has: link.html | <p>A <a href="javascript:alert(1)">x</a> B</p>
+file has: link.html | <p>C <a href="javascript:alert(1)">x</a> D</p>
+file has: link.html | <p>E [x](javascript:alert(1)) F</p>
 ```
 
 ## 2. Changes that stop with an error
