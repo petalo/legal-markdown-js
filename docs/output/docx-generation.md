@@ -152,14 +152,22 @@ the one you pass) is read and its rules are turned into Word styles and numberin
 - Headings of levels 1 to 6 are the styles Heading 1 to Heading 6 of Word, so they are
   in its navigation pane and in a table of contents. Levels 7 to 9 are paragraphs.
 - CSS variables (`var(--color-primary)`) are resolved.
-- `@media`, `:hover` and other browser-only rules are ignored.
+- `@media`, `:hover` and other browser-only rules are ignored for the look.
 - `!important` is accepted in color values.
 - `list-style-type` is mapped to the numbering of lists: `decimal`,
   `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` (and the `latin`
   spellings) for ordered lists, `disc`, `circle`, `square` and `dash` for bullets,
   and `none` for no marker.
 - Every ordered list numbers on its own, from its `start`, with the `value` and the
-  `type` of the HTML. With no `type`, nested levels are `a.` and then `i.`.
+  `type` of the HTML. With no `type` and no `list-style-type`, every level is `1.`.
+- With no `list-style-type`, the bullets are those of a browser: a disc, a circle, and a
+  square from the third level. Lists are indented 480 twips (32px) for each level.
+- Cells, items of a list, quotes, sections and banners keep their paragraphs, format,
+  lists and code, and a table its caption, its `colspan` and `rowspan` and the alignment
+  of its columns, unless the stylesheet aligns the cells.
+- Checkboxes are `☐` and `☒`.
+- What the HTML does not show, by `hidden` or `display: none` in the document or in the
+  stylesheet, is left out. Rules in `@media` count for `screen` and `all`.
 - A link (`http`, `https`, `mailto`, `tel`, or `#id` of something in the document) has
   the style Hyperlink, with the color and the underline of the rule for `a`. One that
   goes to a file or to nothing is plain text.

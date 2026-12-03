@@ -28,6 +28,8 @@ export interface DocxBrowserOptions {
   title?: string;
   format?: 'A4' | 'Letter' | 'Legal';
   landscape?: boolean;
+  /** The colors of the review, when the HTML has its markup. Default: false */
+  includeHighlighting?: boolean;
 }
 
 /**
@@ -47,7 +49,8 @@ export async function generateDocxBuffer(
   const numbering = new DocxNumbering();
   const blocks = await convertHtmlToDocxBlocks(html, {
     styles: stylePreset,
-    includeHighlighting: false,
+    includeHighlighting: options.includeHighlighting ?? false,
+    css,
     numbering,
     basePath: '',
   });
@@ -92,7 +95,7 @@ export async function generateDocxBuffer(
     title: options.title,
     description: options.title,
     styles: stylePreset.styles,
-    numbering: createDefaultNumbering(stylePreset, numbering),
+    numbering: createDefaultNumbering(numbering),
     sections: [
       {
         properties: { page: { size, margin: margins } },

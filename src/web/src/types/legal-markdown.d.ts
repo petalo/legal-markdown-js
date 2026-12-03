@@ -69,7 +69,12 @@ export interface LegalMarkdownLib {
   generateDocxBuffer(
     html: string,
     css: string,
-    options?: { title?: string; format?: 'A4' | 'Letter' | 'Legal'; landscape?: boolean }
+    options?: {
+      title?: string;
+      format?: 'A4' | 'Letter' | 'Legal';
+      landscape?: boolean;
+      includeHighlighting?: boolean;
+    }
   ): Promise<Blob>;
 }
 
