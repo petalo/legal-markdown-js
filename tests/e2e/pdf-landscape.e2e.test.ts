@@ -66,8 +66,7 @@ describe('E2E: landscape pages', () => {
   }
   const turned = (format: Format) => [...SIZES[format]].reverse();
   const find = (page: PdfPageLayout, text: RegExp) => page.texts.find(t => text.test(t.text));
-  const cliRun = (...args: string[]) =>
-    execFileAsync('node', [cli, ...args], { cwd: dir, env: { ...process.env, HOME: dir } });
+  const cliRun = (...args: string[]) => execFileAsync('node', [cli, ...args], { cwd: dir });
 
   for (const { name, available } of connectors) {
     describe(name, () => {
