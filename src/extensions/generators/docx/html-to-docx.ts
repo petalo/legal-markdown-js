@@ -42,6 +42,49 @@ const BULLET_REFERENCES: Record<BulletListStyle, string> = {
   dash: 'legalBulletDash',
 };
 
+/** The letters of `type` in an `<ol>` or an `<li>`. Case matters. */
+const ORDERED_TYPES: Record<string, OrderedListStyle> = {
+  '1': 'decimal',
+  a: 'lowerLetter',
+  A: 'upperLetter',
+  i: 'lowerRoman',
+  I: 'upperRoman',
+};
+
+const ORDERED_FORMATS: Record<OrderedListStyle, NumberingLevelFormat> = {
+  decimal: LevelFormat.DECIMAL,
+  lowerLetter: LevelFormat.LOWER_LETTER,
+  upperLetter: LevelFormat.UPPER_LETTER,
+  lowerRoman: LevelFormat.LOWER_ROMAN,
+  upperRoman: LevelFormat.UPPER_ROMAN,
+};
+
+/** The deepest level of a numbering in Word */
+const LAST_LEVEL = 8;
+
+interface OrderedRun {
+  style: OrderedListStyle;
+  /** Whether the HTML asks for `style` at this level, and not the stylesheet for the list */
+  explicit: boolean;
+  level: number;
+  start: number;
+}
+
+/**
+ * The numberings of one DOCX. Every list that numbers on its own, and every jump in the
+ * numbers of a list, has a definition: Word goes on with the numbers of one that is used
+ * again, and so do other readers with two instances of the same definition.
+ */
+export class DocxNumbering {
+  readonly definitions = new Map<string, OrderedRun>();
+
+  orderedRun(run: OrderedRun): { reference: string } {
+    const reference = `${ORDERED_REFERENCES[run.style]}${this.definitions.size + 1}`;
+    this.definitions.set(reference, run);
+    return { reference };
+  }
+}
+
 interface RunFormatting {
   bold?: boolean;
   italics?: boolean;
@@ -50,16 +93,22 @@ interface RunFormatting {
   superScript?: boolean;
   style?: string;
   color?: string;
+  /** Leave the lists out: the item they are in writes them after its text */
+  skipLists?: boolean;
   preserveWhitespace?: boolean;
 }
 
 interface BlockContext {
   inTableOfContents: boolean;
+  /** Text and inline elements next to each other are one paragraph */
+  groupInline?: boolean;
 }
 
 export interface HtmlToDocxConversionOptions {
   styles: DocxStylesPreset;
   includeHighlighting: boolean;
+  /** The numberings of the document, which its body, header and footer share */
+  numbering: DocxNumbering;
   basePath?: string;
   /** Directories outside `basePath` that local images may also come from */
   importRoots?: readonly string[];
@@ -67,6 +116,17 @@ export interface HtmlToDocxConversionOptions {
   source?: DocumentSource;
   /** What has already been warned about: the variants of a document share it */
   warned?: Set<string>;
+}
+
+const INLINE_TAGS = new Set(
+  (
+    'a abbr b bdi bdo br cite code del dfn em i img ins kbd mark q s samp small span strike ' +
+    'strong sub sup time u var wbr'
+  ).split(' ')
+);
+
+function isInline(node: AnyNode): boolean {
+  return getTextNodeData(node) !== null || (isElement(node) && INLINE_TAGS.has(node.name));
 }
 
 function isElement(node: AnyNode): node is DomElement {
@@ -234,6 +294,26 @@ function resolveParagraphStyleId(
   }
 
   return fallbackStyle;
+}
+
+/** The type that the HTML gives to a list or to an item, if it does. CSS is over `type`. */
+function givenOrderedStyle(
+  node: DomElement,
+  stylesheet: OrderedListStyle
+): OrderedListStyle | undefined {
+  const css =
+    getInlineStyleProperty(node, 'list-style-type') ?? getInlineStyleProperty(node, 'list-style');
+  for (const value of css?.split(/\s+/) ?? []) {
+    const style = parseOrderedListStyle(value);
+    if (style) return style;
+  }
+  return stylesheet === 'decimal' ? ORDERED_TYPES[node.attribs?.type ?? ''] : undefined;
+}
+
+/** The integer of `start` or `value`, as HTML reads it. */
+function integerAttribute(node: DomElement, name: string): number | undefined {
+  const found = /^\s*([+-]?\d+)/.exec(node.attribs?.[name] ?? '');
+  return found ? Number.parseInt(found[1], 10) : undefined;
 }
 
 function parseOrderedListStyle(rawValue: string | undefined): OrderedListStyle | undefined {
@@ -518,6 +598,10 @@ async function nodesToRuns(
       continue;
     }
 
+    if (formatting.skipLists && (tagName === 'ul' || tagName === 'ol')) {
+      continue;
+    }
+
     if (tagName === 'a') {
       const link = node.attribs?.href;
       const linkChildren = await nodesToRuns($, children, options, formatting);
@@ -621,58 +705,72 @@ async function listToParagraphs(
   const inlineListStyle = getInlineStyleProperty(listNode, 'list-style-type');
   const hideMarkers = suppressListMarkers(context, inlineListStyle, listNode, listClassList);
 
-  const orderedStyle = parseOrderedListStyle(inlineListStyle) ?? options.styles.lists.ordered;
+  const stylesheetStyle = options.styles.lists.ordered;
+  const listStyle = givenOrderedStyle(listNode, stylesheetStyle);
   const bulletStyle = parseBulletListStyle(inlineListStyle) ?? options.styles.lists.bullet;
-  const numberingReference = hideMarkers
-    ? undefined
-    : ordered
-      ? ORDERED_REFERENCES[orderedStyle]
-      : BULLET_REFERENCES[bulletStyle];
 
   const liElements = $(listNode).children('li').toArray().filter(isElement);
+
+  const step = 'reversed' in (listNode.attribs ?? {}) ? -1 : 1;
+  let number = integerAttribute(listNode, 'start') ?? (step < 0 ? liElements.length : 1);
+  // What Word writes next if the item goes on with the same numbering
+  let current: { key: string; next: number; reference: string } | undefined;
 
   for (const li of liElements) {
     const allChildren = $(li).contents().toArray();
 
-    const inlineNodes = allChildren.filter(node => {
-      if (!isElement(node)) {
-        return true;
-      }
-      const tag = node.name.toLowerCase();
-      return tag !== 'ul' && tag !== 'ol';
-    });
-
     const liClassList = getClassList(li);
-    const runs = await nodesToRuns(
-      $,
-      inlineNodes,
-      options,
-      resolveRunFormattingFromClasses(liClassList, options)
-    );
+    const runs = await nodesToRuns($, allChildren, options, {
+      ...resolveRunFormattingFromClasses(liClassList, options),
+      skipLists: true,
+    });
     const alignment = resolveParagraphAlignment(li, liClassList);
     const liListStyle = getInlineStyleProperty(li, 'list-style-type');
     const liHideMarker = liListStyle?.trim().toLowerCase() === 'none';
+
+    number = integerAttribute(li, 'value') ?? number;
+    let numbering: { reference: string } | undefined;
+    if (!hideMarkers && !liHideMarker) {
+      if (ordered) {
+        const given = givenOrderedStyle(li, stylesheetStyle) ?? listStyle;
+        // Below 1 there are no letters or Roman numbers
+        const style = given && number < 1 ? 'decimal' : given;
+        const key = style ?? '';
+        if (current?.key !== key || current.next !== number) {
+          current = {
+            key,
+            next: number,
+            ...options.numbering.orderedRun({
+              style: style ?? stylesheetStyle,
+              explicit: style !== undefined,
+              level,
+              start: number,
+            }),
+          };
+        }
+        current.next += 1;
+        numbering = { reference: current.reference };
+      } else {
+        numbering = { reference: BULLET_REFERENCES[bulletStyle] };
+      }
+    }
+    number += step;
 
     paragraphs.push(
       new Paragraph({
         style: options.styles.styleIds.body,
         ...(alignment ? { alignment } : {}),
         children: runs.length ? runs : [new TextRun('')],
-        ...(!liHideMarker && numberingReference
-          ? {
-              numbering: {
-                reference: numberingReference,
-                level: Math.min(level, 8),
-              },
-            }
-          : {}),
+        ...(numbering ? { numbering: { ...numbering, level: Math.min(level, LAST_LEVEL) } } : {}),
       })
     );
 
-    const nestedLists = allChildren.filter(
-      (node): node is DomElement =>
-        isElement(node) && (node.name.toLowerCase() === 'ul' || node.name.toLowerCase() === 'ol')
-    );
+    // Those in a quote or any other element of the item too, but not those of another list
+    const nestedLists = $(li)
+      .find('ul,ol')
+      .toArray()
+      .filter(isElement)
+      .filter(nested => $(nested).parent().closest('ul,ol').get(0) === listNode);
 
     for (const nested of nestedLists) {
       const nestedOrdered = nested.name.toLowerCase() === 'ol';
@@ -894,6 +992,44 @@ function appendPageBreakAfterIfNeeded(
   }
 }
 
+/** Whether an element has a list, which a single paragraph could not number. */
+function hasList($: cheerio.CheerioAPI, node: DomElement): boolean {
+  return $(node).find('ul,ol').length > 0;
+}
+
+/** The blocks of an element that has lists, with the style it gives to its text. */
+async function containerToBlocks(
+  $: cheerio.CheerioAPI,
+  node: DomElement,
+  options: HtmlToDocxConversionOptions,
+  context: BlockContext,
+  style: string
+): Promise<Array<Paragraph | Table>> {
+  const classList = getClassList(node);
+  const body = resolveParagraphStyleId(classList, options, style);
+  const blocks: Array<Paragraph | Table> = hasPageBreakBefore(node, classList)
+    ? [createPageBreakParagraph()]
+    : [];
+  const inner = {
+    ...options,
+    styles: { ...options.styles, styleIds: { ...options.styles.styleIds, body } },
+  };
+  return blocks.concat(
+    await nodesToBlocks($, $(node).contents().toArray(), inner, { ...context, groupInline: true })
+  );
+}
+
+function withoutEdgeSpaces(nodes: AnyNode[]): AnyNode[] {
+  const edges: Array<[AnyNode | undefined, RegExp]> = [
+    [nodes[0], /^\s+/],
+    [nodes.at(-1), /\s+$/],
+  ];
+  for (const [node, spaces] of edges) {
+    if (node?.type === 'text') node.data = node.data.replace(spaces, '');
+  }
+  return nodes;
+}
+
 export async function nodesToBlocks(
   $: cheerio.CheerioAPI,
   nodes: AnyNode[],
@@ -902,7 +1038,22 @@ export async function nodesToBlocks(
 ): Promise<Array<Paragraph | Table>> {
   const blocks: Array<Paragraph | Table> = [];
 
-  for (const node of nodes) {
+  for (let index = 0; index < nodes.length; index += 1) {
+    const node = nodes[index];
+    if (isInline(node)) {
+      let end = index + 1;
+      while (end < nodes.length && isInline(nodes[end])) end += 1;
+      const group = nodes.slice(index, end);
+      if (context.groupInline) {
+        index = end - 1;
+        const runs = await nodesToRuns($, withoutEdgeSpaces(group), options);
+        if (runs.length) {
+          blocks.push(new Paragraph({ style: options.styles.styleIds.body, children: runs }));
+        }
+        continue;
+      }
+    }
+
     const textData = getTextNodeData(node);
     if (textData !== null) {
       const text = normalizeText(textData).trim();
@@ -984,7 +1135,12 @@ export async function nodesToBlocks(
     }
 
     if (tagName === 'blockquote') {
-      blocks.push(await elementToParagraph($, node, options, options.styles.styleIds.blockQuote));
+      const { blockQuote } = options.styles.styleIds;
+      if (hasList($, node)) {
+        blocks.push(...(await containerToBlocks($, node, options, context, blockQuote)));
+      } else {
+        blocks.push(await elementToParagraph($, node, options, blockQuote));
+      }
       appendPageBreakAfterIfNeeded(blocks, node, classList);
       continue;
     }
@@ -993,17 +1149,21 @@ export async function nodesToBlocks(
       const nextContext: BlockContext = {
         inTableOfContents: context.inTableOfContents || classList.includes('table-of-contents'),
       };
-      const renderAsSingleParagraph =
+      const hasOwnStyle =
         classList.includes('confidential') ||
         classList.includes('separator') ||
         classList.includes('algorithm');
+      const renderAsSingleParagraph = hasOwnStyle && !hasList($, node);
 
-      if (!renderAsSingleParagraph && hasPageBreakBefore(node, classList)) {
+      if (!hasOwnStyle && hasPageBreakBefore(node, classList)) {
         blocks.push(createPageBreakParagraph());
       }
 
       if (renderAsSingleParagraph) {
         blocks.push(await elementToParagraph($, node, options, options.styles.styleIds.body));
+      } else if (hasOwnStyle) {
+        const { body } = options.styles.styleIds;
+        blocks.push(...(await containerToBlocks($, node, options, nextContext, body)));
       } else {
         const nested = await nodesToBlocks($, $(node).contents().toArray(), options, nextContext);
         blocks.push(...nested);
@@ -1050,7 +1210,12 @@ export async function nodesToBlocks(
     }
 
     if (tagName === 'p' || tagName === 'section' || tagName === 'article') {
-      blocks.push(await elementToParagraph($, node, options, options.styles.styleIds.body));
+      const { body } = options.styles.styleIds;
+      if (hasList($, node)) {
+        blocks.push(...(await containerToBlocks($, node, options, context, body)));
+      } else {
+        blocks.push(await elementToParagraph($, node, options, body));
+      }
       appendPageBreakAfterIfNeeded(blocks, node, classList);
       continue;
     }
@@ -1115,17 +1280,11 @@ function bulletSequence(style: BulletListStyle): string[] {
   }
 }
 
-export function createDefaultNumbering(styles?: DocxStylesPreset): INumberingOptions {
-  const orderedStyles = Object.keys(ORDERED_REFERENCES) as OrderedListStyle[];
+export function createDefaultNumbering(
+  styles?: DocxStylesPreset,
+  numbering?: DocxNumbering
+): INumberingOptions {
   const bulletStyles = Object.keys(BULLET_REFERENCES) as BulletListStyle[];
-
-  if (styles?.lists.ordered) {
-    orderedStyles.sort((left, right) => {
-      if (left === styles.lists.ordered) return -1;
-      if (right === styles.lists.ordered) return 1;
-      return 0;
-    });
-  }
 
   if (styles?.lists.bullet) {
     bulletStyles.sort((left, right) => {
@@ -1135,15 +1294,20 @@ export function createDefaultNumbering(styles?: DocxStylesPreset): INumberingOpt
     });
   }
 
-  const orderedConfigs = orderedStyles.map(style => {
-    const sequence = orderedLevelSequence(style);
+  const orderedConfigs = [...(numbering?.definitions ?? [])].map(([reference, run]) => {
+    const sequence = orderedLevelSequence(run.style);
+    const own = Math.min(run.level, LAST_LEVEL);
     return {
-      reference: ORDERED_REFERENCES[style],
+      reference,
       levels: Array.from({ length: 9 }, (_entry, level) => ({
         level,
-        format: sequence[level % sequence.length],
+        format:
+          run.explicit && level === own
+            ? ORDERED_FORMATS[run.style]
+            : sequence[level % sequence.length],
         text: `%${level + 1}.`,
         alignment: AlignmentType.LEFT,
+        ...(level === own ? { start: run.start } : {}),
       })),
     };
   });

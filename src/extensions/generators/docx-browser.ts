@@ -12,7 +12,11 @@ import {
   type IPageSizeAttributes,
 } from 'docx';
 import { adaptCssToDocxStyles } from './docx/css-style-adapter.js';
-import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
+import {
+  convertHtmlToDocxBlocks,
+  createDefaultNumbering,
+  DocxNumbering,
+} from './docx/html-to-docx.js';
 
 const PAGE_SIZES: Record<'A4' | 'Letter' | 'Legal', { width: number; height: number }> = {
   A4: { width: 11906, height: 16838 },
@@ -40,9 +44,11 @@ export async function generateDocxBuffer(
 ): Promise<Blob> {
   const stylePreset = adaptCssToDocxStyles(css);
 
+  const numbering = new DocxNumbering();
   const blocks = await convertHtmlToDocxBlocks(html, {
     styles: stylePreset,
     includeHighlighting: false,
+    numbering,
     basePath: '',
   });
 
@@ -86,7 +92,7 @@ export async function generateDocxBuffer(
     title: options.title,
     description: options.title,
     styles: stylePreset.styles,
-    numbering: createDefaultNumbering(stylePreset),
+    numbering: createDefaultNumbering(stylePreset, numbering),
     sections: [
       {
         properties: { page: { size, margin: margins } },

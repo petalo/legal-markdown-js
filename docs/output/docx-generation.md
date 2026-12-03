@@ -158,6 +158,8 @@ the one you pass) is read and its rules are turned into Word styles and numberin
   `lower-alpha`, `upper-alpha`, `lower-roman`, `upper-roman` (and the `latin`
   spellings) for ordered lists, `disc`, `circle`, `square` and `dash` for bullets,
   and `none` for no marker.
+- Every ordered list numbers on its own, from its `start`, with the `value` and the
+  `type` of the HTML. With no `type`, nested levels are `a.` and then `i.`.
 - In the review variant, the highlights are font color plus Word's highlight. Word
   has a fixed palette, so a CSS background becomes the nearest of its colors.
 

@@ -21,7 +21,12 @@ import { documentTitle } from './document-title.js';
 import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
 import { loadLogo } from './logo.js';
 import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
-import { convertHtmlToDocxBlocks, createDefaultNumbering, warnOnce } from './docx/html-to-docx.js';
+import {
+  convertHtmlToDocxBlocks,
+  createDefaultNumbering,
+  DocxNumbering,
+  warnOnce,
+} from './docx/html-to-docx.js';
 import type { DocumentScope, DocumentSource } from '../../utils/path-confinement.js';
 import type { Root } from 'mdast';
 import type { MarkdownString } from '../../types/content-formats.js';
@@ -131,7 +136,8 @@ function buildConversionOptions(
   stylePreset: DocxStylesPreset,
   includeHighlighting: boolean,
   scope: DocumentScope,
-  warned: Set<string>
+  warned: Set<string>,
+  numbering: DocxNumbering
 ) {
   return {
     styles: stylePreset,
@@ -140,6 +146,7 @@ function buildConversionOptions(
     importRoots: scope.roots,
     source: scope.source,
     warned,
+    numbering,
   };
 }
 
@@ -151,6 +158,7 @@ async function createHeader(
     includeHighlighting: boolean;
     scope: DocumentScope;
     warned: Set<string>;
+    numbering: DocxNumbering;
   }
 ): Promise<Header> {
   if (options.headerTemplate?.trim()) {
@@ -160,7 +168,8 @@ async function createHeader(
         options.stylePreset,
         options.includeHighlighting,
         options.scope,
-        options.warned
+        options.warned,
+        options.numbering
       )
     );
 
@@ -201,6 +210,7 @@ async function createFooter(options: {
   includeHighlighting: boolean;
   scope: DocumentScope;
   warned: Set<string>;
+  numbering: DocxNumbering;
 }): Promise<Footer> {
   if (options.footerTemplate?.trim()) {
     const blocks = await convertHtmlToDocxBlocks(
@@ -209,7 +219,8 @@ async function createFooter(options: {
         options.stylePreset,
         options.includeHighlighting,
         options.scope,
-        options.warned
+        options.warned,
+        options.numbering
       )
     );
     return new Footer({
@@ -294,6 +305,7 @@ export class DocxGenerator {
       source: options.source,
     };
 
+    const numbering = new DocxNumbering();
     const warned = options.warned ?? new Set<string>();
     const { data: logoData, problem } = await loadLogo(cssBundle.baseCss, {
       ...scope,
@@ -303,7 +315,7 @@ export class DocxGenerator {
 
     const blocks = await convertHtmlToDocxBlocks(
       htmlContent,
-      buildConversionOptions(stylePreset, includeHighlighting, scope, warned)
+      buildConversionOptions(stylePreset, includeHighlighting, scope, warned, numbering)
     );
 
     const header = await createHeader(logoData, {
@@ -312,6 +324,7 @@ export class DocxGenerator {
       includeHighlighting,
       scope,
       warned,
+      numbering,
     });
 
     const footer = await createFooter({
@@ -321,6 +334,7 @@ export class DocxGenerator {
       includeHighlighting,
       scope,
       warned,
+      numbering,
     });
 
     const title = documentTitle(options.title, options.metadata, '') || undefined;
@@ -328,7 +342,7 @@ export class DocxGenerator {
       title,
       description: title,
       styles: stylePreset.styles,
-      numbering: createDefaultNumbering(stylePreset),
+      numbering: createDefaultNumbering(stylePreset, numbering),
       sections: [
         {
           properties: {
