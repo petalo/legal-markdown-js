@@ -136,17 +136,11 @@ processing:
   locale: pt-BR    # Portuguese (Brazil) - 1.234.567,89 - 2 de marco de 2026
 ```
 
-If not set, defaults to the system locale detected at startup via
-`Intl.DateTimeFormat().resolvedOptions().locale`. Setting it explicitly in the
-config ensures consistent output regardless of where the document is processed.
-
-#### `processing.validationMode`
-
-| Value        | Behavior                                                     |
-| ------------ | ------------------------------------------------------------ |
-| `auto`       | Permissive for most fields, strict for known reserved fields |
-| `strict`     | Fails on any YAML type mismatch or unknown field             |
-| `permissive` | Accepts any YAML structure without errors                    |
+If not set, amounts, dates and ordinals are in English. The language of the
+machine (`LC_ALL`, `LANG`) and of the browser is never used. The `locale` of a
+document wins over this one. A tag that is not one, or of a language there is no
+data for, is an error in the configuration. In a document it is a warning and
+the output is in English.
 
 ### `pdf`
 

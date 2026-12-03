@@ -73,9 +73,9 @@ Number separators change by locale (`1,234.56` in EN vs `1.234,56` in ES/DE):
 | USD | {{formatCurrency amount "USD"}} | {{formatCurrency amount "USD" 2 "en"}} | {{formatCurrency amount "USD" 2 "es"}} | {{formatCurrency amount "USD" 2 "fr"}} | {{formatCurrency amount "USD" 2 "de"}} |
 | GBP | {{formatCurrency amount "GBP"}} | {{formatCurrency amount "GBP" 2 "en"}} | {{formatCurrency amount "GBP" 2 "es"}} | {{formatCurrency amount "GBP" 2 "fr"}} | {{formatCurrency amount "GBP" 2 "de"}} |
 
-ll. Fixed-Format Shorthands
+ll. Currency Shorthands
 
-These ignore locale completely:
+These are `formatCurrency` with a fixed currency, in the current locale:
 
 | Syntax | Output |
 | --- | --- |
@@ -91,7 +91,7 @@ These helpers respond to the \`locale\` frontmatter field:
 
 - **formatDate** - month names, day names (MMMM, MMM, dddd, ddd)
 - **ordinal** - suffix conventions (1st / 1.o / 1er / 1.)
-- **formatCurrency** - number formatting via Intl (for non-en locales)
+- **formatCurrency / formatDollar / formatEuro / formatPound** - number formatting via Intl (for non-en locales)
 
 To override globally, set \`locale:\` in the YAML frontmatter.\
 To override per-expression, pass locale as the last argument: \`\{{formatDate date "MMMM" "es"}}\`.
@@ -101,7 +101,6 @@ ll. Fixed Helpers (locale-independent)
 These helpers produce the same output regardless of locale:
 
 - **numberToWords** - always English: {{numberToWords 42}}
-- **formatDollar / formatEuro / formatPound** - fixed format
 - **formatPercent** - fixed format: {{formatPercent 0.085 1}}
 - **formatInteger** - fixed separator: {{formatInteger 1234567}}
 - **All string helpers** - capitalize, upper, lower, etc.

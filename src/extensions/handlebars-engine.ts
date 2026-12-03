@@ -18,6 +18,7 @@ import {
 } from './helpers/number-helpers.js';
 import { coreHelpers } from '../core/helpers/index.js';
 import { TemplateError } from '../errors/index.js';
+import { documentLocale } from '../utils/locale.js';
 
 // Helpers only: what belongs to one document travels in the runtime options of a render
 const handlebarsInstance = Handlebars.create();
@@ -123,13 +124,7 @@ function resolveLocaleArg(thisArg: any, localeArg: any, optionsArg?: any): strin
     return contextLocale;
   }
 
-  const rootLocale =
-    typeof options?.data?.root?.locale === 'string' ? options.data.root.locale : undefined;
-  if (rootLocale && rootLocale.trim()) {
-    return rootLocale;
-  }
-
-  return undefined;
+  return documentLocale(options?.data?.root ?? {});
 }
 
 // ============================================================================
@@ -252,30 +247,35 @@ handlebarsInstance.registerHelper(
 // EXTENSION HELPERS REGISTRATION - Number
 // ============================================================================
 
-handlebarsInstance.registerHelper(
-  'formatCurrency',
-  function (this: any, value: any, currency?: any, decimals?: any, locale?: any, options?: any) {
-    // Capture the Handlebars options before any args are nullified.
-    // The options object migrates toward the front when fewer positional args
-    // are supplied (e.g. {{formatCurrency amount}} puts options in `currency`).
-    const hbsOptions =
-      options ??
-      (isHandlebarsOptions(locale) ? locale : undefined) ??
-      (isHandlebarsOptions(decimals) ? decimals : undefined) ??
-      (isHandlebarsOptions(currency) ? currency : undefined);
-    if (isHandlebarsOptions(locale)) locale = undefined;
-    if (isHandlebarsOptions(decimals)) decimals = undefined;
-    if (isHandlebarsOptions(currency)) currency = undefined;
-    const resolvedLocale = resolveLocaleArg(this, locale, hbsOptions ?? locale ?? decimals);
-    return extensionHelpers.formatCurrency(
-      unwrapSafeString(value),
-      currency,
-      decimals,
-      resolvedLocale,
-      normalizeInputFormat(hbsOptions?.hash?.inputFormat)
-    );
-  }
-);
+function formatCurrency(
+  this: any,
+  value: any,
+  currency?: any,
+  decimals?: any,
+  locale?: any,
+  options?: any
+) {
+  // Capture the Handlebars options before any args are nullified.
+  // The options object migrates toward the front when fewer positional args
+  // are supplied (e.g. {{formatCurrency amount}} puts options in `currency`).
+  const hbsOptions =
+    options ??
+    (isHandlebarsOptions(locale) ? locale : undefined) ??
+    (isHandlebarsOptions(decimals) ? decimals : undefined) ??
+    (isHandlebarsOptions(currency) ? currency : undefined);
+  if (isHandlebarsOptions(locale)) locale = undefined;
+  if (isHandlebarsOptions(decimals)) decimals = undefined;
+  if (isHandlebarsOptions(currency)) currency = undefined;
+  const resolvedLocale = resolveLocaleArg(this, locale, hbsOptions ?? locale ?? decimals);
+  return extensionHelpers.formatCurrency(
+    unwrapSafeString(value),
+    currency,
+    decimals,
+    resolvedLocale,
+    normalizeInputFormat(hbsOptions?.hash?.inputFormat)
+  );
+}
+handlebarsInstance.registerHelper('formatCurrency', formatCurrency);
 handlebarsInstance.registerHelper(
   'formatInteger',
   function (value: any, separator?: any, options?: any) {
@@ -300,39 +300,15 @@ handlebarsInstance.registerHelper(
     );
   }
 );
-handlebarsInstance.registerHelper(
-  'formatEuro',
-  function (value: any, decimals?: any, options?: any) {
-    const safeDecimals = isHandlebarsOptions(decimals) ? undefined : decimals;
-    return extensionHelpers.formatEuro(
-      unwrapSafeString(value),
-      safeDecimals,
-      inputFormatOf(options, decimals)
-    );
-  }
-);
-handlebarsInstance.registerHelper(
-  'formatDollar',
-  function (value: any, decimals?: any, options?: any) {
-    const safeDecimals = isHandlebarsOptions(decimals) ? undefined : decimals;
-    return extensionHelpers.formatDollar(
-      unwrapSafeString(value),
-      safeDecimals,
-      inputFormatOf(options, decimals)
-    );
-  }
-);
-handlebarsInstance.registerHelper(
-  'formatPound',
-  function (value: any, decimals?: any, options?: any) {
-    const safeDecimals = isHandlebarsOptions(decimals) ? undefined : decimals;
-    return extensionHelpers.formatPound(
-      unwrapSafeString(value),
-      safeDecimals,
-      inputFormatOf(options, decimals)
-    );
-  }
-);
+for (const [name, currency] of [
+  ['formatDollar', 'USD'],
+  ['formatEuro', 'EUR'],
+  ['formatPound', 'GBP'],
+] as const) {
+  handlebarsInstance.registerHelper(name, function (this: any, value: any, ...rest: any[]) {
+    return formatCurrency.call(this, value, currency, ...rest);
+  });
+}
 handlebarsInstance.registerHelper('numberToWords', function (value: any, options?: any) {
   return extensionHelpers.numberToWords(unwrapSafeString(value), inputFormatOf(options));
 });

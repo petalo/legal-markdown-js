@@ -1,3 +1,5 @@
+import { DEFAULT_LOCALE } from '../utils/locale.js';
+
 /**
  * Canonical configuration schema for Legal Markdown runtime behavior.
  *
@@ -74,7 +76,7 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
     logicBranchHighlighting: false,
     bracketedAsPending: false,
     validationMode: 'auto',
-    locale: Intl.DateTimeFormat().resolvedOptions().locale,
+    locale: DEFAULT_LOCALE,
   },
   pdf: {
     connector: 'auto',

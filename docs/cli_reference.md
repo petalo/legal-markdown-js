@@ -817,7 +817,7 @@ processing:
   astFieldTracking: false
   logicBranchHighlighting: false
   validationMode: auto # strict | permissive | auto
-  locale: en-US
+  locale: en
 
 pdf:
   connector: auto # auto | puppeteer | system-chrome | weasyprint

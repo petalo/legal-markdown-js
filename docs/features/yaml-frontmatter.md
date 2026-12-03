@@ -116,6 +116,7 @@ whatever the import says: the header formats, `force_commands`, `date-format`, `
 
 `date-format` is the format of every date that has no format of its own, with the same names and
 patterns as `formatDate`. `locale` is the language of `MMMM` and `MMM`.
+An unknown one (`xx`, `es_ES`) is a warning, and the output is in English.
 
 ```markdown
 ---
