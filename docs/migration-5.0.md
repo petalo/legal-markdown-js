@@ -513,8 +513,10 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   `legal-field` and `data-field` spans. Code blocks are escaped. A signature line is
   `span.signature-line` also when it is alone in a line. Footnotes are in `div.footnotes`. See
   [CSS classes](output/css-classes.md).
+- An `@import` that is not alone on its line is text, with a warning.
 - In Markdown, an escaped underscore keeps its escape, and bare e-mail addresses and URLs keep their
-  form. The inline code of a title stays code. Links, images and escapes of a title are kept.
+  form; in the other outputs they are links, but an address printed by a field is text: write
+  `[{{contact.email}}](mailto:{{contact.email}})`. The inline code of a title stays code. Links, images and escapes of a title are kept.
 - The footer of a PDF with the version and the page number is printed only when the document has a
   `version`; there is no header or footer from the browser. Without a `--logo-filename` the default
   stylesheet does not ask for a logo from the network.
@@ -1202,7 +1204,7 @@ A landscape DOCX has a page wider than it is high, and a `@page` size of a style
   an option that `force_commands` replaces prints a warning. What it asks of an output that is not written is listed as ignored.
 - `--headers` with a file writes the populated source, without the `no-indent`, `no-reset` and `level-style` of 4.x, keeps the formats it already has, and an
   invalid frontmatter is an error instead of being replaced with defaults.
-- `--to-markdown` with no name writes `<name>.processed.md`, and Markdown is never written to a file
+- `--to-markdown` with no name writes `<name>.processed.md` (with `--stdout` it only prints), and Markdown is never written to a file
   named `.pdf` or `.docx`, in the CLI or in the interactive UI.
 - `init` asks before it replaces a configuration and exits with 2 with no terminal; `--yes` writes
   the defaults.

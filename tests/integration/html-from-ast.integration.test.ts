@@ -17,6 +17,7 @@ import {
   processLegalMarkdown,
 } from '../../src/index';
 import { generateHighlightPath } from '../../src/utils/file-naming';
+import { renderHtmlBody } from '../../src/core/pipeline/html-body';
 import { runCli } from '../unit/cli/helpers/run-cli-in-process.js';
 
 let dir: string;
@@ -217,7 +218,10 @@ describe('one document, with its review markup only for review (F64)', () => {
     fs.writeFileSync(path.join(dir, 'a.md'), content);
     const { exitCode } = await runCli(['a.md', 'out.HTML', '--html', '--highlight'], { dir });
     expect(exitCode).toBe(0);
-    const files = fs.readdirSync(dir).filter(name => /html$/i.test(name)).sort();
+    const files = fs
+      .readdirSync(dir)
+      .filter(name => /html$/i.test(name))
+      .sort();
     expect(files).toEqual(['out.HIGHLIGHT.html', 'out.html']);
     const [highlight, clean] = files.map(name => fs.readFileSync(path.join(dir, name), 'utf8'));
     expect(clean).not.toMatch(/data-field|legal-field|imported-value|missing-value/);
@@ -234,7 +238,12 @@ describe('one document, with its review markup only for review (F64)', () => {
   it('a branch is marked in each of its blocks, and no further', async () => {
     const { $ } = await body(content, true);
     const branch = $('[data-field="logic.branch.1"]');
-    expect(branch.map((_, element) => $(element).text()).get()).toEqual(['One two', 'Three', 'Ana', 'x']);
+    expect(branch.map((_, element) => $(element).text()).get()).toEqual([
+      'One two',
+      'Three',
+      'Ana',
+      'x',
+    ]);
     expect($('[data-field="t"]').text()).toBe('tracked');
     expect($('div > [data-field="logic.branch.2"]').text()).toBe('in');
     expect($('a span').text()).toBe('Ana');
@@ -284,7 +293,10 @@ describe('underscores (F76)', () => {
   });
 
   it('next to a value, a signature line and a reference', async () => {
-    const content = document({ v: '_v_' }, 'l. |k| a\\_b\n\n\\_a\\_ {{v}} \\_b\\_ |k| __________ \\_c');
+    const content = document(
+      { v: '_v_' },
+      'l. |k| a\\_b\n\n\\_a\\_ {{v}} \\_b\\_ |k| __________ \\_c'
+    );
     const text = '_a_ _v_ _b_ 1. __________ _c';
     expect((await body(content)).$('p').text()).toBe(text);
     expect((await body(content)).$('h1').text()).toBe('1. a_b');
@@ -305,18 +317,45 @@ describe('ordinary Markdown is not altered (F103)', () => {
     expect(await markdown(constructs, true)).toBe(constructs);
   });
 
-  it('an address in prose is not a link', async () => {
-    for (const text of [
-      'Write to a.b_c@example.com, or to (x@y.org).',
-      'a\\_b@example.com \\_x\\_',
-      '**me@example.com** and mailto:me@example.com',
-      '{{{v}}}',
+  it('an address in prose is a link that keeps its form', async () => {
+    for (const [text, ...addresses] of [
+      ['Write to a.b_c@example.com, or to (x@y.org).', 'a.b_c@example.com', 'x@y.org'],
+      ['**me@example.com** and mailto:me@example.com', 'me@example.com', 'me@example.com'],
+      ['- a@b.co\n- c@d.co, e', 'a@b.co', 'c@d.co'],
+      ['> q@q.co', 'q@q.co'],
     ]) {
-      const content = document({ v: 'q@example.com' }, text);
-      const { $ } = await body(content);
-      expect($('a')).toHaveLength(0);
+      const { $ } = await body(text);
+      const links = $('a').toArray();
+      expect(links.map(link => $(link).attr('href'))).toEqual(addresses.map(a => `mailto:${a}`));
+      expect(links.map(link => $(link).text())).toEqual(addresses);
+      expect((await markdown(text)).trim()).toBe(text);
+      expect((await markdown(text, true)).trim()).toBe(text);
+    }
+    expect((await body('l. Ask k@l.co now')).$('h1 a').attr('href')).toBe('mailto:k@l.co');
+  });
+
+  it('an address in code, in braces, in a value or that is a piece of a text is not a link', async () => {
+    for (const text of [
+      '`c@d.co`',
+      'a\n\n    c@d.co',
+      '{e@f.co} and \\{{u@v.co}}',
+      'a\\_b@example.com \\_x\\_',
+      '{{v}} x{{v}}',
+      'me@{{w}}.com {{w}}@x.com {{w}}me@x.com',
+      'señor@x.co',
+    ]) {
+      const content = document({ v: 'q@example.com', w: 'a' }, text);
+      expect((await body(content)).$('a')).toHaveLength(0);
       expect(await markdown(content)).not.toMatch(/[<[][^ ]*@|\\@/);
     }
+    // `{{{ }}}` says that the value is Markdown: an address in it is as one in the text
+    expect((await body(document({ v: 'q@e.co https://e.co' }, '{{{v}}}'))).$('a')).toHaveLength(2);
+    const unresolved = await processLegalMarkdown('{{e@f.co}}', { noMixins: true });
+    expect(renderHtmlBody(unresolved.ast)).not.toContain('<a');
+    expect((await body('[g@h.co](https://x.y)')).$('a')).toHaveLength(1);
+    const written = document({ v: 'q@example.com' }, '[{{v}}](mailto:{{v}})');
+    const link = (await body(written)).$('a');
+    expect([link.attr('href'), link.text()]).toEqual(['mailto:q@example.com', 'q@example.com']);
     expect((await body('<me@example.com>')).$('a').attr('href')).toBe('mailto:me@example.com');
   });
 
@@ -349,8 +388,7 @@ describe('a failure is told once (F74)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     const bad = 'x\n\n{{nope a}}\n';
-    const run =
-      format === 'html' ? generateHtml(bad) : generateDocx(bad, path.join(dir, 'a.docx'));
+    const run = format === 'html' ? generateHtml(bad) : generateDocx(bad, path.join(dir, 'a.docx'));
     await expect(run).rejects.toThrow('document:3: {{nope a}}');
     expect(warn).not.toHaveBeenCalled();
     expect(error).not.toHaveBeenCalled();
