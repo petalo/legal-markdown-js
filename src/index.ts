@@ -375,7 +375,8 @@ type PublicDocxGenerationOptions = LegalMarkdownOptions & {
 function writeDocx(
   result: LegalMarkdownProcessorResult,
   outputPath: string,
-  options: PublicDocxGenerationOptions
+  options: PublicDocxGenerationOptions,
+  warned?: Set<string>
 ): Promise<Buffer> {
   const { metadata } = result;
   return docxGenerator.generateDocx(result.ast, outputPath, {
@@ -392,6 +393,7 @@ function writeDocx(
     headerTemplate: options.headerTemplate,
     footerTemplate: options.footerTemplate,
     version: typeof metadata.version === 'string' ? metadata.version : undefined,
+    warned,
   });
 }
 
@@ -432,9 +434,15 @@ export async function generateDocxVersions(
 }> {
   const options = resolveWrapperOptions(content, 'docx', givenOptions);
   const result = await processForOutput(content, options);
+  const warned = new Set<string>();
   const [normal, highlighted] = await Promise.all([
-    writeDocx(result, outputPath, { ...options, includeHighlighting: false }),
-    writeDocx(result, generateHighlightPath(outputPath), { ...options, includeHighlighting: true }),
+    writeDocx(result, outputPath, { ...options, includeHighlighting: false }, warned),
+    writeDocx(
+      result,
+      generateHighlightPath(outputPath),
+      { ...options, includeHighlighting: true },
+      warned
+    ),
   ]);
 
   return { normal, highlighted };

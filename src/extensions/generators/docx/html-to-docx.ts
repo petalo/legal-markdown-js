@@ -65,6 +65,8 @@ export interface HtmlToDocxConversionOptions {
   importRoots?: readonly string[];
   /** The document, to name file and line when an image is rejected */
   source?: DocumentSource;
+  /** What has already been warned about: the variants of a document share it */
+  warned?: Set<string>;
 }
 
 function isElement(node: AnyNode): node is DomElement {
@@ -346,6 +348,13 @@ function placeholderAwareRuns(
   return runs.length ? runs : [createTextRun(text, formatting)];
 }
 
+/** Warns of something that is left out, unless `warned` already holds it. */
+export function warnOnce(problem: string, warned?: Set<string>): void {
+  if (warned?.has(problem)) return;
+  warned?.add(problem);
+  logger.warn(problem);
+}
+
 async function loadImageData(
   source: string,
   options: HtmlToDocxConversionOptions
@@ -380,7 +389,9 @@ async function loadImageData(
 
   try {
     return await fs.readFile(resolved);
-  } catch {
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    warnOnce(`Image "${source}" left out: ${reason}`, options.warned);
     return undefined;
   }
 }
