@@ -107,15 +107,39 @@ describe.each(['file', 'stdin'])('CLI from %s', via => {
     expectJson('x.json');
   });
 
-  it('the name in the document is used with a directory, and for the other format', async () => {
+  it('the name in the document is used with a directory', async () => {
     const text = doc('meta-json-output: other.json\n');
     await writes(['--export-json', ...o('d')], ['d/other.json'], text);
-    await writes(['--export-yaml', ...o('x.yaml')], ['d/other.json', 'other.json', 'x.yaml'], text);
+  });
+
+  it.each([
+    ['--export-yaml', 'meta-json-output: j.json\n', 'metadata.yaml'],
+    ['--export-json', 'meta-yaml-output: y.yaml\n', 'metadata.json'],
+    ['--export-yaml', 'meta-json-output: j.json\nmeta-yaml-output: y.yaml\n', 'y.yaml'],
+    ['--export-json', 'meta-json-output: j.json\nmeta-yaml-output: y.yaml\n', 'j.json'],
+    ['--export-json', 'meta-json-output: j.json\nmeta-yaml-output: ../../y.yaml\n', 'j.json'],
+  ])('%s writes only that format, whatever the document names (%s)', async (flag, keys, file) => {
+    await writes([flag, ...o('d')], [`d/${file}`], doc(keys));
+    fs.rmSync(dir, { recursive: true });
+    fs.mkdirSync(dir);
+    expect((await run([flag, '--html', ...o('d')], doc(keys))).exitCode).toBe(0);
+    expect(files()).toEqual([`d/${file}`, 'o.html']);
+  });
+
+  it('the library: a format asked for is the only one written', async () => {
+    const keys = 'meta-json-output: j.json\nmeta-yaml-output: y.yaml\nmeta-output-path: lib\n';
+    const result = await processLegalMarkdown(doc(keys), {
+      basePath: dir,
+      exportMetadata: true,
+      exportFormat: 'json',
+    });
+    expect(result.exportedFiles).toEqual([path.join(dir, 'lib/j.json')]);
+    expect(fs.readdirSync(path.join(dir, 'lib'))).toEqual(['j.json']);
   });
 
   it('4: the names of the document meet in one file', async () => {
     const text = doc('meta-json-output: same.out\nmeta-yaml-output: same.out\n');
-    const result = await run(['--export-json', ...o('d')], text);
+    const result = await run(['--export-json', '--export-yaml', ...o('d')], text);
     expect(result.exitCode).toBe(4);
     expect(result.stderr).toContain('same.out');
     expect(files()).toEqual([]);

@@ -175,11 +175,11 @@ describe('a value is literal text (F16)', () => {
   });
 
   it('the title of a reference has the value', async () => {
-    const { metadata } = await processLegalMarkdown(
+    const { content } = await processLegalMarkdown(
       document({ name: 'A "q" |x| `c`' }, 'l. |key| {{name}} `"`\n\nSee |key|.')
     );
-    expect(metadata._cross_references).toMatchObject([{ key: 'key' }]);
-    expect(JSON.stringify(metadata._cross_references)).not.toMatch(/[-]/);
+    expect(content).toContain('# 1. A "q" |x| \\`c\\` `"`');
+    expect(content).not.toMatch(/[-]/);
   });
 });
 

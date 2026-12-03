@@ -139,14 +139,12 @@ describe('a reference prints the prefix of its header (F13)', () => {
     expect(result.warnings).toEqual(['The reference |a| prints nothing: its header has no number']);
   });
 
-  it('the metadata have the same prefix', async () => {
+  it('are counted, and leave the metadata alone', async () => {
     const body = 'l. A\n\nl. |b| B {{x}} `c` |d|\n\nll. |d| D';
-    const { metadata, stats } = await processLegalMarkdown(document({ x: '|b|' }, body));
+    const { content, metadata, stats } = await processLegalMarkdown(document({ x: '|b|' }, body));
     expect(stats.crossReferencesFound).toBe(2);
-    expect(metadata._cross_references).toEqual([
-      { key: 'b', sectionNumber: '2.', sectionText: '2. B |b| c 1.' },
-      { key: 'd', sectionNumber: '1.', sectionText: '1. D' },
-    ]);
+    expect(content).toContain('2. B |b| `c` 1.');
+    expect(Object.keys(metadata)).not.toContain('_cross_references');
   });
 
   it('in DOCX', async () => {

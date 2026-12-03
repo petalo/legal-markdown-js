@@ -32,10 +32,7 @@ ll. Terms and Conditions`;
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
       expect(result).toContain('level-3: "%n."'); // Inferred missing level
-      expect(result).toContain('# Properties');
-      expect(result).toContain('no-indent: ""');
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should create YAML front matter when none exists', async () => {
@@ -55,7 +52,7 @@ lll. Payment Terms`;
       expect(result).toContain('level-1: "%n."');
       expect(result).toContain('level-2: "%n."');
       expect(result).toContain('level-3: "%n."');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
       expect(result).toContain('---\n\nl. Introduction');
     });
 
@@ -84,8 +81,7 @@ l. Main Content`;
       expect(result).toContain('title: "Contract Document"');
       expect(result).toContain('version: 2.1');
       expect(result).toContain('custom-property: "custom value"');
-      expect(result).toContain('# Properties');
-      expect(result).toContain('no-indent: ""');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should handle all 9 header levels', async () => {
@@ -136,10 +132,7 @@ l. Introduction`;
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
       expect(result).toContain('\nlevel-3: 1.\n'); // kept as written
-      expect(result).toMatch(/# Properties\s*\n/);
-      expect(result).toContain('no-indent: ""');
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should handle complex no-indent patterns like 30.block_all_leader_types', async () => {
@@ -168,12 +161,10 @@ l. Content`;
       expect(result).not.toContain('# Structured Headers'); // every level is defined
       expect(result).toContain('level-1: "Article (1)"');
       expect(result).toContain('level-9: "(I)"');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-reset|level-style/);
       expect(result).toContain(
         'no-indent: "l., ll., lll., llll., lllll., lllll., lllllll., llllllll., lllllllll."'
       );
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
     });
   });
 
@@ -201,7 +192,7 @@ Today: @today`;
 
       // But YAML should be enhanced
       expect(result).toContain('# Structured Headers');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should work with documents that have no YAML front matter', async () => {
@@ -223,7 +214,7 @@ Content continues here.`;
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "%n."');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
       expect(result).toContain('---\n\nThis is a legal document.');
       expect(result).toContain('Content continues here.');
     });
@@ -258,7 +249,7 @@ l. Content`;
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "%n."');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
   });
 });

@@ -158,12 +158,12 @@ export interface LegalMarkdownOptions {
   enableFieldTrackingInMarkdown?: boolean;
 
   /**
-   * Use AST-first field tracking pipeline between Phase 2 and Phase 3
+   * With field tracking, let the branches of the conditions be marked. Default: `true`
    */
   astFieldTracking?: boolean;
 
   /**
-   * Highlight winner branch content for conditional blocks
+   * With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true`
    */
   logicBranchHighlighting?: boolean;
 
@@ -302,12 +302,12 @@ export interface HeaderOptions {
   enableFieldTrackingInMarkdown?: boolean;
 
   /**
-   * Use AST-first field tracking pipeline between Phase 2 and Phase 3
+   * With field tracking, let the branches of the conditions be marked. Default: `true`
    */
   astFieldTracking?: boolean;
 
   /**
-   * Highlight winner branch content for conditional blocks
+   * With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true`
    */
   logicBranchHighlighting?: boolean;
 }

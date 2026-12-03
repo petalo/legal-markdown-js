@@ -18,7 +18,7 @@ legal_md main-contract.md output/merged-contract.md
 # 2. The merged metadata, exported. The names of the files come from the
 #    meta-yaml-output and meta-json-output keys of main-contract.md.
 echo "  2. Exporting the merged metadata..."
-legal_md main-contract.md --export-json > /dev/null
+legal_md main-contract.md --export-json --export-yaml > /dev/null
 
 # 3. Without the merge, the imported files add text but no metadata.
 echo "  3. Processing main-contract.md without frontmatter merging (comparison)..."

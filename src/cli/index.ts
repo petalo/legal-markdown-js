@@ -290,14 +290,19 @@ program
   .option('-g, --global', 'Write to global config (~/.config/legal-md/config.yaml)')
   .option('-y, --yes', 'Write the current values as defaults without asking (no terminal needed)')
   .action(async options => {
-    const result = await runInit(options, {
-      isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
-      getProjectConfigPath,
-      getGlobalConfigPath,
-      writeConfigFile,
-    });
-    if (result.exitCode !== 0) {
-      process.exit(result.exitCode);
+    let exitCode: number;
+    try {
+      ({ exitCode } = await runInit(options, {
+        isTTY: Boolean(process.stdin.isTTY && process.stdout.isTTY),
+        getProjectConfigPath,
+        getGlobalConfigPath,
+        writeConfigFile,
+      }));
+    } catch (error) {
+      return fail(error);
+    }
+    if (exitCode !== 0) {
+      process.exit(exitCode);
     }
   });
 
@@ -474,8 +479,14 @@ program
   )
   .option('-d, --debug', 'Enable debug mode (prints the stack trace of an error)')
   .option('--enable-field-tracking', 'Add field tracking spans to markdown output')
-  .option('--ast-field-tracking', 'Use AST-first field tracking route (Phase 2 tokens -> Phase 3)')
-  .option('--logic-branch-highlighting', 'Annotate winner branches for conditional blocks')
+  .option(
+    '--ast-field-tracking',
+    'With field tracking, let the branches be marked (the default; overrides processing.astFieldTracking)'
+  )
+  .option(
+    '--logic-branch-highlighting',
+    'With field tracking, mark the branch each condition prints (the default; overrides processing.logicBranchHighlighting)'
+  )
   .optionsGroup('Imports and frontmatter:')
   .option(
     '--import-root <dir>',
@@ -492,6 +503,7 @@ program
   .optionsGroup('AI docs:')
   .option('--llms-txt', 'Print bundled llms.txt for AI agents')
   .action(async (input, output, options) => {
+    let service: CliService | undefined;
     try {
       if (options.sandbox === false) {
         // Read by both PDF generators when they launch Chrome
@@ -520,10 +532,8 @@ program
       if (options.stdin) {
         assertStdinArguments(input, output, options);
         // With --stdin the single positional is the output
-        await new CliService(cliOptionsFrom(options)).processStdin(
-          await readStdin(),
-          options.stdout ? undefined : input
-        );
+        service = new CliService(cliOptionsFrom(options));
+        await service.processStdin(await readStdin(), options.stdout ? undefined : input);
         return;
       }
 
@@ -534,12 +544,10 @@ program
         );
       }
 
-      await new CliService(cliOptionsFrom(options)).processFile(
-        input,
-        options.stdout ? undefined : output
-      );
+      service = new CliService(cliOptionsFrom(options));
+      await service.processFile(input, options.stdout ? undefined : output);
     } catch (error) {
-      fail(withInputDirHint(error, input), options.debug);
+      fail(withInputDirHint(error, input), options.debug || service?.debug);
     }
   });
 
@@ -561,7 +569,7 @@ program.addHelpText(
   `Exit codes:
   0  success (there may be warnings)
   1  general error
-  2  invalid arguments or options
+  2  invalid arguments or options, or an invalid configuration
   3  input not found, unreadable, unsupported (.tex, .rst) or outside the allowed directories
      (document, import, image, stylesheet)
   4  output or metadata export cannot be written, is outside the allowed directories, or would

@@ -422,6 +422,22 @@ export class InputReadError extends LegalMarkdownError {
 }
 
 /**
+ * Error thrown when a configuration cannot be used: a file that cannot be read or
+ * a value that is not valid. The CLI treats it as any other usage error.
+ *
+ * @example
+ * ```typescript
+ * throw new ConfigurationError('Invalid legal-md configuration: pdf.format must be A4 or Letter');
+ * ```
+ */
+export class ConfigurationError extends LegalMarkdownError {
+  constructor(message: string, options?: ErrorOptions) {
+    super(message, 'USAGE_ERROR', undefined, options);
+    this.name = 'ConfigurationError';
+  }
+}
+
+/**
  * Error thrown when the input is of a format that cannot be processed.
  *
  * @example

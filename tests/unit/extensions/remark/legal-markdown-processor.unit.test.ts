@@ -67,8 +67,7 @@ This content should not be processed.
       const result = await processLegalMarkdown('');
 
       expect(result.content).toBe('');
-      // Metadata may contain internal fields like _cross_references
-      expect(result.metadata._cross_references).toEqual([]);
+      expect(result.metadata).toEqual({});
       expect(result.stats.crossReferencesFound).toBe(0);
       expect(result.stats.fieldsTracked).toBe(0);
     });
@@ -94,9 +93,7 @@ As specified in |payment|, all payments must be made promptly.
       });
 
       // Check that cross-references were processed
-      expect(result.metadata['_cross_references']).toBeDefined();
-      expect(result.metadata['_cross_references']).toHaveLength(1);
-      expect(result.metadata['_cross_references'][0].key).toBe('payment');
+      expect(result.metadata).not.toHaveProperty('_cross_references');
 
       // Check statistics
       expect(result.stats.crossReferencesFound).toBe(1);
@@ -127,9 +124,7 @@ As specified in |payment|, all payments must be made promptly.
       });
 
       // Check that cross-references were processed
-      expect(result.metadata['_cross_references']).toBeDefined();
-      expect(result.metadata['_cross_references']).toHaveLength(1);
-      expect(result.metadata['_cross_references'][0].key).toBe('payment');
+      expect(result.metadata).not.toHaveProperty('_cross_references');
 
       // Check statistics
       expect(result.stats.crossReferencesFound).toBe(1);
@@ -262,7 +257,7 @@ As per |payment|, {{client_name}} must pay promptly.
 
       // Cross-references should be processed
       expect(result.stats.crossReferencesFound).toBe(1);
-      expect(result.metadata['_cross_references']).toHaveLength(1);
+      expect(result.metadata).not.toHaveProperty('_cross_references');
 
       // Fields should be tracked (client_name appears twice + cross-references)
       expect(result.stats.fieldsTracked).toBeGreaterThanOrEqual(2);

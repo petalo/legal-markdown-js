@@ -5,6 +5,7 @@ import path from 'node:path';
 import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema.js';
 import { getRuntimeConfig, setRuntimeConfig } from './runtime.js';
 import { logger } from '../utils/logger.js';
+import { ConfigurationError } from '../errors/index.js';
 import { hasFileSystem } from '../utils/runtime-environment.js';
 
 type ConfigPrimitive = string | number | boolean | null | undefined;
@@ -34,6 +35,44 @@ const DATA_PLACES = SEARCH_PLACES.filter(place => !EXECUTABLE_PLACES.includes(pl
 export interface ProjectConfigFile {
   filepath: string;
   config: Record<string, unknown>;
+}
+
+/** The error of a configuration file that cannot be read, with the file and what to do. */
+function unreadable(error: unknown, file?: string): ConfigurationError {
+  const { message, filepath } = error as { message?: string; filepath?: string };
+  const source = filepath ?? file;
+  if (
+    source?.endsWith('.ts') &&
+    /Cannot find (?:package|module) 'typescript'/.test(message ?? '')
+  ) {
+    return new ConfigurationError(
+      `${source} needs the typescript package, which is not installed. Install it next to legal-md (npm install typescript, with -g for a global legal-md), or write the configuration as legalmd.config.js or .legalmdrc.yaml`,
+      { cause: error }
+    );
+  }
+  return new ConfigurationError(
+    `Cannot read the legal-md configuration${source ? ` ${source}` : ''}: ${message ?? String(error)}`,
+    { cause: error }
+  );
+}
+
+/** What a file holds has to be a set of settings. */
+function assertSettings(config: unknown, file: string): void {
+  if (isObject(config)) return;
+  throw new ConfigurationError(
+    `Invalid legal-md configuration: ${file} must hold settings, such as "pdf: { format: Letter }"`
+  );
+}
+
+async function searchIn(dir: string, searchPlaces: string[]): Promise<ProjectConfigFile | null> {
+  let found: Awaited<ReturnType<ReturnType<typeof cosmiconfig>['search']>>;
+  try {
+    found = await cosmiconfig(MODULE_NAME, { searchPlaces }).search(dir);
+  } catch (error) {
+    throw unreadable(error);
+  }
+  if (found) assertSettings(found.config, found.filepath);
+  return found as ProjectConfigFile | null;
 }
 
 let cachedConfig: LegalMdConfig | null = null;
@@ -129,17 +168,16 @@ function parentDirs(start: string): string[] {
  * Configuration files that are code (`legalmd.config.js`/`.ts`) only count in
  * the current directory: being somewhere below a file is not a reason to run it.
  *
- * @throws When a configuration file cannot be parsed
+ * @throws {ConfigurationError} When a configuration file cannot be read
  */
 export async function findProjectConfig(): Promise<ProjectConfigFile | null> {
   const cwd = process.cwd();
-  const here = await cosmiconfig(MODULE_NAME, { searchPlaces: SEARCH_PLACES }).search(cwd);
-  if (here) return here as ProjectConfigFile;
+  const here = await searchIn(cwd, SEARCH_PLACES);
+  if (here) return here;
 
-  const explorer = cosmiconfig(MODULE_NAME, { searchPlaces: DATA_PLACES });
   for (const dir of parentDirs(cwd)) {
-    const found = await explorer.search(dir);
-    if (found) return found as ProjectConfigFile;
+    const found = await searchIn(dir, DATA_PLACES);
+    if (found) return found;
 
     const code = EXECUTABLE_PLACES.map(place => path.join(dir, place)).find(f => fs.existsSync(f));
     if (code) {
@@ -181,7 +219,7 @@ function rebasePaths(config: PartialDeep<LegalMdConfig>, dir: string): PartialDe
  * then validates and caches the merged result.
  *
  * @returns Promise resolving to validated runtime configuration.
- * @throws {Error} When discovered configuration fails schema validation.
+ * @throws {ConfigurationError} When a configuration file cannot be read or holds an invalid value.
  * @example
  * ```ts
  * import { loadConfig } from './config';
@@ -205,8 +243,14 @@ export async function loadConfig(): Promise<LegalMdConfig> {
   let projectConfig: PartialDeep<LegalMdConfig> = {};
 
   if (fs.existsSync(globalConfigPath)) {
-    const globalResult = await cosmiconfig(MODULE_NAME).load(globalConfigPath);
-    globalConfig = (globalResult?.config ?? {}) as PartialDeep<LegalMdConfig>;
+    let loaded: unknown;
+    try {
+      loaded = (await cosmiconfig(MODULE_NAME).load(globalConfigPath))?.config ?? {};
+    } catch (error) {
+      throw unreadable(error, globalConfigPath);
+    }
+    assertSettings(loaded, globalConfigPath);
+    globalConfig = loaded as PartialDeep<LegalMdConfig>;
   }
 
   const projectFile = await findProjectConfig();

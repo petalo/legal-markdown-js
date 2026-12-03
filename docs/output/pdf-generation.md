@@ -158,6 +158,11 @@ pdf:
 The margins above are the defaults. `legal-md config show` lists the values in
 use.
 
+A `@page` rule with a `margin` in a stylesheet of yours wins over `pdf.margin` with
+`puppeteer` and `weasyprint`. Its `size` does not: the size and the orientation are
+those of `--format` and `--landscape`. The default stylesheet has no `@page` rule: an
+HTML printed from a browser takes the paper and the margins of the print dialog.
+
 ## Header, footer and logo
 
 What a PDF carries depends on how you make it.
@@ -271,7 +276,8 @@ const { normal, highlighted } = await generatePdfVersions(content, 'contract.pdf
 | `highlightCssPath`    | string                                                       | the review stylesheet   | Replaces the review stylesheet          |
 | `includeHighlighting` | boolean                                                      | `false`                 | The review variant (`generatePdf` only) |
 
-The function returns the PDF as a `Buffer` and writes it to `outputPath`. All the
+The function returns the PDF as a `Buffer` and writes it to `outputPath`, whose
+directory is created. All the
 `processLegalMarkdown` options are accepted too. `'Legal'` works with the API; the
 command line accepts `A4` and `Letter`.
 

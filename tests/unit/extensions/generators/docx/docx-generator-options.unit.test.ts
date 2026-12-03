@@ -73,7 +73,7 @@ describe('page setup', () => {
     expect(sizes.A4.w).not.toBe(sizes.Letter.w);
   });
 
-  it('marks landscape pages with the landscape orientation', async () => {
+  it('turns landscape pages: the width is the long side', async () => {
     const portrait = pageSize(
       await (await generate('<p>x</p>', { format: 'Letter' })).part('word/document.xml')
     );
@@ -85,8 +85,7 @@ describe('page setup', () => {
 
     expect(portrait.landscape).toBe(false);
     expect(landscape.landscape).toBe(true);
-    // Not asserted: the page dimensions. Today the document keeps portrait
-    // width/height together with orient="landscape" (reported separately).
+    expect([landscape.w, landscape.h]).toEqual([portrait.h, portrait.w]);
   });
 
   it('converts margin units to twips', async () => {

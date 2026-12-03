@@ -4,7 +4,7 @@ import * as fsp from 'fs/promises';
 import { execFile } from 'child_process';
 import { pathToFileURL } from 'url';
 import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
-import { buildPageCss } from './page-footer.js';
+import { buildPageCss, withPageCss } from './page-footer.js';
 import { runRenderProcess } from './run-process.js';
 import { pngSize } from '../logo.js';
 import { logger } from '../../../utils/logger.js';
@@ -134,16 +134,6 @@ export class SystemChromeConnector implements PdfConnector {
     return Boolean(await this.detectExecutablePath());
   }
 
-  private withPageCss(html: string, options: PdfOptions): string {
-    const pageCss = buildPageCss(options);
-
-    if (html.includes('</head>')) {
-      return html.replace('</head>', `<style>${pageCss}</style></head>`);
-    }
-
-    return `<html><head><style>${pageCss}</style></head><body>${html}</body></html>`;
-  }
-
   async generatePdf(html: string, outputPath: string, options: PdfOptions): Promise<void> {
     const executablePath = await this.detectExecutablePath();
     if (!executablePath) {
@@ -155,7 +145,10 @@ export class SystemChromeConnector implements PdfConnector {
 
     // The document and the browser profile live in a directory only this run can read.
     await withPrivateTempDir(async tempDir => {
-      const tempHtmlPath = await tempDir.writeFile('input.html', this.withPageCss(html, options));
+      const tempHtmlPath = await tempDir.writeFile(
+        'input.html',
+        withPageCss(html, buildPageCss(options))
+      );
 
       // Chrome writes inside the private directory; only a whole PDF is copied to the target.
       const renderedPath = tempDir.resolve('output.pdf');

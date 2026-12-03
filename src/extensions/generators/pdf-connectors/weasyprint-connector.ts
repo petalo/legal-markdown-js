@@ -2,7 +2,7 @@ import * as fsp from 'fs/promises';
 import * as path from 'path';
 import { execFile } from 'child_process';
 import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
-import { buildPageCss } from './page-footer.js';
+import { withPageDefaults } from './page-footer.js';
 import { runRenderProcess } from './run-process.js';
 import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
@@ -54,17 +54,11 @@ export class WeasyprintConnector implements PdfConnector {
     await fsp.mkdir(path.dirname(outputPath), { recursive: true });
 
     await withPrivateTempDir(async tempDir => {
-      const tempHtmlPath = await tempDir.writeFile('input.html', html);
-      const tempCssPath = await tempDir.writeFile('print.css', buildPageCss(options));
+      // In the document: a stylesheet of the command line is a user stylesheet, and the
+      // ones of the document win over it
+      const tempHtmlPath = await tempDir.writeFile('input.html', withPageDefaults(html, options));
 
-      const args = [
-        '--media-type',
-        'print',
-        '--stylesheet',
-        tempCssPath,
-        tempHtmlPath,
-        path.resolve(outputPath),
-      ];
+      const args = ['--media-type', 'print', tempHtmlPath, path.resolve(outputPath)];
 
       await runRenderProcess(executablePath, args, {
         label: 'weasyprint',

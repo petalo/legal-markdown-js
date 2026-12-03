@@ -37,7 +37,7 @@ result: { content, metadata, ast, fieldReport, warnings, unresolvedFields, ... }
    |-- HTML Document tab:  wrapHtmlDocument(body, css, title)
 ```
 
-The pipeline returns both the Markdown and the tree. **The HTML is made from the tree**, with `renderHtmlBody`, the function that `legal-md --html` uses, so the preview shows the HTML the CLI writes. The Markdown is never converted to HTML again in the browser. `highlight` follows the field tracking switch.
+The pipeline returns both the Markdown and the tree. **The HTML is made from the tree**, with `renderHtmlBody`, the function that `legal-md --html` uses, so the preview shows the HTML the CLI writes. The Markdown is never converted to HTML again in the browser. `highlight` follows the field tracking switch. The Markdown has its spans in the text, so the switch processes again what is on screen, with the options of the last run.
 
 ## Browser Bundle
 

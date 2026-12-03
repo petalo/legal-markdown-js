@@ -118,6 +118,9 @@ interface StringTransformationResult {
   /** Fields and helper calls without a value, in order of appearance */
   unresolvedFields: string[];
 
+  /** Paths of the fields the template reads, printed or not, with `*` for any item of a loop */
+  fieldReads: string[][];
+
   /** Non-fatal problems of the optional clauses, one per place */
   warnings: string[];
 }
@@ -173,6 +176,7 @@ export async function applyStringTransformations(
   const values = new ValueTable(literals.valueAlphabet);
   const template = markDefinitions(translated.content, literals.mark, values);
   const unresolved = new Set<string>();
+  const reads = new Map<string, string[]>();
   const droppedValues = new Set<number>();
 
   // With `noFields` only the clauses use the template engine, and nothing else in it
@@ -181,6 +185,7 @@ export async function applyStringTransformations(
       metadata,
       values,
       tracker: options.fieldTracker,
+      onRead: path => reads.set(path.join('.'), path),
       onUnresolved: name => unresolved.add(name),
       onClause: (clause, value) => {
         if (translated.clauses[clause]?.key !== undefined && isNotYesOrNo(value)) {
@@ -228,6 +233,7 @@ export async function applyStringTransformations(
     literals,
     values,
     unresolvedFields: [...unresolved],
+    fieldReads: [...reads.values()],
     // An import can repeat a place
     warnings: [
       ...new Set([

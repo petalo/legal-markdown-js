@@ -80,10 +80,7 @@ function resolveWrapperOptions<T extends ProcessingOptions>(
   const force = given.honorForceCommands
     ? readForceCommands(parseYamlFrontMatter(content, source.name).metadata ?? {})
     : null;
-  const ignored = force && describeIgnoredCommands(force.ignored);
-  if (ignored) logger.warn(ignored);
-
-  const { options, overridden } = resolveOptions<T>({
+  const { options, unused, overridden } = resolveOptions<T>({
     given: { ...given, source, [format]: true },
     commands: force
       ? {
@@ -95,6 +92,8 @@ function resolveWrapperOptions<T extends ProcessingOptions>(
         }
       : undefined,
   });
+  const ignored = force && describeIgnoredCommands([...force.ignored, ...unused]);
+  if (ignored) logger.warn(ignored);
   for (const message of overridden) logger.warn(message);
   return {
     ...options,

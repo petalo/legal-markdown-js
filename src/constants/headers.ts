@@ -49,15 +49,3 @@ export const DEFAULT_HEADER_PATTERNS = {
   'level-8': '%n.',
   'level-9': '%n.',
 } as const;
-
-/**
- * Default properties configuration for YAML auto-population
- *
- * These properties control processing behavior and are added to the Properties
- * section of the YAML front matter when using auto-population.
- */
-export const DEFAULT_PROPERTIES = {
-  'no-indent': '',
-  'no-reset': '',
-  'level-style': '',
-} as const;

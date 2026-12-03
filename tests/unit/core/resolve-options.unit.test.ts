@@ -45,6 +45,7 @@ describe('precedence', () => {
     expect(resolveOptions({ given: { title: 'T' } })).toEqual({
       options: { title: 'T' },
       applied: [],
+      unused: [],
       overridden: [],
     });
   });
@@ -74,14 +75,31 @@ describe('configuration defaults', () => {
     ).toMatchObject({ astFieldTracking: true, logicBranchHighlighting: true });
   });
 
-  it('a false tracking key is "not set": highlighting still tracks', () => {
+  it('a false enableFieldTracking is "not set" for highlighting, which still tracks', () => {
     const { options } = resolveOptions({
       given: { html: true, highlight: true },
       config: config(),
     });
 
     expect(options.enableFieldTracking).toBe(true);
-    expect(options).not.toHaveProperty('astFieldTracking');
+  });
+
+  it('the branch options: the caller, then the document of force_commands, over the configuration', () => {
+    const off = config({ astFieldTracking: false, logicBranchHighlighting: false });
+    const of = (sources: Omit<Parameters<typeof resolveOptions>[0], 'config'>, cfg = off) => {
+      const { astFieldTracking, logicBranchHighlighting } = resolveOptions({
+        ...sources,
+        config: cfg,
+      }).options;
+      return [astFieldTracking, logicBranchHighlighting];
+    };
+
+    expect(of({ given: {} }, config())).toEqual([true, true]);
+    expect(of({ given: {} })).toEqual([false, false]);
+    expect(of({ given: { logicBranchHighlighting: true } })).toEqual([true, true]);
+    expect(of({ given: {}, commands: { logicBranchHighlighting: true } })).toEqual([true, true]);
+    expect(of({ given: { astFieldTracking: true } })).toEqual([true, false]);
+    expect(of({ given: { astFieldTracking: false } }, config())).toEqual([false, true]);
   });
 });
 
@@ -106,6 +124,15 @@ describe('what counts as applied', () => {
     expect(
       resolveOptions({ given: {}, commands: { ...commands, docx: true } }).applied
     ).toHaveLength(7);
+  });
+
+  it('what is about an output that is not written is unused', () => {
+    const unused = (given: object) => resolveOptions({ given, commands }).unused;
+    const paged = ['--format (no PDF or DOCX output)', '--landscape (no PDF or DOCX output)'];
+    const formatted = ['--css', '--title'].map(flag => `${flag} (no HTML, PDF or DOCX output)`);
+    expect(unused({})).toEqual([...formatted, ...paged]);
+    expect(unused({ html: true })).toEqual(paged);
+    expect(unused({ docx: true })).toEqual([]);
   });
 
   it('an output path of the command line wins over --output-name; stdout has no name', () => {

@@ -108,7 +108,8 @@ and unless you give a file in `--output-path`, and replace files that exist ther
 `legal-md` looks for its configuration in the current directory and then in its
 parents, up to the home directory, and loads the first one it finds: the
 `legalmd` key of `package.json`, `.legalmdrc`, `.legalmdrc.yaml`,
-`.legalmdrc.json`, `legalmd.config.js` or `legalmd.config.ts`. The last two are
+`.legalmdrc.json`, `legalmd.config.js` or `legalmd.config.ts` (with the
+`typescript` package installed). The last two are
 programs, and they run with your permissions before the document is read; they
 are only read from the current directory, never from a parent.
 

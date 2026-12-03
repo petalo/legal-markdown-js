@@ -16,7 +16,7 @@ import {
 
 describe('YAML Auto-Population', () => {
   describe('autoPopulateYamlFrontMatter', () => {
-    it('should add Properties section to existing YAML', () => {
+    it('should add to existing YAML only the levels it does not define', () => {
       const input = `---
 level-1: "Article 1."
 level-2: "Section 1."
@@ -30,10 +30,7 @@ ll. Terms`;
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
-      expect(result).toContain('# Properties');
-      expect(result).toContain('no-indent: ""');
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should infer missing header levels', () => {
@@ -62,7 +59,7 @@ ll. Terms and Conditions`;
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "%n."');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
       expect(result.endsWith('l. Introduction\nll. Terms and Conditions')).toBe(true);
     });
 
@@ -95,23 +92,7 @@ content`;
 
       expect(result).toContain('no-indent: "l., ll."');
       expect(result).toContain('custom-property: "custom value"');
-      expect(result).toContain('no-reset: ""'); // Should add missing properties
-    });
-
-    it('should skip Properties section when requested', () => {
-      const input = `---
-level-1: "Article 1."
----
-
-content`;
-
-      const result = autoPopulateYamlFrontMatter(input, {
-        includeProperties: false,
-      });
-
-      expect(result).toContain('# Structured Headers');
-      expect(result).not.toContain('# Properties');
-      expect(result).not.toContain('no-indent:');
+      expect(result).not.toMatch(/# Properties|no-reset|level-style/);
     });
   });
 
@@ -232,10 +213,7 @@ ll. Terms`;
       expect(result).toContain('level-2: "Section 1."');
       expect(result).toContain('\nlevel-3: 1.\n');
       expect(result).toContain('level-4: "%n."');
-      expect(result).toContain('# Properties');
-      expect(result).toContain('no-indent: ""');
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should handle complex header structure', () => {
@@ -262,12 +240,10 @@ ll. Second`;
       expect(result).not.toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article (1)"');
       expect(result).toContain('level-9: "(I)"');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-reset|level-style/);
       expect(result).toContain(
         'no-indent: "l., ll., lll., llll., lllll., lllll., lllllll., llllllll., lllllllll."'
       );
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
     });
   });
 });

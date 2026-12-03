@@ -13,7 +13,7 @@ export const ExitCode = {
   OK: 0,
   /** Unclassified error */
   GENERAL: 1,
-  /** Invalid arguments or options */
+  /** Invalid arguments or options, or an invalid configuration */
   USAGE: 2,
   /** Input not found or unreadable */
   INPUT: 3,

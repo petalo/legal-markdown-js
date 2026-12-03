@@ -53,7 +53,7 @@ legal-md main-contract.md output/merged-contract.md
 
 # Export the merged metadata (the files are named by meta-json-output and
 # meta-yaml-output in main-contract.md)
-legal-md main-contract.md --export-json
+legal-md main-contract.md --export-json --export-yaml
 
 # Disable frontmatter merging (comparison)
 legal-md main-contract.md output/no-merge.md --disable-frontmatter-merge

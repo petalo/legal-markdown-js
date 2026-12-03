@@ -44,6 +44,8 @@ export interface ResolvedOptions<T extends ProcessingOptions = ProcessingOptions
   options: T;
   /** The flags of `commands` that change something in this run */
   applied: string[];
+  /** The flags of `commands` about an output that this run does not write, with the reason */
+  unused: string[];
   /** One message for each option of the caller that `commands` replaces */
   overridden: string[];
 }
@@ -77,6 +79,24 @@ function applicableCommands(
         value !== undefined && (hasConsumer[key as keyof ParsedCommands] ?? true) === true
     )
   );
+}
+
+/** What the commands about an output ask of it. */
+const NEEDED_OUTPUT: Partial<Record<CommandKey, string>> = {
+  css: 'no HTML, PDF or DOCX output',
+  title: 'no HTML, PDF or DOCX output',
+  format: 'no PDF or DOCX output',
+  landscape: 'no PDF or DOCX output',
+};
+
+/** The commands that would be lost without a word. A name has nothing to lose. */
+function describeUnused(commands: ParsedCommands, applicable: Partial<ParsedCommands>): string[] {
+  return Object.entries(commands).flatMap(([name, value]) => {
+    const key = name as CommandKey;
+    const reason = NEEDED_OUTPUT[key];
+    const isLost = value !== undefined && reason && applicable[key] === undefined;
+    return isLost ? [`${COMMAND_FLAGS[key]} (${reason})`] : [];
+  });
 }
 
 /** A value for a message: the document's cannot add lines or control the terminal. */
@@ -131,6 +151,9 @@ export function resolveOptions<T extends ProcessingOptions>({
   // The stylesheet of a document is confined to its roots; the caller's is not
   const options: ProcessingOptions = { ...given, ...rest, ...(css && { documentCss: css }) };
 
+  // Asking for the branches is asking for what they need
+  if (options.logicBranchHighlighting) options.astFieldTracking ??= true;
+
   if (config) {
     const { processing, pdf } = config;
     // Highlighting is a variant of the formatted outputs: it is not a reason to
@@ -140,10 +163,8 @@ export function resolveOptions<T extends ProcessingOptions>({
       options.enableFieldTracking ??= true;
       options.enableFieldTrackingInMarkdown ??= true;
     }
-    // A `false` in the configuration is "not set", not a reason to turn off what
-    // field tracking brings along
-    if (processing.astFieldTracking) options.astFieldTracking ??= true;
-    if (processing.logicBranchHighlighting) options.logicBranchHighlighting ??= true;
+    options.astFieldTracking ??= processing.astFieldTracking;
+    options.logicBranchHighlighting ??= processing.logicBranchHighlighting;
     if (processing.bracketedAsPending) options.bracketedAsPending ??= true;
     options.format ??= pdf.format;
     options.pdfConnector ??= pdf.connector;
@@ -158,13 +179,12 @@ export function resolveOptions<T extends ProcessingOptions>({
   }
   if (options.enableFieldTrackingInMarkdown) {
     options.enableFieldTracking = true;
-    options.astFieldTracking ??= true;
-    options.logicBranchHighlighting ??= true;
   }
 
   return {
     options: options as T,
     applied: Object.keys(applicable).map(key => COMMAND_FLAGS[key as keyof ParsedCommands]),
+    unused: describeUnused(commands, applicable),
     overridden: describeOverridden(applicable, { ...given, ...chosen }),
   };
 }

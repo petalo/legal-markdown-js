@@ -4,8 +4,7 @@
  * GitHub Flavored Markdown, where:
  *
  * - a long run of underscores is a line to sign on, and never emphasis;
- * - an e-mail address in prose is text, and a URL in prose is a link that keeps
- *   the way it was written;
+ * - an e-mail address or a URL in prose is a link that keeps the way it was written;
  * - the text remembers which of its underscores were escaped.
  *
  * @module core/pipeline/markdown-syntax
@@ -68,13 +67,23 @@ const fromMarkdown: FromMarkdown = {
       this.config.exit.data.call(this, token);
     },
   },
-  transforms: [plainAddresses],
+  transforms: [plainPieces],
 };
 
-/** Turns the e-mail addresses of the prose back into text. */
-function plainAddresses(tree: Root): void {
+/** The end of a word, or a value that is printed there: the address is a piece of something else. */
+const JOINED_BEFORE = /[\p{L}\p{N}\p{Co}_.+-]$/u;
+
+/** Whether an address is inside braces, or is a piece of a longer text. */
+function isPiece(before: string): boolean {
+  return JOINED_BEFORE.test(before) || before.lastIndexOf('{') > before.lastIndexOf('}');
+}
+
+/** Turns what only looks like an e-mail address back into text. */
+function plainPieces(tree: Root): void {
   visit(tree, 'link', (node: LiteralLink, index, parent) => {
     if (!node.data?.literal || !node.url.startsWith('mailto:')) return;
+    const previous = parent!.children[index! - 1];
+    if (previous?.type !== 'text' || !isPiece(previous.value)) return;
     parent!.children.splice(index!, 1, ...node.children);
     joinTexts(parent!, index!);
     return [SKIP, Math.max(index! - 1, 0)];

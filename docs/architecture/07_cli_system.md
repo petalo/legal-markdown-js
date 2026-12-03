@@ -85,7 +85,7 @@ Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/index.
 
 ## Configuration
 
-`loadConfig` (`src/config/index.ts`) merges, lowest priority first: the defaults, the global file (`~/.config/legal-md/config.yaml`), the project file (found with cosmiconfig: `package.json`, `.legalmdrc`, `.legalmdrc.yaml`, `.legalmdrc.json`, `legalmd.config.js`, `legalmd.config.ts`), and the environment. Relative paths in a project file are relative to that file. `legal-md init` writes a project file, and `legal-md config show|get|set` reads and edits it.
+`loadConfig` (`src/config/index.ts`) merges, lowest priority first: the defaults, the global file (`~/.config/legal-md/config.yaml`), the project file (found with cosmiconfig: `package.json`, `.legalmdrc`, `.legalmdrc.yaml`, `.legalmdrc.json`, `legalmd.config.js`, `legalmd.config.ts`, which needs the `typescript` package), and the environment. A file that cannot be read or has an invalid value is a `ConfigurationError`. Relative paths in a project file are relative to that file. `legal-md init` writes a project file, and `legal-md config show|get|set` reads and edits it.
 
 ## Command-Line Surface
 

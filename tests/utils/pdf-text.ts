@@ -71,3 +71,45 @@ export async function extractPdfImages(file: string): Promise<string[][]> {
   }
   return pages;
 }
+
+/** A page of a PDF, as it is seen: its size in points once turned, and where each text is. */
+export interface PdfPageLayout {
+  width: number;
+  height: number;
+  rotate: number;
+  texts: { text: string; x: number; y: number; width: number }[];
+}
+
+/**
+ * The size of each page of a PDF and the position of its texts, in points from the
+ * top left corner.
+ *
+ * @param file - Path of the PDF
+ */
+export async function extractPdfLayout(file: string): Promise<PdfPageLayout[]> {
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const data = new Uint8Array(fs.readFileSync(file));
+  const task = pdfjs.getDocument({ data, verbosity: 0 });
+  const doc = await task.promise;
+  const pages: PdfPageLayout[] = [];
+  try {
+    for (let n = 1; n <= doc.numPages; n++) {
+      const page = await doc.getPage(n);
+      const viewport = page.getViewport({ scale: 1 });
+      const { items } = await page.getTextContent();
+      pages.push({
+        width: viewport.width,
+        height: viewport.height,
+        rotate: page.rotate,
+        texts: items.flatMap(item => {
+          if (!('str' in item) || !item.str.trim()) return [];
+          const [x, y] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+          return [{ text: item.str, x, y, width: item.width }];
+        }),
+      });
+    }
+  } finally {
+    await task.destroy();
+  }
+  return pages;
+}

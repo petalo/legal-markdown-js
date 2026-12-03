@@ -97,11 +97,7 @@ function parseValue(key: string, raw: string): unknown {
     throw new UsageError(`${key} cannot be empty`);
   }
 
-  try {
-    validateConfig(withValue(DEFAULT_CONFIG, key.split('.'), value));
-  } catch (error) {
-    throw new UsageError(error instanceof Error ? error.message : String(error));
-  }
+  validateConfig(withValue(DEFAULT_CONFIG, key.split('.'), value));
   return value;
 }
 
@@ -154,7 +150,7 @@ function updateFile(file: string, key: string, value: unknown): void {
  * @param target - `globalPath` to write the global file; `defaultPath` is the
  * project file to create when there is none
  * @returns The file written, and whether the value is the one in effect
- * @throws {UsageError} When the key or the value is not valid
+ * @throws {UsageError | ConfigurationError} When the key or the value is not valid
  */
 export async function setConfigValue(
   key: string,

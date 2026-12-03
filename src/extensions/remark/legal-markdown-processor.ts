@@ -65,6 +65,7 @@ import {
 } from '../../core/imports/assemble-document.js';
 import { mergeSequentially } from '../../core/utils/frontmatter-merger.js';
 import type { DocumentSource } from '../../utils/path-confinement.js';
+import { readsKey } from '../template-scopes.js';
 import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
 import type { MarkdownString } from '../../types/content-formats.js';
 import { asMarkdown } from '../../types/content-formats.js';
@@ -106,10 +107,10 @@ export interface LegalMarkdownProcessorOptions {
   /** Whether the Markdown has the tracking spans too. Default: with `enableFieldTracking`, yes */
   enableFieldTrackingInMarkdown?: boolean;
 
-  /** Use AST-first field tracking pipeline */
+  /** With field tracking, let the branches be marked. Default: `true` */
   astFieldTracking?: boolean;
 
-  /** Highlight winner branch content for conditional blocks */
+  /** With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true` */
   logicBranchHighlighting?: boolean;
 
   /** Treat a value such as `[To be defined]` as still pending: the field is unresolved */
@@ -199,36 +200,32 @@ export interface LegalMarkdownProcessorResult {
   unresolvedFields: string[];
 }
 
-function resolveTrackingOptions(options: {
-  enableFieldTracking?: boolean;
-  astFieldTracking?: boolean;
-  logicBranchHighlighting?: boolean;
-}): { astFieldTracking: boolean; logicBranchHighlighting: boolean } {
-  const trackingEnabled = options.enableFieldTracking ?? false;
-  const explicitAst = options.astFieldTracking;
-  const explicitLogic = options.logicBranchHighlighting;
-  const astFieldTracking = explicitAst ?? (explicitLogic === true ? true : trackingEnabled);
-  const logicBranchHighlighting = explicitLogic ?? astFieldTracking;
-
-  return {
-    astFieldTracking,
-    logicBranchHighlighting,
-  };
+/** Whether the branches of the conditions are marked: they are, unless an option says no. */
+function marksBranches({
+  astFieldTracking = true,
+  logicBranchHighlighting = true,
+}: LegalMarkdownProcessorOptions): boolean {
+  return astFieldTracking && logicBranchHighlighting;
 }
 
-/** The report of the tracked fields, with the keys that the document declares and never prints. */
+/**
+ * The report of the tracked fields, with the keys of the front matter that are not printed:
+ * the ones that only decide something, and the ones that the document never reads.
+ */
 function reportFields(
   fields: Map<string, TrackedField>,
   metadata: Record<string, YamlValue>,
-  totalFields: number
+  totalFields: number,
+  reads: string[][] = []
 ): NonNullable<LegalMarkdownProcessorResult['fieldReport']> {
   for (const [key, value] of Object.entries(flattenObject(metadata))) {
     if (!key.startsWith('_') && !fields.has(key)) {
+      const hasLogic = reads.some(path => readsKey(path, key, Array.isArray(value)));
       fields.set(key, {
         name: key,
-        status: FieldStatus.DECLARED,
+        status: hasLogic ? FieldStatus.LOGIC : FieldStatus.DECLARED,
         value: value as YamlValue,
-        hasLogic: false,
+        hasLogic,
       });
     }
   }
@@ -243,6 +240,8 @@ interface DocumentState {
   tracker: FieldTracker;
   /** Names the origin of a line of the assembled document */
   locate: (line: number) => string;
+  /** How many reference keys are defined */
+  crossReferences: number;
   /** The tree that the Markdown is written from, once the plugins have run */
   tree?: Root;
 }
@@ -304,7 +303,9 @@ function createLegalMarkdownProcessor(
   // Add cross-references plugin BEFORE headers, which write the numbering before the titles
   if (!options.disableCrossReferences && !options.noReferences) {
     processor.use(remarkCrossReferences, {
-      metadata,
+      onDefinitions: count => {
+        document.crossReferences = count;
+      },
       values,
       fieldTracker: tracker,
       locate,
@@ -438,6 +439,7 @@ export async function processLegalMarkdown(
       importTracing: options.importTracing,
     });
     const { content: contentWithoutYaml, metadata: yamlMetadata, sourceMap } = assembled;
+    for (const message of assembled.warnings) logger.warn(message);
 
     if (options.debug) {
       logger.debug('YAML parsed', Object.keys(yamlMetadata));
@@ -497,7 +499,7 @@ export async function processLegalMarkdown(
           crossReferencesFound: 0,
           fieldsTracked: 0,
         },
-        warnings: [],
+        warnings: assembled.warnings,
         unresolvedFields: [],
       };
     }
@@ -515,7 +517,7 @@ export async function processLegalMarkdown(
           crossReferencesFound: 0,
           fieldsTracked: 0,
         },
-        warnings: [],
+        warnings: assembled.warnings,
         unresolvedFields: [],
       };
     }
@@ -540,7 +542,7 @@ export async function processLegalMarkdown(
       });
       updatedOptions = resolved.options;
       overridden = resolved.overridden;
-      const ignored = describeIgnoredCommands(forceCommands.ignored);
+      const ignored = describeIgnoredCommands([...forceCommands.ignored, ...resolved.unused]);
       if (ignored) logger.warn(ignored);
       for (const message of overridden) logger.warn(message);
     }
@@ -554,8 +556,6 @@ export async function processLegalMarkdown(
 
     const localeWarning = documentLocaleWarning(combinedMetadata);
     if (localeWarning) logger.warn(localeWarning);
-
-    const trackingOptions = resolveTrackingOptions(updatedOptions);
 
     // ──────────────────────────────────────────────────────────────────────────
     // Phase 2: String Transformations
@@ -573,8 +573,7 @@ export async function processLegalMarkdown(
       debug: updatedOptions.debug,
       enableFieldTracking: updatedOptions.enableFieldTracking,
       fieldTracker: tracker,
-      logicBranchHighlighting:
-        trackingOptions.astFieldTracking && trackingOptions.logicBranchHighlighting,
+      logicBranchHighlighting: marksBranches(updatedOptions),
       noClauses: updatedOptions.noClauses,
       noFields: updatedOptions.noMixins,
       bracketedAsPending: updatedOptions.bracketedAsPending,
@@ -595,7 +594,14 @@ export async function processLegalMarkdown(
 
     // Create and configure processor
     const { boundaries } = stringTransformResult;
-    const document: DocumentState = { literals, values, boundaries, tracker, locate };
+    const document: DocumentState = {
+      literals,
+      values,
+      boundaries,
+      tracker,
+      locate,
+      crossReferences: 0,
+    };
     const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);
 
     // Track which plugins are being used
@@ -611,21 +617,8 @@ export async function processLegalMarkdown(
     // Process the content (field highlighting is now done during AST processing)
     const result = await processor.process(preprocessedContent);
     const processedContent = String(result);
-    if (Array.isArray(combinedMetadata._cross_references)) {
-      // A title the plugins have read may contain code and values
-      combinedMetadata._cross_references = combinedMetadata._cross_references.map(reference =>
-        Object.fromEntries(
-          Object.entries(reference as Record<string, string>).map(([key, text]) => [
-            key,
-            restore(text),
-          ])
-        )
-      );
-    }
-
     // Extract processing statistics
-    const crossRefsValue = combinedMetadata['_cross_references'];
-    const crossReferencesFound = Array.isArray(crossRefsValue) ? crossRefsValue.length : 0;
+    const crossReferencesFound = document.crossReferences;
     const fieldsTracked = updatedOptions.enableFieldTracking ? tracker.getTotalOccurrences() : 0;
 
     // Generate field report if field tracking is enabled
@@ -638,7 +631,8 @@ export async function processLegalMarkdown(
         ])
       );
 
-      fieldReport = reportFields(fields, combinedMetadata, fieldsTracked);
+      const reads = stringTransformResult.fieldReads.map(path => path.map(restore));
+      fieldReport = reportFields(fields, combinedMetadata, fieldsTracked, reads);
     }
 
     // Handle metadata export if requested
@@ -666,6 +660,7 @@ export async function processLegalMarkdown(
       ...getUnresolved(result).map(restore),
     ];
     const warnings = [
+      ...assembled.warnings,
       ...overridden,
       ...(localeWarning ? [localeWarning] : []),
       ...stringTransformResult.warnings,

@@ -16,12 +16,12 @@ Both are decided in step 6 (the template) and realised in step 8 (`remarkValues`
 | Option                          | CLI flag                      | Effect                                                                          |
 | ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
 | `enableFieldTracking`           | (implied by `--highlight`)    | Record fields and make the tree of the review variant                           |
-| `enableFieldTrackingInMarkdown` | `--enable-field-tracking`     | Also write the spans in the Markdown output. It turns on the next two           |
+| `enableFieldTrackingInMarkdown` | `--enable-field-tracking`     | Also write the spans in the Markdown output. It turns on the first              |
 | `astFieldTracking`              | `--ast-field-tracking`        | Allow the template to mark branches; with `logicBranchHighlighting`, it does    |
 | `logicBranchHighlighting`       | `--logic-branch-highlighting` | Mark the winning branch of `{{#if}}` and `{{#unless}}`                          |
 | `highlight`                     | `--highlight`                 | Write a review variant of the HTML, PDF and DOCX; implies `enableFieldTracking` |
 
-The two branch options default to the value of `enableFieldTracking`: with tracking on and neither given, branches are marked. `resolveOptions` applies the other implications in one place (`src/core/options/resolve-options.ts`), so the CLI, the interactive UI and the library behave the same. The configuration keys `processing.enableFieldTracking`, `processing.astFieldTracking`, `processing.logicBranchHighlighting` and `processing.highlight` give the defaults.
+The two branch options default to `true` and do nothing without tracking; see [the options](../processing/field-tracking.md#options). `resolveOptions` applies the other implications in one place (`src/core/options/resolve-options.ts`), so the CLI, the interactive UI and the library behave the same. The configuration keys `processing.enableFieldTracking`, `processing.astFieldTracking`, `processing.logicBranchHighlighting` and `processing.highlight` give the defaults.
 
 ## What a Span Looks Like
 
@@ -72,12 +72,12 @@ The clean and review HTML therefore never differ in anything but the spans.
 
 `FieldStatus` (`src/core/tracking/field-state.ts`):
 
-| Status     | Meaning                                                |
-| ---------- | ------------------------------------------------------ |
-| `filled`   | The field was printed with a value                     |
-| `empty`    | The field has no value (an empty text is a value)      |
-| `logic`    | The field is printed by a block or helper with logic   |
-| `declared` | The front matter declares it and no template prints it |
+| Status     | Meaning                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `filled`   | The field was printed with a value                                                                                     |
+| `empty`    | The field has no value (an empty text is a value)                                                                      |
+| `logic`    | A found cross-reference, or a field of the front matter that a condition, a clause or a block reads and nothing prints |
+| `declared` | The front matter declares it and nothing reads it                                                                      |
 
 `FieldTracker.trackField` decides `logic` for a field with `hasLogic` or a `conditional`, `helper` or `loop` mixin, `empty` for an absent or `null` value, and `filled` otherwise.
 
@@ -89,7 +89,7 @@ With tracking on, the result has a `fieldReport`:
 - `uniqueFields`: how many different fields there are
 - `fields`: a `Map` from name to `TrackedField` (`name`, `status`, `value`, `originalValue`, `hasLogic`, `mixinUsed`)
 
-After the template, `processLegalMarkdown` adds a `declared` entry for every front matter key that no template printed (keys that start with `_` are skipped). Names and values pass through `restore`, so a field name that held code or an escape is reported as the author wrote it.
+After the template, `processLegalMarkdown` adds an entry for every front matter key that was not printed (keys that start with `_` are skipped): `logic` if the template reads it, `declared` if not. What the template reads, and the path of each field in the data, come from the scopes of its blocks (`src/extensions/template-scopes.ts`). Names and values pass through `restore`, so a field name that held code or an escape is reported as the author wrote it.
 
 `unresolvedFields` and `warnings` do not need tracking: they are always filled. `--strict` turns a non-empty `unresolvedFields` into exit code 7.
 

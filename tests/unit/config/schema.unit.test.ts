@@ -8,8 +8,8 @@ describe('config schema', () => {
       expect(DEFAULT_CONFIG.logging.level).toBe('warn');
       expect(DEFAULT_CONFIG.logging.debug).toBe(false);
       expect(DEFAULT_CONFIG.processing.locale).toBe('en');
-      expect(DEFAULT_CONFIG.processing.astFieldTracking).toBe(false);
-      expect(DEFAULT_CONFIG.processing.logicBranchHighlighting).toBe(false);
+      expect(DEFAULT_CONFIG.processing.astFieldTracking).toBe(true);
+      expect(DEFAULT_CONFIG.processing.logicBranchHighlighting).toBe(true);
     });
   });
 

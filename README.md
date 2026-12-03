@@ -364,7 +364,7 @@ Configuration loading supports:
 - `.legalmdrc.yaml`
 - `.legalmdrc.json`
 - `legalmd.config.js`
-- `legalmd.config.ts`
+- `legalmd.config.ts`, with the `typescript` package installed
 
 Useful env overrides:
 

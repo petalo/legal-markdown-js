@@ -74,8 +74,8 @@ legal-md --version
 | `--no-reset`                  | Disable header numbering reset (continuous numbering)                          |
 | `--no-indent`                 | Disable header indentation in Markdown output                                  |
 | `--enable-field-tracking`     | Add field tracking spans to markdown output                                    |
-| `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                                        |
-| `--logic-branch-highlighting` | Winner-branch logic annotations                                                |
+| `--ast-field-tracking`        | Over `processing.astFieldTracking: false`                                      |
+| `--logic-branch-highlighting` | Over `processing.logicBranchHighlighting: false`                               |
 | `--bracketed-as-pending`      | Count a value such as `[To be defined]` as an unresolved field                 |
 | `--import-root <dir>`         | Directory the document may reach besides its own (repeatable)                  |
 | `--disable-frontmatter-merge` | Do not merge the frontmatter of imported files                                 |
@@ -84,14 +84,14 @@ legal-md --version
 
 ### Output Control
 
-| Option                              | Description                                                                           |
-| ----------------------------------- | ------------------------------------------------------------------------------------- |
-| `--stdout`                          | Write output to standard output (text/HTML workflows only)                            |
-| `--stdin`                           | Read input from standard input                                                        |
-| `--to-markdown`                     | Write the processed Markdown to a file (`<name>.processed.md` without an output name) |
-| `--export-yaml`                     | Export metadata as YAML                                                               |
-| `--export-json`                     | Export metadata as JSON                                                               |
-| `--output-path <path>`, `-o <path>` | Path of the metadata export: a directory, or a file (see below)                       |
+| Option                              | Description                                                                                                         |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `--stdout`                          | Write output to standard output (text/HTML workflows only)                                                          |
+| `--stdin`                           | Read input from standard input                                                                                      |
+| `--to-markdown`                     | Write the processed Markdown to a file (`<name>.processed.md` without an output name; with `--stdout`, only prints) |
+| `--export-yaml`                     | Export metadata as YAML                                                                                             |
+| `--export-json`                     | Export metadata as JSON                                                                                             |
+| `--output-path <path>`, `-o <path>` | Path of the metadata export: a directory, or a file (see below)                                                     |
 
 ### Format Generation
 
@@ -147,11 +147,8 @@ legal-md --no-headers --no-mixins input.md output.md
 # Enable field tracking in markdown output (Ruby compatibility: disabled by default)
 legal-md --enable-field-tracking input.md output.md
 
-# AST-first route
-legal-md --enable-field-tracking --ast-field-tracking input.md output.md
-
-# Winner-branch highlighting (typically used with AST-first flag)
-legal-md --enable-field-tracking --ast-field-tracking --logic-branch-highlighting input.md output.md
+# Mark the branches of the conditions, whatever the configuration says
+legal-md --enable-field-tracking --logic-branch-highlighting input.md output.md
 
 # Field tracking is automatically enabled for HTML, PDF, and DOCX output
 legal-md --html --highlight input.md        # HTML with field tracking
@@ -258,7 +255,8 @@ option is an error: exit code 2, and nothing is written.
 
 - A path with no extension, with a final `/` or of a directory that exists is a
   directory. The files are `metadata.yaml` and `metadata.json`, or the ones the
-  document names (`meta-yaml-output`, `meta-json-output`).
+  document names (`meta-yaml-output`, `meta-json-output`). The document only gives
+  names: what is written is the format you export, and no other.
 - Any other path is the file of the format you export, and it wins over the name in
   the document. With the two formats, or with the path of the document output, it is
   an error: exit code 2, and nothing is written.
@@ -740,7 +738,7 @@ The CLI returns standard exit codes:
 | ---- | ------------------------------------------------------------------------------------------------ |
 | 0    | Success (there may be warnings)                                                                  |
 | 1    | General error                                                                                    |
-| 2    | Invalid command line arguments or options; `init` without a terminal                             |
+| 2    | Invalid command line arguments, options or configuration; `init` without a terminal              |
 | 3    | Input not found, unreadable or unsupported (`.tex`, `.rst`), or outside the allowed directories  |
 | 4    | Output or metadata export cannot be written, is outside the allowed directories, or is the input |
 | 5    | YAML parsing error in the frontmatter                                                            |
@@ -795,7 +793,8 @@ directory. In each, the first match wins:
 - `.legalmdrc`
 - `.legalmdrc.yaml`
 - `.legalmdrc.json`
-- `legalmd.config.js` and `legalmd.config.ts`, only in the current directory
+- `legalmd.config.js` and `legalmd.config.ts`, only in the current directory. The
+  second needs the `typescript` package, which is not installed with legal-md
 
 `config set` writes the file in effect, or creates `.legalmdrc.yaml` when there
 is none. It rejects unknown keys and invalid values with exit code 2.
@@ -818,8 +817,8 @@ logging:
 processing:
   highlight: false
   enableFieldTracking: false
-  astFieldTracking: false
-  logicBranchHighlighting: false
+  astFieldTracking: true
+  logicBranchHighlighting: true
   bracketedAsPending: false
   locale: en
 
@@ -883,7 +882,7 @@ legal-md --debug input.md output.md
 ```
 
 `--debug` prints which file is processed, the processor in use and the metadata
-of the document, and, when a run fails, the stack trace of the error. The detail
+of the document, whatever the output format, and, when a run fails, the stack trace of the error. The detail
 of the internal steps (field by field) is what `LOG_LEVEL=debug` shows:
 
 ```bash

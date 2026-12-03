@@ -73,12 +73,12 @@ Every tracked value is wrapped in `<span class="legal-field KIND" data-field="NA
 
 `data-field` is the name of the field:
 
-- For a field, its path: `client.name`.
+- For a field, its path as it is written: `client.name`; `name` inside `{{#with client}}`.
 - For a helper call, the path of its argument when it has exactly one field
   argument, otherwise the name of the helper.
 - For a cross-reference, `crossref.` followed by the key.
 - For an `{{#if}}` or `{{#unless}}` block, `logic.branch.N`.
-- Inside `{{#each}}`, `.` for the current item.
+- For `{{this}}`, the current item of an `{{#each}}`, `.`.
 
 ```markdown
 {{titleCase p.contact.name}} {{max 10 25}} {{concat code "-" suffix}}
@@ -144,15 +144,23 @@ interface TrackedField {
 }
 ```
 
-| Status     | Meaning                                                                  |
-| ---------- | ------------------------------------------------------------------------ |
-| `filled`   | Printed a value. An empty string counts as a value                       |
-| `empty`    | No value in the data: the field stays `{{field}}` in the output          |
-| `logic`    | A cross-reference that found its header                                  |
-| `declared` | In the front matter but never used in the document; not printed anywhere |
+| Status     | Meaning                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `filled`   | Printed a value. An empty string counts as a value                                                                                       |
+| `empty`    | No value in the data: the field stays `{{field}}` in the output                                                                          |
+| `logic`    | A cross-reference that found its header, or a field in the front matter that is not printed and decides a condition, a clause or a block |
+| `declared` | In the front matter but never used in the document                                                                                       |
 
 `fields` has one entry per name: a name used twice is counted twice in
-`totalFields` and once in `uniqueFields`.
+`totalFields` and once in `uniqueFields`. A field that is only read, and not printed,
+is not counted in `totalFields`.
+
+The name is the path in the data of the document, wherever the field is read:
+`{{name}}` is `client.name` inside `{{#with client}}`, and `items.0.name`,
+`items.1.name` inside `{{#each items}}`, whose list is `logic`. The same goes for
+`../`, `@root`, `this`, the names of `as |item|` and the arguments of a helper. What a
+helper gives to a block, as in `{{#with (default a b)}}`, has no path and is not in the
+report. A condition on a field that the data does not have adds nothing.
 
 A field that stays literal is also in `result.unresolvedFields` and, as a
 sentence, in `result.warnings`. The CLI prints those as the `[WARN]` line and exits
@@ -182,18 +190,25 @@ For a document with one filled and one missing field it prints
 
 ## Options
 
-| Option                    | Type    | Default                | Effect                                                    |
-| ------------------------- | ------- | ---------------------- | --------------------------------------------------------- |
-| `enableFieldTracking`     | boolean | `false`                | Adds the spans to `content` and returns `fieldReport`     |
-| `astFieldTracking`        | boolean | the value of the above | `false` also turns the logic-branch markup off            |
-| `logicBranchHighlighting` | boolean | `astFieldTracking`     | `false` removes the `logic.branch.N` spans                |
-| `bracketedAsPending`      | boolean | `false`                | A value such as `[TBD]` counts as `empty` and stays as is |
+| Option                    | Type    | Default | Effect                                                    |
+| ------------------------- | ------- | ------- | --------------------------------------------------------- |
+| `enableFieldTracking`     | boolean | `false` | Adds the spans to `content` and returns `fieldReport`     |
+| `astFieldTracking`        | boolean | `true`  | `false` turns the `logic.branch.N` spans off              |
+| `logicBranchHighlighting` | boolean | `true`  | `false` turns the `logic.branch.N` spans off, too         |
+| `bracketedAsPending`      | boolean | `false` | A value such as `[TBD]` counts as `empty` and stays as is |
 
 The same settings exist on the command line (`--enable-field-tracking`,
 `--ast-field-tracking`, `--logic-branch-highlighting`, `--bracketed-as-pending`)
 and in the configuration as `processing.enableFieldTracking`,
 `processing.astFieldTracking`, `processing.logicBranchHighlighting` and
-`processing.bracketedAsPending`. See the [CLI reference](../cli_reference.md).
+`processing.bracketedAsPending`. See the [CLI reference](../cli_reference.md). There
+are no environment variables for them.
+
+The two branch options do nothing without tracking. With it the branches are marked,
+unless one of the two is `false`: in the library, or in the configuration of the
+command line. `--ast-field-tracking` and `--logic-branch-highlighting` (also in
+`force_commands`) win over a `false` of the configuration; the second one turns both
+on.
 
 ## Troubleshooting
 

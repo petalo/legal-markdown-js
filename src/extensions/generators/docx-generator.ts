@@ -104,18 +104,11 @@ async function readCssFile(cssPath: string | undefined): Promise<string> {
 function buildPageSize(options: DocxGeneratorOptions): IPageSizeAttributes {
   const selectedFormat = options.format ?? 'A4';
   const format = PAGE_SIZES[selectedFormat] ?? PAGE_SIZES.A4;
-  if (options.landscape) {
-    return {
-      width: format.height,
-      height: format.width,
-      orientation: PageOrientation.LANDSCAPE,
-    };
-  }
-
+  // The size of the upright page: docx turns it with the orientation
   return {
     width: format.width,
     height: format.height,
-    orientation: PageOrientation.PORTRAIT,
+    orientation: options.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
   };
 }
 

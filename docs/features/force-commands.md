@@ -37,14 +37,14 @@ literal (`|`) YAML text can span lines.
 | ----------------------------- | -------------------------------------------------------------- |
 | `--html`, `--pdf`, `--docx`   | Also generate that format                                      |
 | `--highlight`                 | Also generate the review variant (`.HIGHLIGHT`) of each format |
-| `--ast-field-tracking`        | Track the fields on the document tree                          |
-| `--logic-branch-highlighting` | Mark the branch of each condition that was printed             |
+| `--ast-field-tracking`        | As the flag of the same name                                   |
+| `--logic-branch-highlighting` | As the flag of the same name                                   |
 | `--css <file>`                | Stylesheet, inside the directories the document may read       |
 | `--title <title>`             | Title of the HTML, PDF and DOCX                                |
 | `--output-name <name>`        | Name of the output files, in the output directory              |
 | `--format A4\|Letter`         | Page size of the PDF and DOCX                                  |
 | `--landscape`                 | Landscape pages for PDF and DOCX                               |
-| `--debug`, `-d`               | Debug mode                                                     |
+| `--debug`, `-d`               | Debug mode, as the flag of the same name                       |
 
 Any other option, and an option without its value, is ignored; the run prints one line that lists
 what was not applied:
@@ -53,7 +53,9 @@ what was not applied:
 [WARN] Ignored in force_commands: --export-yaml, --bogus
 ```
 
-`--css` and `--output-name` that do not apply to the run (there is no formatted output) are ignored too.
+`--css` and `--title` without an HTML, PDF or DOCX output, and `--format` and `--landscape`
+without a PDF or DOCX, are in that line too. `--output-name` without an output to name is ignored
+without a word.
 
 ## Values: `{{field}}` only
 

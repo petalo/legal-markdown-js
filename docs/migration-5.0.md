@@ -513,8 +513,10 @@ Hello {{field}} on {{@today}}. @include parts/party.md
   `legal-field` and `data-field` spans. Code blocks are escaped. A signature line is
   `span.signature-line` also when it is alone in a line. Footnotes are in `div.footnotes`. See
   [CSS classes](output/css-classes.md).
+- An `@import` that is not alone on its line is text, with a warning.
 - In Markdown, an escaped underscore keeps its escape, and bare e-mail addresses and URLs keep their
-  form. The inline code of a title stays code. Links, images and escapes of a title are kept.
+  form; in the other outputs they are links, but an address printed by a field is text: write
+  `[{{contact.email}}](mailto:{{contact.email}})`. The inline code of a title stays code. Links, images and escapes of a title are kept.
 - The footer of a PDF with the version and the page number is printed only when the document has a
   `version`; there is no header or footer from the browser. Without a `--logo-filename` the default
   stylesheet does not ask for a logo from the network.
@@ -1123,7 +1125,7 @@ The path of `--output-path` (`-o`), or of `exportPath` in the library, is the on
 over the `meta-json-output` or `meta-yaml-output` of the document, and one file for the two formats,
 or for the export and the document, is a usage error. So is the path without `--export-yaml` or
 `--export-json` in the command: 4.x ignored it and printed the document. An existing directory is a directory, also
-with a dot in its name.
+with a dot in its name. A format that is not asked for is not written, whatever the document names.
 
 <!-- file: meta.md -->
 
@@ -1179,6 +1181,7 @@ The dependency is `puppeteer-core`; `import 'puppeteer'` needs your own. Run
 `legal-md install-browser`, install Chrome, or use WeasyPrint (`--pdf-connector weasyprint`).
 Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
 `LEGAL_MD_NO_SANDBOX=1`. See [PDF generation](output/pdf-generation.md).
+A landscape DOCX has a page wider than it is high, and a `@page` size of a stylesheet no longer sets the paper of a PDF, which is that of `--format` and `--landscape`.
 
 ### 4.3 Configuration and `force_commands`
 
@@ -1187,21 +1190,21 @@ Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
   `legalmd.config.ts` found there are not run.
 - The keys `pdf.format`, `logging.level`, `processing.highlight`, `processing.enableFieldTracking`,
   `processing.astFieldTracking` and `processing.logicBranchHighlighting` are now read as defaults. A
-  value in an old file that was ignored starts to apply.
+  value in an old file that was ignored starts to apply: a `false` that 4.x `init` wrote for the last two turns the marks of the branches off.
 - `--archive-source` without a directory moves the source to `./processed`: 4.x renamed it beside the
   source as `<name>.ORIGINAL.md`.
 - Without a `locale` in the document or `processing.locale`, amounts, dates and ordinals are in English: 4.x used the language of the machine or the browser. An unknown `locale` is English too, with a warning.
 - `formatDollar`, `formatEuro` and `formatPound` follow the `locale` of the document, as `formatCurrency` does.
 - `processing.validationMode` and `LEGAL_MD_VALIDATION_MODE` are gone: nothing read them. In an old file the key is ignored, as any unknown one.
-- `pdf.margin.*` (0, or a number and `in`, `cm`, `mm`, `px` or `pt`) and `processing.locale` are checked: an invalid value is an error, and exit 2 in `config set`.
+- `pdf.margin.*` (0, or a number and `in`, `cm`, `mm`, `px` or `pt`) and `processing.locale` are checked: an invalid value is an error. An invalid configuration, in a file or in `config set`, exits with 2: 4.x exited with 1.
 - `--pdf --stdout` is a usage error (exit 2), as `--docx --stdout` is: 4.x wrote the PDF and printed nothing.
 - `legal-md playground` takes `--help` and `--port 3000`; an option it does not know is a usage error (exit 2) and no longer ignored.
 - `force_commands` are honored by the CLI only, with paths inside the roots of section 4.1. The
   library ignores them unless the caller passes `honorForceCommands`. `--output-name` works now. Using
-  an option that `force_commands` replaces prints a warning.
-- `--headers` with a file writes the populated source, keeps the formats it already has, and an
+  an option that `force_commands` replaces prints a warning. What it asks of an output that is not written is listed as ignored.
+- `--headers` with a file writes the populated source, without the `no-indent`, `no-reset` and `level-style` of 4.x, keeps the formats it already has, and an
   invalid frontmatter is an error instead of being replaced with defaults.
-- `--to-markdown` with no name writes `<name>.processed.md`, and Markdown is never written to a file
+- `--to-markdown` with no name writes `<name>.processed.md` (with `--stdout` it only prints), and Markdown is never written to a file
   named `.pdf` or `.docx`, in the CLI or in the interactive UI.
 - `init` asks before it replaces a configuration and exits with 2 with no terminal; `--yes` writes
   the defaults.
@@ -1240,6 +1243,8 @@ output has: archive directory
   `FileNotFoundError`, `ImportProcessingError`, `TemplateError`, `OutputCollisionError`,
   `UnresolvedFieldsError`...), each with a `code`, instead of a plain `Error` with an `originalError`.
   It returns `result.warnings` with what is not fatal.
+- In `fieldReport`, a field inside `#with` or `#each` is under its path in the data (`client.name`, `items.0.name`) instead of the name it has there, and a field that only decides a condition, a clause or a block is `logic` instead of `declared`.
+- `result.metadata` has no `_cross_references`; `result.stats.crossReferencesFound` is how many keys the document defines.
 - Metadata dates and the results of the date helpers are `CalendarDate`, not `Date`, and `@today`
   gives a `CalendarDate`, not a string.
 - `parseYamlFrontMatter` takes the name of the source as its second parameter.
