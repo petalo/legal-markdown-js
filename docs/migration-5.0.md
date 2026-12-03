@@ -1188,7 +1188,7 @@ A landscape DOCX has a page wider than it is high, and a `@page` size of a style
   `legalmd.config.ts` found there are not run.
 - The keys `pdf.format`, `logging.level`, `processing.highlight`, `processing.enableFieldTracking`,
   `processing.astFieldTracking` and `processing.logicBranchHighlighting` are now read as defaults. A
-  value in an old file that was ignored starts to apply.
+  value in an old file that was ignored starts to apply: a `false` that 4.x `init` wrote for the last two turns the marks of the branches off.
 - `--archive-source` without a directory moves the source to `./processed`: 4.x renamed it beside the
   source as `<name>.ORIGINAL.md`.
 - Without a `locale` in the document or `processing.locale`, amounts, dates and ordinals are in English: 4.x used the language of the machine or the browser. An unknown `locale` is English too, with a warning.

@@ -131,6 +131,9 @@ export function resolveOptions<T extends ProcessingOptions>({
   // The stylesheet of a document is confined to its roots; the caller's is not
   const options: ProcessingOptions = { ...given, ...rest, ...(css && { documentCss: css }) };
 
+  // Asking for the branches is asking for what they need
+  if (options.logicBranchHighlighting) options.astFieldTracking ??= true;
+
   if (config) {
     const { processing, pdf } = config;
     // Highlighting is a variant of the formatted outputs: it is not a reason to
@@ -140,10 +143,8 @@ export function resolveOptions<T extends ProcessingOptions>({
       options.enableFieldTracking ??= true;
       options.enableFieldTrackingInMarkdown ??= true;
     }
-    // A `false` in the configuration is "not set", not a reason to turn off what
-    // field tracking brings along
-    if (processing.astFieldTracking) options.astFieldTracking ??= true;
-    if (processing.logicBranchHighlighting) options.logicBranchHighlighting ??= true;
+    options.astFieldTracking ??= processing.astFieldTracking;
+    options.logicBranchHighlighting ??= processing.logicBranchHighlighting;
     if (processing.bracketedAsPending) options.bracketedAsPending ??= true;
     options.format ??= pdf.format;
     options.pdfConnector ??= pdf.connector;
@@ -158,8 +159,6 @@ export function resolveOptions<T extends ProcessingOptions>({
   }
   if (options.enableFieldTrackingInMarkdown) {
     options.enableFieldTracking = true;
-    options.astFieldTracking ??= true;
-    options.logicBranchHighlighting ??= true;
   }
 
   return {

@@ -74,8 +74,8 @@ legal-md --version
 | `--no-reset`                  | Disable header numbering reset (continuous numbering)                          |
 | `--no-indent`                 | Disable header indentation in Markdown output                                  |
 | `--enable-field-tracking`     | Add field tracking spans to markdown output                                    |
-| `--ast-field-tracking`        | AST-first Phase2->Phase3 tracking route                                        |
-| `--logic-branch-highlighting` | Winner-branch logic annotations                                                |
+| `--ast-field-tracking`        | Over `processing.astFieldTracking: false`                                      |
+| `--logic-branch-highlighting` | Over `processing.logicBranchHighlighting: false`                               |
 | `--bracketed-as-pending`      | Count a value such as `[To be defined]` as an unresolved field                 |
 | `--import-root <dir>`         | Directory the document may reach besides its own (repeatable)                  |
 | `--disable-frontmatter-merge` | Do not merge the frontmatter of imported files                                 |
@@ -147,11 +147,8 @@ legal-md --no-headers --no-mixins input.md output.md
 # Enable field tracking in markdown output (Ruby compatibility: disabled by default)
 legal-md --enable-field-tracking input.md output.md
 
-# AST-first route
-legal-md --enable-field-tracking --ast-field-tracking input.md output.md
-
-# Winner-branch highlighting (typically used with AST-first flag)
-legal-md --enable-field-tracking --ast-field-tracking --logic-branch-highlighting input.md output.md
+# Mark the branches of the conditions, whatever the configuration says
+legal-md --enable-field-tracking --logic-branch-highlighting input.md output.md
 
 # Field tracking is automatically enabled for HTML, PDF, and DOCX output
 legal-md --html --highlight input.md        # HTML with field tracking
@@ -820,8 +817,8 @@ logging:
 processing:
   highlight: false
   enableFieldTracking: false
-  astFieldTracking: false
-  logicBranchHighlighting: false
+  astFieldTracking: true
+  logicBranchHighlighting: true
   bracketedAsPending: false
   locale: en
 

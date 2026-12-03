@@ -106,10 +106,10 @@ export interface LegalMarkdownProcessorOptions {
   /** Whether the Markdown has the tracking spans too. Default: with `enableFieldTracking`, yes */
   enableFieldTrackingInMarkdown?: boolean;
 
-  /** Use AST-first field tracking pipeline */
+  /** With field tracking, let the branches be marked. Default: `true` */
   astFieldTracking?: boolean;
 
-  /** Highlight winner branch content for conditional blocks */
+  /** With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true` */
   logicBranchHighlighting?: boolean;
 
   /** Treat a value such as `[To be defined]` as still pending: the field is unresolved */
@@ -199,21 +199,12 @@ export interface LegalMarkdownProcessorResult {
   unresolvedFields: string[];
 }
 
-function resolveTrackingOptions(options: {
-  enableFieldTracking?: boolean;
-  astFieldTracking?: boolean;
-  logicBranchHighlighting?: boolean;
-}): { astFieldTracking: boolean; logicBranchHighlighting: boolean } {
-  const trackingEnabled = options.enableFieldTracking ?? false;
-  const explicitAst = options.astFieldTracking;
-  const explicitLogic = options.logicBranchHighlighting;
-  const astFieldTracking = explicitAst ?? (explicitLogic === true ? true : trackingEnabled);
-  const logicBranchHighlighting = explicitLogic ?? astFieldTracking;
-
-  return {
-    astFieldTracking,
-    logicBranchHighlighting,
-  };
+/** Whether the branches of the conditions are marked: they are, unless an option says no. */
+function marksBranches({
+  astFieldTracking = true,
+  logicBranchHighlighting = true,
+}: LegalMarkdownProcessorOptions): boolean {
+  return astFieldTracking && logicBranchHighlighting;
 }
 
 /** The report of the tracked fields, with the keys that the document declares and never prints. */
@@ -555,8 +546,6 @@ export async function processLegalMarkdown(
     const localeWarning = documentLocaleWarning(combinedMetadata);
     if (localeWarning) logger.warn(localeWarning);
 
-    const trackingOptions = resolveTrackingOptions(updatedOptions);
-
     // ──────────────────────────────────────────────────────────────────────────
     // Phase 2: String Transformations
     // ──────────────────────────────────────────────────────────────────────────
@@ -573,8 +562,7 @@ export async function processLegalMarkdown(
       debug: updatedOptions.debug,
       enableFieldTracking: updatedOptions.enableFieldTracking,
       fieldTracker: tracker,
-      logicBranchHighlighting:
-        trackingOptions.astFieldTracking && trackingOptions.logicBranchHighlighting,
+      logicBranchHighlighting: marksBranches(updatedOptions),
       noClauses: updatedOptions.noClauses,
       noFields: updatedOptions.noMixins,
       bracketedAsPending: updatedOptions.bracketedAsPending,

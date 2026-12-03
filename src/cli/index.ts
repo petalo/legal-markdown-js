@@ -479,8 +479,14 @@ program
   )
   .option('-d, --debug', 'Enable debug mode (prints the stack trace of an error)')
   .option('--enable-field-tracking', 'Add field tracking spans to markdown output')
-  .option('--ast-field-tracking', 'Use AST-first field tracking route (Phase 2 tokens -> Phase 3)')
-  .option('--logic-branch-highlighting', 'Annotate winner branches for conditional blocks')
+  .option(
+    '--ast-field-tracking',
+    'With field tracking, let the branches be marked (the default; overrides processing.astFieldTracking)'
+  )
+  .option(
+    '--logic-branch-highlighting',
+    'With field tracking, mark the branch each condition prints (the default; overrides processing.logicBranchHighlighting)'
+  )
   .optionsGroup('Imports and frontmatter:')
   .option(
     '--import-root <dir>',

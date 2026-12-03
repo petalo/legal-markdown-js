@@ -16,12 +16,12 @@ Both are decided in step 6 (the template) and realised in step 8 (`remarkValues`
 | Option                          | CLI flag                      | Effect                                                                          |
 | ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
 | `enableFieldTracking`           | (implied by `--highlight`)    | Record fields and make the tree of the review variant                           |
-| `enableFieldTrackingInMarkdown` | `--enable-field-tracking`     | Also write the spans in the Markdown output. It turns on the next two           |
+| `enableFieldTrackingInMarkdown` | `--enable-field-tracking`     | Also write the spans in the Markdown output. It turns on the first              |
 | `astFieldTracking`              | `--ast-field-tracking`        | Allow the template to mark branches; with `logicBranchHighlighting`, it does    |
 | `logicBranchHighlighting`       | `--logic-branch-highlighting` | Mark the winning branch of `{{#if}}` and `{{#unless}}`                          |
 | `highlight`                     | `--highlight`                 | Write a review variant of the HTML, PDF and DOCX; implies `enableFieldTracking` |
 
-The two branch options default to the value of `enableFieldTracking`: with tracking on and neither given, branches are marked. `resolveOptions` applies the other implications in one place (`src/core/options/resolve-options.ts`), so the CLI, the interactive UI and the library behave the same. The configuration keys `processing.enableFieldTracking`, `processing.astFieldTracking`, `processing.logicBranchHighlighting` and `processing.highlight` give the defaults.
+The two branch options default to `true` and do nothing without tracking; see [the options](../processing/field-tracking.md#options). `resolveOptions` applies the other implications in one place (`src/core/options/resolve-options.ts`), so the CLI, the interactive UI and the library behave the same. The configuration keys `processing.enableFieldTracking`, `processing.astFieldTracking`, `processing.logicBranchHighlighting` and `processing.highlight` give the defaults.
 
 ## What a Span Looks Like
 

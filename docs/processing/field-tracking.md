@@ -182,18 +182,25 @@ For a document with one filled and one missing field it prints
 
 ## Options
 
-| Option                    | Type    | Default                | Effect                                                    |
-| ------------------------- | ------- | ---------------------- | --------------------------------------------------------- |
-| `enableFieldTracking`     | boolean | `false`                | Adds the spans to `content` and returns `fieldReport`     |
-| `astFieldTracking`        | boolean | the value of the above | `false` also turns the logic-branch markup off            |
-| `logicBranchHighlighting` | boolean | `astFieldTracking`     | `false` removes the `logic.branch.N` spans                |
-| `bracketedAsPending`      | boolean | `false`                | A value such as `[TBD]` counts as `empty` and stays as is |
+| Option                    | Type    | Default | Effect                                                    |
+| ------------------------- | ------- | ------- | --------------------------------------------------------- |
+| `enableFieldTracking`     | boolean | `false` | Adds the spans to `content` and returns `fieldReport`     |
+| `astFieldTracking`        | boolean | `true`  | `false` turns the `logic.branch.N` spans off              |
+| `logicBranchHighlighting` | boolean | `true`  | `false` turns the `logic.branch.N` spans off, too         |
+| `bracketedAsPending`      | boolean | `false` | A value such as `[TBD]` counts as `empty` and stays as is |
 
 The same settings exist on the command line (`--enable-field-tracking`,
 `--ast-field-tracking`, `--logic-branch-highlighting`, `--bracketed-as-pending`)
 and in the configuration as `processing.enableFieldTracking`,
 `processing.astFieldTracking`, `processing.logicBranchHighlighting` and
-`processing.bracketedAsPending`. See the [CLI reference](../cli_reference.md).
+`processing.bracketedAsPending`. See the [CLI reference](../cli_reference.md). There
+are no environment variables for them.
+
+The two branch options do nothing without tracking. With it the branches are marked,
+unless one of the two is `false`: in the library, or in the configuration of the
+command line. `--ast-field-tracking` and `--logic-branch-highlighting` (also in
+`force_commands`) win over a `false` of the configuration; the second one turns both
+on.
 
 ## Troubleshooting
 

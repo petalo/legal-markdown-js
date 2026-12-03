@@ -73,8 +73,8 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
   processing: {
     highlight: false,
     enableFieldTracking: false,
-    astFieldTracking: false,
-    logicBranchHighlighting: false,
+    astFieldTracking: true,
+    logicBranchHighlighting: true,
     bracketedAsPending: false,
     locale: DEFAULT_LOCALE,
   },

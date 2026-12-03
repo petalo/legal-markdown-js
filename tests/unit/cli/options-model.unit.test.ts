@@ -231,6 +231,59 @@ describe('configuration defaults (F40, U10)', () => {
     if (key === 'enableFieldTracking') expect(withFlag).not.toBe(plain);
   });
 
+  describe('the marks of the branches', () => {
+    const BRANCH = 'data-logic-helper';
+    const marked = async (...flags: string[]) =>
+      (await run(['doc.md', '--enable-field-tracking', ...flags])).stdout;
+    beforeEach(() => write('doc.md', `${DOC}\n{{#if name}}yes{{else}}no{{/if}} {{name}}\n`));
+
+    it('are there with tracking, unless the configuration says no', async () => {
+      expect(await marked()).toContain(BRANCH);
+      for (const key of ['astFieldTracking', 'logicBranchHighlighting']) {
+        write('.legalmdrc.yaml', `processing:\n  ${key}: false\n`);
+        const plain = await marked();
+        expect(plain).not.toContain(BRANCH);
+        expect(plain).toContain('legal-field');
+        await run(['doc.md', '--html', '--highlight']);
+        expect(read('doc.HIGHLIGHT.html')).not.toContain(BRANCH);
+        expect(read('doc.HIGHLIGHT.html')).toContain('data-field="name"');
+        write('.legalmdrc.yaml', `processing:\n  ${key}: true\n`);
+        expect(await marked()).toContain(BRANCH);
+      }
+    });
+
+    it('the flags and the document win over the configuration', async () => {
+      const config = (ast: boolean, logic: boolean) =>
+        write(
+          '.legalmdrc.yaml',
+          `processing:\n  astFieldTracking: ${ast}\n  logicBranchHighlighting: ${logic}\n`
+        );
+      config(false, false);
+      expect(await marked('--logic-branch-highlighting')).toContain(BRANCH);
+      expect(await marked('--ast-field-tracking')).not.toContain(BRANCH);
+      expect(await marked('--ast-field-tracking', '--logic-branch-highlighting')).toContain(BRANCH);
+      config(false, true);
+      expect(await marked('--ast-field-tracking')).toContain(BRANCH);
+      config(false, false);
+      write(
+        'doc.md',
+        '---\nname: A\nforce_commands: --logic-branch-highlighting\n---\n{{#if name}}yes{{/if}}\n'
+      );
+      expect(await marked()).toContain(BRANCH);
+    });
+
+    it('the library has the same defaults', async () => {
+      const of = async (options: Record<string, boolean>) =>
+        (await processLegalMarkdown('---\na: 1\n---\n{{#if a}}yes{{/if}}', options)).content;
+      const on = { enableFieldTracking: true };
+      expect(await of(on)).toContain(BRANCH);
+      expect(await of({ ...on, logicBranchHighlighting: true })).toContain(BRANCH);
+      expect(await of({ ...on, astFieldTracking: false })).not.toContain(BRANCH);
+      expect(await of({ ...on, logicBranchHighlighting: false })).not.toContain(BRANCH);
+      expect(await of({ logicBranchHighlighting: true })).not.toContain(BRANCH);
+    });
+  });
+
   it('logging.level hides and shows messages', async () => {
     write('doc.md', 'Hi {{missing}}.\n');
     expect((await run(['doc.md'])).stderr).toContain('[WARN]');

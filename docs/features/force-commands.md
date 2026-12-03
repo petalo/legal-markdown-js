@@ -37,8 +37,8 @@ literal (`|`) YAML text can span lines.
 | ----------------------------- | -------------------------------------------------------------- |
 | `--html`, `--pdf`, `--docx`   | Also generate that format                                      |
 | `--highlight`                 | Also generate the review variant (`.HIGHLIGHT`) of each format |
-| `--ast-field-tracking`        | Track the fields on the document tree                          |
-| `--logic-branch-highlighting` | Mark the branch of each condition that was printed             |
+| `--ast-field-tracking`        | As the flag of the same name                                   |
+| `--logic-branch-highlighting` | As the flag of the same name                                   |
 | `--css <file>`                | Stylesheet, inside the directories the document may read       |
 | `--title <title>`             | Title of the HTML, PDF and DOCX                                |
 | `--output-name <name>`        | Name of the output files, in the output directory              |
