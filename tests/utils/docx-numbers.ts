@@ -10,6 +10,7 @@ interface Level {
   start: number;
   format: string;
   text: string;
+  indent: number;
 }
 
 const attr = (xml: string, tag: string, name = 'w:val') =>
@@ -60,6 +61,7 @@ export function markerReader(numbering: string) {
         start: Number(attr(level, 'w:start') ?? 0),
         format: attr(level, 'w:numFmt') ?? '',
         text: attr(level, 'w:lvlText') ?? '',
+        indent: Number(attr(level, 'w:ind', 'w:left') ?? 0),
       });
     }
     abstracts.set(attr(xml, 'w:abstractNum', 'w:abstractNumId')!, levels);
@@ -95,12 +97,15 @@ export function markerReader(numbering: string) {
     };
   };
   const [word, others] = [reader(true), reader(false)];
-  return (id: string | undefined, level: number): string | undefined => {
+  const read = (id: string | undefined, level: number): string | undefined => {
     if (id === undefined) return undefined;
     const marker = word(id, level);
     if (marker !== others(id, level)) throw new Error('The numbers depend on startOverride');
     return marker;
   };
+  const indent = (id: string, level: number) =>
+    abstracts.get(nums.get(id)!.abstract)!.get(level)!.indent;
+  return Object.assign(read, { indent });
 }
 
 /** The text of each paragraph of the body, with its marker. */

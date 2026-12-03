@@ -43,10 +43,10 @@ const CASES: Record<string, [string, string[]]> = {
       'CELL 0 1x1',
       'p|a |{b:b}',
       'p|c |{i:d}',
-      'p 0:1.|e',
-      'p 1:◦|f',
-      'quote|g',
-      'quote|h',
+      'p >480 0:1.|e',
+      'p >960 1:◦|f',
+      'quote >720|g',
+      'quote >720|h',
       'pre|{code:i}|⏎|{code:  j}',
       'h3|k',
       'p|{img} l',
@@ -123,13 +123,13 @@ const CASES: Record<string, [string, string[]]> = {
   'an item with paragraphs, a quote, code, a table and lists': [
     '1. a **b**\n\n   c *d*\n\n   > e\n   >\n   > f\n   >\n   > - g\n\n   ```\n   h\n     i\n   ```\n\n   | j |\n   |---|\n   | `k` |\n\n   - l\n\n     m\n\n     n\n2. o\n\n   p\n',
     [
-      'p 0:1.|a |{b:b}',
-      'p item|c |{i:d}',
-      'quote item|e',
-      'quote item|f',
-      'quote 1:◦|g',
-      'pre item|{code:h}|⏎|{code:  i}',
-      'TABLE item',
+      'p >480 0:1.|a |{b:b}',
+      'p >480|c |{i:d}',
+      'quote >1200|e',
+      'quote >1200|f',
+      'quote >1680 1:◦|g',
+      'pre >480|{code:h}|⏎|{code:  i}',
+      'TABLE >480',
       'ROW',
       'CELL 0 1x1',
       'p|j',
@@ -137,27 +137,27 @@ const CASES: Record<string, [string, string[]]> = {
       'CELL 0 1x1',
       'p|{code:k}',
       'END',
-      'p 1:◦|l',
-      'p item|m',
-      'p item|n',
-      'p 0:2.|o',
-      'p item|p',
+      'p >960 1:◦|l',
+      'p >960|m',
+      'p >960|n',
+      'p >480 0:2.|o',
+      'p >480|p',
     ],
   ],
   'text after a nested list': [
     '1. a\n   - b\n\n   c\n2. d\n',
-    ['p 0:1.|a', 'p 1:◦|b', 'p item|c', 'p 0:2.|d'],
+    ['p >480 0:1.|a', 'p >960 1:◦|b', 'p >480|c', 'p >480 0:2.|d'],
   ],
   'an item that starts with a heading, code, a table or a list': [
     '1. ## a\n\n   b\n2. ```\n   c\n   ```\n3. - d\n\n<ol><li><table><tr><td>e</td></tr></table></li></ol>\n',
     [
-      'h2 0:1.|a',
-      'p item|b',
-      'pre 0:2.|{code:c}',
-      'p 0:3.',
-      'p 1:◦|d',
-      'p 0:1.',
-      'TABLE item',
+      'h2 >480 0:1.|a',
+      'p >480|b',
+      'pre >480 0:2.|{code:c}',
+      'p >480 0:3.',
+      'p >960 1:◦|d',
+      'p >480 0:1.',
+      'TABLE >480',
       'ROW',
       'CELL 0 1x1',
       'p|e',
@@ -166,11 +166,99 @@ const CASES: Record<string, [string, string[]]> = {
   ],
   'an item with nothing, one with a section and one with an image': [
     `<ul><li></li><li><section><p>a</p><p>b <b>c</b></p></section><hr></li><li><p>d</p><p><img src="${PNG}"></p></li></ul>\n`,
-    ['p 0:•', 'p 0:•|a', 'p item|b |{b:c}', 'hr item', 'p 0:•|d', 'p item|{img}'],
+    ['p >480 0:•', 'p >480 0:•|a', 'p >480|b |{b:c}', 'hr >480', 'p >480 0:•|d', 'p >480|{img}'],
   ],
   'a note with paragraphs, and where it is linked from': [
     'x[^1]\n\n[^1]: a\n\n    b **c**\n',
-    ['p|x|{sup,link=#a@1:1}', 'p 0:1.|a', 'p item|b |{b:c}'],
+    ['p|x|{sup,link=#a@1:1}', 'p >480 0:1.|a', 'p >480|b |{b:c}'],
+  ],
+  'code with several lines': ['```\na\n  b\n\nc\n```\n', ['pre|{code:a}|⏎|{code:  b}|⏎⏎|{code:c}']],
+  checkboxes: [
+    '- [ ] a\n- [x] **b**\n\n<input type="checkbox" checked> c\n',
+    ['p >480 0:•|☐ a', 'p >480 0:•|☒ |{b:b}', 'p|☒ c'],
+  ],
+  'a quote with paragraphs, code, a table and another quote': [
+    '> a\n>\n> b **c**\n>\n> ```\n> d\n> ```\n>\n> | e |\n> |---|\n>\n> > f\n',
+    [
+      'quote >720|a',
+      'quote >720|b |{b:c}',
+      'pre >720|{code:d}',
+      'TABLE >720',
+      'ROW',
+      'CELL 0 1x1',
+      'quote|e',
+      'END',
+      'quote >1440|f',
+    ],
+  ],
+  'loose text in a division, a definition and a detail': [
+    '<div>\n  In <b>x</b>, on <i>y</i> day\n</div>\n<dl><dt>T</dt><dd>D <b>z</b> w</dd></dl>\n<details open><summary>S <b>u</b></summary>v <i>t</i></details>\n',
+    ['p|In |{b:x}|, on |{i:y}| day', 'p|T', 'p|D |{b:z}| w', 'p|S |{b:u}', 'p|v |{i:t}'],
+  ],
+  'a section, an article and a banner': [
+    '<section><h2>T</h2><p>a</p>b <b>c</b></section>\n<article><p>d</p></article>\n<div class="confidential"><p>e</p><p>f</p></div>\n',
+    ['h2|T', 'p|a', 'p|b |{b:c}', 'p|d', 'p|e', 'p|f'],
+  ],
+  'spaces, as a browser shows them': [
+    'a  \nb\n\n<p>\n  c <span>d </span> e\n  <br>\n  f </p>\n\n<h2> g </h2>\n\n> h\n\nsee `x ` y\n',
+    ['p|a⏎b', 'p|c d e⏎f', 'h2|g', 'quote >720|h', 'p|see |{code:x }|y'],
+  ],
+  'spaces that do not break': ['a&nbsp;b&#8239;c\n', ['p|a b c']],
+  'braces that are text': ['A \\{{ y }} and \\{{ }}\n', ['p|A {{ y }} and {{ }}']],
+  'the format of other elements': [
+    'H<sub>2</sub> <kbd>a</kbd> <samp>b</samp> <tt>c</tt> <cite>d</cite> <var>e</var> <dfn>f</dfn> <ins>g</ins>\n',
+    ['p|H|{sub:2}| |{code:a}| |{code:b}| |{code:c}| |{i:d}| |{i:e}| |{i:f}| |{u:g}'],
+  ],
+  'a caption': [
+    '<table><caption>A <b>b</b></caption><tr><td>c</td></tr></table>\n',
+    ['p|A |{b:b}', 'TABLE', 'ROW', 'CELL 0 1x1', 'p|c', 'END'],
+  ],
+  'the header of signatures': [
+    '<table class="signatures"><tr><th>A</th><th>B</th></tr><tr><td>c</td><td>d</td></tr></table>\n',
+    [
+      'TABLE',
+      'ROW',
+      'CELL 0 1x1',
+      'p|A',
+      'CELL 1 1x1',
+      'p|B',
+      'ROW',
+      'CELL 0 1x1',
+      'p|c',
+      'CELL 1 1x1',
+      'p|d',
+      'END',
+    ],
+  ],
+  'bullets of every level': [
+    '- a\n  - b\n    - c\n      - d\n        1. e\n           - f\n',
+    [
+      'p >480 0:•|a',
+      'p >960 1:◦|b',
+      'p >1440 2:▪|c',
+      'p >1920 3:▪|d',
+      'p >2400 4:1.|e',
+      'p >2880 5:▪|f',
+    ],
+  ],
+  'bullets that are given': [
+    '<ul type="square"><li>a<ul type="disc"><li>b</li><li style="list-style: circle inside">c</li></ul></li></ul>\n<ul style="list-style: none"><li>d</li><li style="list-style-type: square">e</li></ul>\n',
+    ['p >480 0:▪|a', 'p >960 1:•|b', 'p >960 1:◦|c', 'p >480|d', 'p >480 0:▪|e'],
+  ],
+  'items inside other elements, and what is no item': [
+    '<ol><li>a</li><div><li>b</li></div><span><li>c</li></span>text <b>d</b><ol><li>e</li></ol><li>f</li></ol>\n',
+    [
+      'p >480 0:1.|a',
+      'p >480 0:2.|b',
+      'p >480 0:3.|c',
+      'p >480|text |{b:d}',
+      'p >960 1:1.|e',
+      'p >480 0:4.|f',
+    ],
+  ],
+  'an inline element and a link around blocks': [
+    '<b>a <p>b <i>c</i></p></b>\n<a href="https://x.y"><div>d <code>e</code></div></a>\n',
+    ['p|{b:a}', 'p|{b:b }|{b,i:c}', 'p|{link=https://x.y:d }|{code,link=https://x.y:e}'],
   ],
 };
 
@@ -209,4 +297,22 @@ it('the color and the alignment of an item and of a cell are of their text', asy
   expect(xml.match(/<w:jc w:val="center"\/>/g)).toHaveLength(2);
   expect(xml.match(/<w:jc w:val="both"\/>/g)).toHaveLength(3);
   expect(xml.match(/<w:color w:val="64748B"\/>/g)).toHaveLength(5);
+});
+
+it('a page break before a quote, a list and a table is one', async () => {
+  const html =
+    '<blockquote class="page-break"><p>a</p></blockquote><blockquote style="break-before: page"><ul><li>b</li></ul></blockquote><section class="page-break"><table><tr><td>c</td></tr></table></section><p>d</p>';
+  expect(await docxModel(await docxGenerator.generateDocxFromHtml(html, at('a.docx')))).toEqual([
+    'PAGE',
+    'quote >720|a',
+    'PAGE',
+    'quote >1200 0:•|b',
+    'PAGE',
+    'TABLE',
+    'ROW',
+    'CELL 0 1x1',
+    'p|c',
+    'END',
+    'p|d',
+  ]);
 });

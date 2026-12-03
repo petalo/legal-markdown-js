@@ -3,12 +3,13 @@
  * is read on its own, from its own rules: the HTML as a browser lays it out, the DOCX as
  * Word does. Neither reading knows the converter.
  *
- * A line is a paragraph: its kind (`p`, `h2`, `pre`, `hr`), `quote`, whether it goes on
- * with a list item (`item`), the marker that is printed before it, and its pieces of
+ * A line is a paragraph: its kind (`p`, `h2`, `pre`, `hr`), `quote`, its indent in twips
+ * (480 for each list and 720 for each quote around it), the level and the marker that is printed before it, and its pieces of
  * text with what they are: `{b,i:text}`, `{link=https://x:text}`, `{img}`, `⏎`.
  */
 import * as cheerio from 'cheerio';
 import type { AnyNode, Element } from 'domhandler';
+import { JSDOM } from 'jsdom';
 import JSZip from 'jszip';
 import { markerReader, roman } from './docx-numbers.js';
 
@@ -96,13 +97,26 @@ const listType = (node: Element) =>
   style(node, 'list-style-type') ?? style(node, 'list-style')?.split(/\s+/)[0];
 
 interface Spot {
-  quote: boolean;
+  quotes: number;
+  /** In a cell of a table that is in a quote */
+  inQuote?: boolean;
+  /** What the inline elements around the block give to its text */
+  flags: Set<Flag>;
+  link?: string;
   /** Lists around */
   depth: number;
-  inItem: boolean;
-  inCell?: boolean;
   marker: { text: string | undefined };
   align?: string;
+}
+
+/** The HTML without what its own styles hide, as a browser works it out. */
+function shown(html: string): string {
+  if (!/\bhidden\b|display\s*:\s*none/i.test(html)) return html;
+  const dom = new JSDOM(html);
+  for (const element of dom.window.document.body.querySelectorAll('*')) {
+    if (dom.window.getComputedStyle(element).display === 'none') element.remove();
+  }
+  return dom.serialize();
 }
 
 export interface HtmlModelOptions {
@@ -110,16 +124,14 @@ export interface HtmlModelOptions {
   image?: (src: string) => boolean;
   /** Whether the DOCX has the colors of the review */
   review?: boolean;
-  /** Read the HTML as the DOCX is today where a decision is pending */
-  pending?: boolean;
 }
 
 /** The lines of an HTML document, with the default stylesheet. */
 export function htmlModel(
   html: string,
-  { image = () => true, review: colors = true, pending = false }: HtmlModelOptions = {}
+  { image = () => true, review: colors = true }: HtmlModelOptions = {}
 ): string[] {
-  const $ = cheerio.load(html);
+  const $ = cheerio.load(shown(html));
   const lines: Line[] = [];
   let anchors: string[] = [];
   const ids = new Set(
@@ -137,9 +149,9 @@ export function htmlModel(
   const headOf = (kind: string, spot: Spot) => {
     const { text } = spot.marker;
     spot.marker.text = undefined;
-    const going = text === undefined && spot.inItem;
-    const quote = kind === 'p' && spot.quote;
-    return [quote ? 'quote' : kind, going ? 'item' : '', text ?? ''].filter(Boolean).join(' ');
+    const left = spot.depth * 480 + spot.quotes * 720;
+    const quote = kind === 'p' && (spot.quotes || spot.inQuote);
+    return [quote ? 'quote' : kind, left ? `>${left}` : '', text ?? ''].filter(Boolean).join(' ');
   };
 
   const hasBlock = (node: Element) =>
@@ -150,7 +162,51 @@ export function htmlModel(
   const inline = (node: AnyNode) =>
     !isElement(node) || HIDDEN.has(node.name) || (!BLOCKS.has(node.name) && !hasBlock(node));
 
-  const inlinePieces = (nodes: AnyNode[], pre: boolean): Piece[] => {
+  const formatOf = (node: Element, flags: Set<Flag>, link?: string) => {
+    const next = new Set(flags);
+    const add = (names: string, flag: Flag) => {
+      if (names.split(' ').includes(node.name)) next.add(flag);
+    };
+    add('strong b', 'b');
+    add('em i cite dfn var', 'i');
+    add('s strike del', 's');
+    add('u ins', 'u');
+    add('code kbd samp tt', 'code');
+    if (next.has('code') && !flags.has('code')) {
+      // A run has one style: the inner one
+      for (const flag of ['imported', 'missing', 'logic'] as const) next.delete(flag);
+    }
+    add('sup', 'sup');
+    add('sub', 'sub');
+    const own = classes(node);
+    const review = (
+      [
+        ['imported-value', 'imported'],
+        ['missing-value', 'missing'],
+        ['highlight', 'logic'],
+      ] as const
+    ).find(([name]) => own.includes(name))?.[1];
+    if (review && colors) {
+      for (const flag of ['imported', 'missing', 'logic'] as const) next.delete(flag);
+      next.add(review);
+      next.delete('code');
+    }
+    let target = link;
+    const href = node.name === 'a' ? node.attribs.href?.trim() : undefined;
+    if (href && /^((https?:)?\/\/|mailto:|tel:)/i.test(href)) target = href;
+    else if (href?.startsWith('#') && href.length > 1) {
+      let to = href.slice(1);
+      try {
+        to = decodeURIComponent(to);
+      } catch {
+        // As written
+      }
+      if (ids.has(to)) target = `#${to}`;
+    }
+    return { flags: next, link: target };
+  };
+
+  const inlinePieces = (nodes: AnyNode[], pre: boolean, spot: Spot): Piece[] => {
     const pieces: Piece[] = [];
     const walk = (node: AnyNode, flags: Set<Flag>, link: string | undefined) => {
       if (node.type === 'text') {
@@ -171,54 +227,15 @@ export function htmlModel(
         return;
       }
       if (node.name === 'input') {
-        if (node.attribs.type === 'checkbox' && !pending) {
+        if (node.attribs.type === 'checkbox') {
           pieces.push({ text: 'checked' in node.attribs ? '☒' : '☐', flags, link });
         }
         return;
       }
-      const next = new Set(flags);
-      const add = (names: string, flag: Flag) => {
-        if (names.split(' ').includes(node.name)) next.add(flag);
-      };
-      add('strong b', 'b');
-      add('em i cite dfn var', 'i');
-      add('s strike del', 's');
-      add('u ins', 'u');
-      add(pending ? 'code' : 'code kbd samp tt', 'code');
-      if (next.has('code') && !flags.has('code')) {
-        // A run has one style: the inner one
-        for (const flag of ['imported', 'missing', 'logic'] as const) next.delete(flag);
-      }
-      add('sup', 'sup');
-      add('sub', 'sub');
-      const own = classes(node);
-      const review = (
-        [
-          ['imported-value', 'imported'],
-          ['missing-value', 'missing'],
-          ['highlight', 'logic'],
-        ] as const
-      ).find(([name]) => own.includes(name))?.[1];
-      if (review && colors) {
-        for (const flag of ['imported', 'missing', 'logic'] as const) next.delete(flag);
-        next.add(review);
-        next.delete('code');
-      }
-      let target = link;
-      const href = node.name === 'a' ? node.attribs.href?.trim() : undefined;
-      if (href && /^((https?:)?\/\/|mailto:|tel:)/i.test(href)) target = href;
-      else if (href?.startsWith('#') && href.length > 1) {
-        let to = href.slice(1);
-        try {
-          to = decodeURIComponent(to);
-        } catch {
-          // As written
-        }
-        if (ids.has(to)) target = `#${to}`;
-      }
+      const { flags: next, link: target } = formatOf(node, flags, link);
       for (const child of node.children) walk(child, next, target);
     };
-    for (const node of nodes) walk(node, new Set(), undefined);
+    for (const node of nodes) walk(node, spot.flags, spot.link);
     if (!pre) collapse(pieces);
     return pieces;
   };
@@ -226,7 +243,7 @@ export function htmlModel(
   const group = (nodes: AnyNode[], spot: Spot) => {
     const mine = anchors;
     anchors = [];
-    const pieces = inlinePieces(nodes, false);
+    const pieces = inlinePieces(nodes, false, spot);
     anchors = [...mine, ...anchors];
     if (!pieces.some(piece => piece.text)) return;
     push(headOf('p', spot), pieces);
@@ -270,7 +287,7 @@ export function htmlModel(
 
   const content = (node: Element, spot: Spot) => {
     if (/^h[1-6]$/.test(node.name)) {
-      const pieces = inlinePieces(node.children, false);
+      const pieces = inlinePieces(node.children, false, spot);
       if (pieces.some(piece => piece.text)) push(headOf(node.name, spot), pieces);
       return;
     }
@@ -279,14 +296,14 @@ export function htmlModel(
         push(headOf('hr', spot));
         return;
       case 'pre': {
-        const pieces = inlinePieces(node.children, true);
+        const pieces = inlinePieces(node.children, true, spot);
         const last = pieces.at(-1);
         if (last) last.text = last.text.replace(/\n$/, '');
         const lined = pieces.flatMap(piece =>
           piece.text
             .split(/(\n)/)
             .map(text =>
-              text === '\n' && !(pending && !spot.inItem && !spot.inCell)
+              text === '\n'
                 ? { text: '⏎', flags: new Set<Flag>(), link: piece.link }
                 : { ...piece, text: text.replace(/\n/g, '\\n') }
             )
@@ -302,30 +319,50 @@ export function htmlModel(
         table(node, spot);
         return;
       case 'blockquote':
-        blocks(node.children, { ...spot, quote: true });
+        blocks(node.children, { ...spot, quotes: spot.quotes + 1 });
         return;
       default:
-        blocks(node.children, spot);
+        // Blocks inside an inline element have its format
+        blocks(
+          node.children,
+          BLOCKS.has(node.name) ? spot : { ...spot, ...formatOf(node, spot.flags, spot.link) }
+        );
     }
   };
 
   const list = (node: Element, spot: Spot) => {
     if (spot.marker.text !== undefined) push(headOf('p', spot));
-    const items: Element[] = [];
+    const parts: (Element | AnyNode[])[] = [];
+    const mine = (inner: Element) =>
+      !/^([uo]l|table)$/.test(inner.name) &&
+      $(inner)
+        .find('li')
+        .toArray()
+        .some(li => $(li).closest('ul,ol').get(0) === node);
     const collect = (parent: Element) => {
-      for (const child of parent.children.filter(isElement)) {
-        if (child.name === 'li') items.push(child);
-        else collect(child);
+      for (const child of parent.children) {
+        if (isElement(child) && child.name === 'li') parts.push(child);
+        else if (isElement(child) && mine(child)) collect(child);
+        else if (isElement(child) || (child.type === 'text' && child.data.trim())) {
+          const last = parts.at(-1);
+          if (Array.isArray(last)) last.push(child);
+          else parts.push([child]);
+        }
       }
     };
     collect(node);
+    const items = parts.filter(part => !Array.isArray(part));
     const hidden = $(node).closest('.table-of-contents').length > 0;
     const int = (value?: string) =>
       /^\s*[+-]?\d/.test(value ?? '') ? parseInt(value!, 10) : undefined;
     const step = 'reversed' in node.attribs ? -1 : 1;
     let number = int(node.attribs.start) ?? (step < 0 ? items.length : 1);
-    const bullet = ['disc', 'circle', 'square'][Math.min(spot.depth, 2)];
-    for (const item of items) {
+    const bullet = ['disc', 'circle', 'square'][Math.min($(node).parents('ul,ol').length, 2)];
+    for (const item of parts) {
+      if (Array.isArray(item)) {
+        blocks(item, { ...spot, depth: spot.depth + 1, marker: { text: undefined } });
+        continue;
+      }
       if (item.attribs.id) anchors.push(item.attribs.id);
       number = int(item.attribs.value) ?? number;
       const type =
@@ -342,7 +379,7 @@ export function htmlModel(
             : `${counter(number, type)}.`;
       number += step;
       const marker = { text: text === undefined ? undefined : `${spot.depth}:${text}` };
-      const inner = { ...spot, depth: spot.depth + 1, inItem: text !== undefined, marker };
+      const inner = { ...spot, depth: spot.depth + 1, marker };
       blocks(item.children, inner);
       // A marker is printed though there is nothing after it
       if (marker.text !== undefined) push(headOf('p', inner));
@@ -358,7 +395,7 @@ export function htmlModel(
         .filter(inner => $(inner).closest('table').get(0) === node);
     for (const caption of mine('caption')) blocks(caption.children, spot);
     if (spot.marker.text !== undefined) push(headOf('p', spot));
-    push(spot.inItem ? 'TABLE item' : 'TABLE');
+    push(headOf('TABLE', spot));
     const rows = mine('tr');
     const taken: boolean[][] = rows.map(() => []);
     const groupEnd = (row: number) => {
@@ -386,10 +423,11 @@ export function htmlModel(
         push(`CELL ${column} ${wide}x${high}${align ? ` ${align.toLowerCase()}` : ''}`);
         if (cell.attribs.id) anchors.push(cell.attribs.id);
         blocks(cell.children, {
-          quote: false,
+          quotes: 0,
+          inQuote: spot.quotes > 0 || spot.inQuote,
+          flags: spot.flags,
+          link: spot.link,
           depth: 0,
-          inItem: false,
-          inCell: true,
           marker: { text: undefined },
         });
         column += wide;
@@ -399,9 +437,9 @@ export function htmlModel(
   };
 
   blocks($('body').contents().toArray(), {
-    quote: false,
+    quotes: 0,
+    flags: new Set(),
     depth: 0,
-    inItem: false,
     marker: { text: undefined },
   });
   return print(lines);
@@ -521,10 +559,17 @@ export async function docxModel(docx: Uint8Array): Promise<string[]> {
       : heading
         ? `h${heading}`
         : { codeBlock: 'pre', algorithmBlock: 'p', blockQuote: 'quote' }[styleId];
-    const left = Number(value(props, 'w:ind', 'w:left') ?? 0);
-    const going = !mark && left > indentOf(styleId);
+    const left = Number(
+      value(props, 'w:ind', 'w:left') ??
+        (mark
+          ? marker.indent(
+              value(props, 'w:numPr/w:numId')!,
+              Number(value(props, 'w:numPr/w:ilvl') ?? 0)
+            )
+          : indentOf(styleId))
+    );
     push(
-      [kind ?? 'p', going ? 'item' : '', mark ? `${value(props, 'w:numPr/w:ilvl')}:${mark}` : '']
+      [kind ?? 'p', left ? `>${left}` : '', mark ? `${value(props, 'w:numPr/w:ilvl')}:${mark}` : '']
         .filter(Boolean)
         .join(' '),
       pieces
@@ -533,7 +578,7 @@ export async function docxModel(docx: Uint8Array): Promise<string[]> {
 
   const table = (tbl: Element) => {
     const indent = Number(value(tbl, 'w:tblPr/w:tblInd', 'w:w') ?? 0);
-    push(indent > 0 ? 'TABLE item' : 'TABLE');
+    push(indent > 0 ? `TABLE >${indent}` : 'TABLE');
     const rows = kids(tbl, 'w:tr').map(row => {
       let column = 0;
       return kids(row, 'w:tc').map(cell => {

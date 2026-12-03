@@ -163,13 +163,13 @@ describe('html-to-docx: block content', () => {
     for (const text of ['Name', 'Qty', 'Widget', 'span']) expect(xml).toContain(text);
   });
 
-  it('renders signature tables without their header-only row', async () => {
+  it('renders signature tables with their header row', async () => {
     const { xml } = await convert(
       '<table class="signatures"><tr><th>Party A</th><th>Party B</th></tr>' +
         '<tr><td>sign here</td><td>sign there</td></tr></table>'
     );
 
-    expect(xml).not.toContain('Party A');
+    expect(xml).toContain('Party A');
     expect(xml).toContain('sign here');
     expect(xml).toContain('sign there');
   });

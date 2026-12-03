@@ -92,7 +92,7 @@ export async function generateDocxBuffer(
     title: options.title,
     description: options.title,
     styles: stylePreset.styles,
-    numbering: createDefaultNumbering(stylePreset, numbering),
+    numbering: createDefaultNumbering(numbering),
     sections: [
       {
         properties: { page: { size, margin: margins } },

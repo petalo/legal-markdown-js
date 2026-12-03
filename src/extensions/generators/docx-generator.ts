@@ -342,7 +342,7 @@ export class DocxGenerator {
       title,
       description: title,
       styles: stylePreset.styles,
-      numbering: createDefaultNumbering(stylePreset, numbering),
+      numbering: createDefaultNumbering(numbering),
       sections: [
         {
           properties: {
