@@ -200,6 +200,27 @@ describe('legal-md: errors', () => {
     expect(result.stderr).toContain('--docx cannot be used with --stdout');
   });
 
+  it.each([[], ['--html'], ['--highlight'], ['--html', '--highlight'], ['--css', 'nope.css']])(
+    'rejects --pdf with --stdout and writes nothing: %s',
+    async (...extra) => {
+      const input = write('contract.md', CONTRACT);
+      const before = fs.readdirSync(dir);
+      const result = await run([input, '--pdf', '--stdout', ...extra.flat()]);
+
+      expect(result.exitCode).toBe(2);
+      expect(result.stderr).toContain('--pdf cannot be used with --stdout');
+      expect(result.stdout).toBe('');
+      expect(fs.readdirSync(dir)).toEqual(before);
+    }
+  );
+
+  it('still prints --html --highlight with --stdout', async () => {
+    const result = await run([write('contract.md', CONTRACT), '--html', '--highlight', '--stdout']);
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).toContain('legal-field');
+  });
+
   it('rejects an unknown --pdf-connector value', async () => {
     const input = write('contract.md', CONTRACT);
     const result = await run([input, file('out.pdf'), '--pdf', '--pdf-connector', 'nope']);

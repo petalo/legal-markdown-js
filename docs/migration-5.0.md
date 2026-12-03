@@ -1190,6 +1190,7 @@ Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
 - `formatDollar`, `formatEuro` and `formatPound` follow the `locale` of the document, as `formatCurrency` does.
 - `processing.validationMode` and `LEGAL_MD_VALIDATION_MODE` are gone: nothing read them. In an old file the key is ignored, as any unknown one.
 - `pdf.margin.*` (0, or a number and `in`, `cm`, `mm`, `px` or `pt`) and `processing.locale` are checked: an invalid value is an error, and exit 2 in `config set`.
+- `--pdf --stdout` is a usage error (exit 2), as `--docx --stdout` is: 4.x wrote the PDF and printed nothing.
 - `force_commands` are honored by the CLI only, with paths inside the roots of section 4.1. The
   library ignores them unless the caller passes `honorForceCommands`. `--output-name` works now. Using
   an option that `force_commands` replaces prints a warning.

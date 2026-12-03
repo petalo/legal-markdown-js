@@ -225,7 +225,8 @@ legal-md input.md  # Same as above when no output file specified
 
 Notes:
 
-- `--docx --stdout` is rejected (DOCX is binary).
+- `--pdf --stdout` and `--docx --stdout` are rejected (PDF and DOCX are binary), also with `--html`
+  or `--highlight`.
 - `--stdin --pdf --stdout` and `--stdin --docx --stdout` are rejected (binary
   outputs must go to files).
 
