@@ -258,6 +258,48 @@ try {
     `nested emphasis is written with asterisks by mdast-util-to-markdown ${writer.version}${written === nested.join('\n\n') ? '' : `: ${written}`}`
   );
 
+  // 3d. The headings of the DOCX that the installed docx writes: the built-in styles, one
+  // for each paragraph (T72). The file is unpacked with the fflate that comes with docx.
+  const headings = [1, 2, 3, 4, 5, 6].map(n => `${'l'.repeat(n)}. Heading ${n}`);
+  writeFileSync(join(emptyCwd, 'headings.md'), headings.join('\n\n') + '\n\n- item\n\n> quote\n');
+  run(process.execPath, [bin, 'headings.md', '--docx', '--highlight'], emptyCwd);
+  writeFileSync(
+    join(consumer, 'docx.mjs'),
+    `import { readFileSync } from 'node:fs';
+import { unzipSync, strFromU8 } from 'fflate';
+const zip = unzipSync(readFileSync(process.argv[2]));
+const [document, styles] = ['document', 'styles'].map(n => strFromU8(zip['word/' + n + '.xml']));
+const problems = [];
+for (const [p] of document.matchAll(/<w:p>.*?<\\/w:p>/gs)) {
+  const used = [...p.matchAll(/<w:pStyle w:val="([^"]*)"/g)].map(m => m[1]);
+  const text = [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map(m => m[1]).join('');
+  if (used.length > 1) problems.push(text + ' has the styles ' + used);
+  const level = /Heading (\\d)/.exec(text)?.[1];
+  if (level && used[0] !== 'Heading' + level) problems.push(text + ' has the style ' + used);
+}
+for (let n = 1; n <= 6; n++) {
+  if (!document.includes('Heading ' + n)) problems.push('no heading of level ' + n);
+  const style = styles.split('<w:style ').find(s => s.includes('"Heading' + n + '"'));
+  if (!style?.includes('<w:outlineLvl w:val="' + (n - 1) + '"/>')) {
+    problems.push('Heading' + n + ' has no outline level');
+  }
+}
+console.log(JSON.stringify(problems));
+`
+  );
+  const docxVersion = JSON.parse(
+    readFileSync(join(consumer, 'node_modules/docx/package.json'), 'utf8')
+  ).version;
+  for (const name of ['headings.docx', 'headings.HIGHLIGHT.docx']) {
+    const problems = JSON.parse(
+      run(process.execPath, ['docx.mjs', join(emptyCwd, name)], consumer).trim()
+    );
+    check(
+      problems.length === 0,
+      `${name} of docx ${docxVersion} has the built-in headings, one style for each paragraph${problems.length ? `: ${problems.join('; ')}` : ''}`
+    );
+  }
+
   // 4. Types: a consumer importing public names typechecks under NodeNext.
   writeFileSync(
     join(consumer, 'consumer.ts'),
