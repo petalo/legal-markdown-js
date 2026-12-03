@@ -42,7 +42,12 @@ import {
 } from '../errors/index.js';
 import { logger } from '../utils/logger.js';
 import { assertOutputsAreNotInput, isSameFile } from '../utils/output-guard.js';
-import { resolveWithinRoots, type DocumentSource } from '../utils/path-confinement.js';
+import { exportFile, exportFormats } from '../core/exporters/export-target.js';
+import {
+  canonicalPath,
+  resolveWithinRoots,
+  type DocumentSource,
+} from '../utils/path-confinement.js';
 import {
   callerStylesheetPath,
   resolveDocumentStylesheet,
@@ -278,6 +283,7 @@ export class CliService {
       formatted,
     };
     run.markdownPath = this.resolveMarkdownPath(run);
+    this.assertExportPath(run);
 
     if (run.markdownPath && BINARY_EXTENSION.test(run.markdownPath)) {
       const format = path.extname(run.markdownPath).slice(1).toLowerCase();
@@ -307,10 +313,34 @@ export class CliService {
   }
 
   private assertFlagsMakeSense(options: CliOptions, formatted: boolean): void {
+    if (options.exportPath !== undefined && !options.exportMetadata) {
+      throw new UsageError(
+        '--output-path (-o) is the path of the metadata export, not of the document: add --export-yaml or --export-json. The output of the document is the second argument.'
+      );
+    }
     if (!options.autoPopulateHeaders) return;
     if (formatted || options.toMarkdown || options.exportMetadata || options.archiveSource) {
       throw new UsageError(
         '--headers writes the source with its header patterns filled in: it cannot be combined with output formats, --to-markdown, metadata export or --archive-source.'
+      );
+    }
+  }
+
+  /** The file of a metadata export holds one format, and nothing else. */
+  private assertExportPath(run: Run): void {
+    const { options, markdownPath } = run;
+    const file = options.exportMetadata ? exportFile(options.exportPath) : undefined;
+    if (!file) return;
+    if (exportFormats(options.exportFormat).length > 1) {
+      throw new UsageError(
+        `--output-path "${file}" is one file and two formats are exported. Give a directory, or export one format.`
+      );
+    }
+    const outputs = run.formatted ? plannedOutputPaths(this.formatOptions(run)) : [];
+    if (markdownPath) outputs.push(markdownPath);
+    if (outputs.some(output => canonicalPath(output) === canonicalPath(file))) {
+      throw new UsageError(
+        `--output-path "${file}" is the path of the metadata export and also of the document. Give another one.`
       );
     }
   }
@@ -486,7 +516,7 @@ export class CliService {
       markdownFilename: markdownPath && path.basename(markdownPath, '.md'),
       inputPath: source.path,
       metadata: options.exportMetadata,
-      title: options.title || baseName,
+      title: options.title,
       basePath: dir,
       pdfMargin: options.pdfMargin,
       ...extra,
@@ -531,7 +561,8 @@ export class CliService {
     // PHASE 3: Generate all formats from cached result (NO re-processing!)
     const formatGenerationOptions = this.formatOptions(run, { cssPath, pdfConnector });
 
-    // --html --stdout: the caller wants text on stdout, not a file. Render the HTML in
+    // --html --stdout: the caller wants text on stdout, not a file, and one variant: the
+    // review one with --highlight, which asks for it. Render the HTML in
     // memory so nothing is created in (or removed from) the output directory, where a
     // same-named .html of the user's may already exist.
     if (!options.output && options.stdout && options.html && !options.pdf) {
@@ -544,7 +575,7 @@ export class CliService {
         });
         files = written.generatedFiles;
       }
-      process.stdout.write(rendered.normal);
+      process.stdout.write(rendered.highlight ?? rendered.normal);
       this.reportUnresolvedFields();
       return { content, files };
     }

@@ -31,8 +31,13 @@
  * @module
  */
 
-import { dump, load } from 'js-yaml';
-import { parseYamlFrontMatter, splitFrontMatter } from '../parsers/yaml-parser.js';
+import { dump } from 'js-yaml';
+import {
+  dumpFrontMatter,
+  parseFrontMatterSource,
+  parseYamlFrontMatter,
+  splitFrontMatter,
+} from '../parsers/yaml-parser.js';
 import { DEFAULT_HEADER_PATTERNS, DEFAULT_PROPERTIES } from '../../constants/headers.js';
 
 /**
@@ -90,16 +95,27 @@ export function autoPopulateYamlFrontMatter(
   }
 
   const rest = block.body.replace(/^(?:\r\n?|\n)/, '');
-  if (isFlowMapping(existing)) {
-    // Lines cannot be appended to `{ ... }`: serialize the merged mapping instead
-    const merged = {
-      ...(load(existing) as object),
-      ...Object.fromEntries(additions.filter(isEntry)),
-    };
-    return `${bom}---${eol}${dump(merged, { quotingType: '"', lineWidth: -1 }).replace(/\n/g, eol)}---${eol}${rest}`;
-  }
   const kept = existing === '' ? '' : existing + eol;
-  return `${bom}---${eol}${kept}${emit(additions, eol)}---${eol}${rest}`;
+  const appended = `${kept}${emit(additions, eol)}`;
+  if (definesAll(appended, additions)) return `${bom}---${eol}${appended}---${eol}${rest}`;
+
+  // Lines cannot be appended to `{ ... }` or to an indented mapping: serialize the
+  // merged mapping instead
+  const merged = {
+    ...parseFrontMatterSource(existing),
+    ...Object.fromEntries(additions.filter(isEntry)),
+  };
+  return `${bom}---${eol}${dumpFrontMatter(merged).replace(/\n/g, eol)}---${eol}${rest}`;
+}
+
+/** Whether the text is a front matter that defines every addition */
+function definesAll(yamlText: string, additions: Addition[]): boolean {
+  try {
+    const parsed = parseFrontMatterSource(yamlText);
+    return additions.filter(isEntry).every(([key, value]) => parsed[key] === value);
+  } catch {
+    return false;
+  }
 }
 
 type Addition = string | [string, string];
@@ -148,10 +164,6 @@ function emit(additions: Addition[], eol: string): string {
     )
     .map(line => line + eol)
     .join('');
-}
-
-function isFlowMapping(yamlText: string): boolean {
-  return yamlText.trimStart().startsWith('{');
 }
 
 /**

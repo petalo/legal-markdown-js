@@ -1,3 +1,4 @@
+import { PDF_TEMPLATE_CONSTANTS } from '../../../constants/index.js';
 import type { PdfOptions } from './types.js';
 
 /** Escapes a value for use inside a double-quoted CSS string. */
@@ -10,11 +11,11 @@ function cssString(value: string): string {
 
 /**
  * CSS for connectors that print through the page rules instead of header and
- * footer templates (system Chrome, WeasyPrint): the page size and margins, plus,
- * when the document has a version, a footer line with `v<version>` on the left and
- * `Pg: <n> / <total>` on the right. Without a version the page carries nothing.
+ * footer templates (system Chrome, WeasyPrint): the page size and margins, the
+ * logo at the top right and, when the document has a version, a footer line with `v<version>` on the left and
+ * `Pg: <n> / <total>` on the right. Without a version or a logo the page carries nothing.
  *
- * @param options - PDF options; `version` asks for the footer
+ * @param options - PDF options; `version` asks for the footer and `logo` for the logo
  * @returns A stylesheet with one `@page` rule
  */
 export function buildPageCss(options: PdfOptions): string {
@@ -24,5 +25,11 @@ export function buildPageCss(options: PdfOptions): string {
     ? ` @bottom-left { content: ${cssString(`v${options.version}`)}; font-size: 8px; color: #666; font-family: Arial, sans-serif; }` +
       ` @bottom-right { content: "Pg: " counter(page) " / " counter(pages); font-size: 10px; font-family: Arial, sans-serif; }`
     : '';
-  return `@page { size: ${size}; margin: ${top} ${right} ${bottom} ${left};${boxes} }`;
+  // A background, because the size of an image that is `content` cannot be set
+  const logo = options.logo
+    ? ` @top-right { content: ""; width: 100%; height: ${PDF_TEMPLATE_CONSTANTS.LOGO_HEIGHT};` +
+      ` background: url("data:image/png;base64,${options.logo.toString('base64')}") no-repeat right center;` +
+      ` background-size: auto ${PDF_TEMPLATE_CONSTANTS.LOGO_HEIGHT}; }`
+    : '';
+  return `@page { size: ${size}; margin: ${top} ${right} ${bottom} ${left};${logo}${boxes} }`;
 }

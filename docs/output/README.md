@@ -76,7 +76,8 @@ legal-md contract.md --html --pdf --docx --highlight
 `legal-md contract.md build/final.pdf --pdf` names the output and creates the
 directories.
 
-The HTML `<title>` is the file name unless you pass `--title`. The page size, the
+The title of the document is `--title`, then the `title` of the front matter, then
+the file name, in HTML, PDF and DOCX. The page size, the
 header, the footer and the logo are different in PDF and in DOCX: see
 [PDF Generation](pdf-generation.md#header-footer-and-logo) and
 [DOCX Generation](docx-generation.md#header-footer-and-logo).

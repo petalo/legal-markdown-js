@@ -42,6 +42,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
+import type { ExportFormat } from '../types.js';
 import { CliService, type CliOptions } from './service.js';
 import { parsePageFormat } from '../core/parsers/force-commands-parser.js';
 import { runInit } from './init-command.js';
@@ -118,6 +119,14 @@ function parsePageFormatOption(value: unknown): 'A4' | 'Letter' | undefined {
   throw new UsageError(`Invalid --format value: ${value}. Expected one of: A4, Letter`);
 }
 
+/** The metadata formats asked for. */
+function exportFormatsFrom(options: Record<string, unknown>): ExportFormat[] {
+  return [
+    ...(options.exportYaml ? (['yaml'] as const) : []),
+    ...(options.exportJson ? (['json'] as const) : []),
+  ];
+}
+
 /**
  * What the command line gives, for both the file and the stdin branch. What it
  * does not give is left out: the configuration and the document come after, in
@@ -147,7 +156,7 @@ function cliOptionsFrom(options: Record<string, unknown> & { importRoot: string[
     toMarkdown: flag('toMarkdown'),
     stdout: flag('stdout'),
     exportMetadata: flag('exportYaml') ?? flag('exportJson'),
-    exportFormat: options.exportYaml ? 'yaml' : 'json',
+    exportFormat: exportFormatsFrom(options),
     exportPath: text('outputPath'),
     html: flag('html'),
     pdf: flag('pdf'),
@@ -432,7 +441,10 @@ program
   .optionsGroup('Metadata export:')
   .option('--export-yaml', 'Export metadata as YAML')
   .option('--export-json', 'Export metadata as JSON')
-  .option('-o, --output-path <path>', 'Output path for metadata export')
+  .option(
+    '-o, --output-path <path>',
+    'Path of the metadata export: a directory, or the file when one format is exported'
+  )
   .optionsGroup('Output formats:')
   .option('--html', 'Generate HTML output')
   .option('--pdf', 'Generate PDF output')

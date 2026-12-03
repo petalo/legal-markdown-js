@@ -165,8 +165,7 @@ What a PDF carries depends on how you make it.
 
 | Part   | What you get                                                                             |
 | ------ | ---------------------------------------------------------------------------------------- |
-| Header | None, on every connector                                                                 |
-| Logo   | None. `--logo-filename` in a stylesheet is read for DOCX, not for PDF                    |
+| Header | The logo, at the right, if the stylesheet names one; otherwise none                      |
 | Footer | Only when the front matter has `version`: `v1.2.0` on the left, `Pg: 1 / 3` on the right |
 
 A document without `version` has no footer. A custom header or footer template
@@ -186,17 +185,18 @@ legal-md contract.md --pdf
 
 The pages of `contract.pdf` end with `v1.2.0` and `Pg: 1 / 1`, with the
 `puppeteer` and `system-chrome` connectors. `weasyprint` draws the same footer
-with page rules.
+with page rules. The logo is on every page, with the three connectors; the top
+margin must leave room for it (its height is 40 px).
 
 ### From the API
 
 `generatePdf` and `generatePdfVersions` do not behave like the command line, and
 the connector matters:
 
-| Connector                        | Header         | Logo from `--logo-filename`  | Footer                       | Margins                         |
-| -------------------------------- | -------------- | ---------------------------- | ---------------------------- | ------------------------------- |
-| `puppeteer`                      | Empty, or logo | Yes, when `cssPath` is given | `Pg: 1 / 3`, with no version | 3 cm top and bottom, 1 cm sides |
-| `system-chrome` and `weasyprint` | None           | No                           | None                         | 1 cm                            |
+| Connector                        | Header         | Footer                       | Margins                            |
+| -------------------------------- | -------------- | ---------------------------- | ---------------------------------- |
+| `puppeteer`                      | Empty, or logo | `Pg: 1 / 3`, with no version | 3 cm top and bottom, 1 cm sides    |
+| `system-chrome` and `weasyprint` | Empty, or logo | None                         | 1 cm; with a logo, 3 cm at the top |
 
 The `headerTemplate` and `footerTemplate` options of `generatePdf` are accepted by
 the type but have no effect on a PDF today. To print your own header and footer,
@@ -229,10 +229,19 @@ The logo is a stylesheet property:
 }
 ```
 
-For the API with `puppeteer`, the file is looked up in `paths.images` (the
-current directory by default), or it is an `http://` or `https://` URL. It must be
-a PNG of at most 500 KB. A logo that fails these checks is left out and the PDF is
-still written.
+It goes in the stylesheet of `--css` (`cssPath` in the API); the default stylesheet
+has none, and without one nothing is requested from the network. The file is looked
+up in `paths.images` (the current directory by default), or it is an `http://` or
+`https://` URL, which is downloaded. It must be a PNG of at most 500 KB. A logo that
+fails these checks is left out with a warning and the PDF is still written.
+
+A local logo must be in `paths.images`, in the directory of the document (in the
+API, `basePath`, or the directory of the output) or in an allowed directory
+(`--import-root`, `paths.imports`, `importRoots`). Outside them it is an error, as
+in [DOCX](docx-generation.md#header-footer-and-logo), and the exit code is 3.
+
+`system-chrome` needs Chrome 131 or later to print the logo. An earlier one leaves
+it out, with a warning.
 
 ## Programmatic Usage
 
@@ -253,7 +262,7 @@ const { normal, highlighted } = await generatePdfVersions(content, 'contract.pdf
 
 | Option                | Type                                                         | Default                 | Description                             |
 | --------------------- | ------------------------------------------------------------ | ----------------------- | --------------------------------------- |
-| `title`               | string                                                       | `title` of front matter | The HTML `<title>`                      |
+| `title`               | string                                                       | `title` of front matter | The title of the document               |
 | `format`              | `'A4'`, `'Letter'` or `'Legal'`                              | `'A4'`                  | Page size                               |
 | `landscape`           | boolean                                                      | `false`                 | Orientation                             |
 | `pdfConnector`        | `'auto'`, `'puppeteer'`, `'system-chrome'` or `'weasyprint'` | `'auto'`                | Backend                                 |
@@ -278,8 +287,9 @@ Chrome. Run `legal-md install-browser`, or use `--pdf-connector system-chrome`.
 **The PDF is stuck.** `system-chrome` and `weasyprint` are stopped after 60
 seconds and report an error.
 
-**My logo is missing.** The command line does not draw a logo in PDF. In the API,
-check that the file is a PNG under 500 KB and that the connector is `puppeteer`.
+**My logo is missing.** Read the warning on stderr: the file must be a PNG under
+500 KB, and `system-chrome` needs Chrome 131 or later. Check that the stylesheet
+names it and is passed with `--css`.
 
 **Layout problems.** Check the HTML first with `--html`; the PDF is printed from it.
 Use `@media print` rules in your stylesheet.

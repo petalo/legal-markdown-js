@@ -31,13 +31,18 @@ export class PuppeteerConnector implements PdfConnector {
       (options.version
         ? PdfTemplates.generateFooterTemplate(escapeHtml(options.version))
         : undefined);
+    const headerTemplate =
+      options.headerTemplate ??
+      (options.logo
+        ? PdfTemplates.generateHeaderTemplate(options.logo.toString('base64'))
+        : undefined);
     await generator.generatePdfFromHtml(html, outputPath, {
       format: options.format,
       margin: options.margin,
       landscape: options.landscape,
-      headerTemplate: options.headerTemplate,
+      headerTemplate,
       footerTemplate,
-      displayHeaderFooter: Boolean(options.headerTemplate || footerTemplate),
+      displayHeaderFooter: Boolean(headerTemplate || footerTemplate),
     });
   }
 

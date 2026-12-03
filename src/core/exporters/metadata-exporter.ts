@@ -39,8 +39,9 @@ import { logger } from '../../utils/logger.js';
 import { MetadataExportError } from '../../errors/index.js';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import type { YamlValue } from '../../types.js';
+import type { ExportFormat, YamlValue } from '../../types.js';
 import { MetadataExportResult } from '../../types.js';
+import { exportFile, exportFormats } from './export-target.js';
 import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
 import {
   canonicalPath,
@@ -59,13 +60,15 @@ import {
  *
  * @function exportMetadata
  * @param {Record<string, any>} metadata - Document metadata to export
- * @param {'yaml' | 'json'} [format] - Export format (yaml or json)
- * @param {string} [outputPath] - Optional path for export files
+ * @param {ExportFormat | ExportFormat[]} [format] - What to export: yaml, json or both
+ * @param {string} [outputPath] - A directory, or the file of the one format asked for
  * @param {DocumentScope} [scope] - What the document may reach; its directory defaults to the cwd.
- *   `outputPath` comes from the caller and is used as given. The `meta-*` paths come from the
- *   document: they must resolve inside the scope, or inside the directory of `outputPath`.
+ *   `outputPath` comes from the caller and is used as given; a file wins over the `meta-*` name
+ *   of its format. The `meta-*` paths come from the document: they must resolve inside the scope,
+ *   or inside the directory of `outputPath`.
  * @returns {MetadataExportResult} Result object with list of exported files
- * @throws {MetadataExportError} When a `meta-*` path is outside the scope, before writing anything
+ * @throws {MetadataExportError} When a `meta-*` path is outside the scope, or the two formats go to
+ *   one file, before writing anything
  * @throws {OutputCollisionError} When a `meta-*` path is the document itself
  * @example
  * ```typescript
@@ -95,11 +98,19 @@ import {
  */
 export function exportMetadata(
   metadata: Record<string, YamlValue>,
-  format?: 'yaml' | 'json',
+  format?: ExportFormat | readonly ExportFormat[],
   outputPath?: string,
   scope: DocumentScope = { dir: process.cwd() }
 ): MetadataExportResult {
   const exportedFiles: string[] = [];
+  const formats = exportFormats(format);
+  const requestedFile = exportFile(outputPath);
+  if (requestedFile && formats.length > 1) {
+    throw new MetadataExportError(
+      `Cannot write metadata export "${requestedFile}": one file cannot hold YAML and JSON. Give a directory`,
+      requestedFile
+    );
+  }
 
   // Extract export configuration from metadata
   const yamlOutput = metadata['meta-yaml-output'] as string;
@@ -107,8 +118,7 @@ export function exportMetadata(
   const customOutputPath = metadata['meta-output-path'] as string;
 
   // The directory the caller asked for, if any - of a file path, its directory
-  const requestedDir =
-    outputPath && (path.extname(outputPath) ? path.dirname(outputPath) : outputPath);
+  const requestedDir = requestedFile ? path.dirname(requestedFile) : outputPath;
 
   // Where the document's own names are resolved from
   const documentDir = path.resolve(
@@ -140,17 +150,26 @@ export function exportMetadata(
 
   // Every path is checked before any file is written
   let yamlPath: string | undefined;
-  if (yamlOutput) {
+  if (requestedFile && formats.includes('yaml')) {
+    yamlPath = requestedFile;
+  } else if (yamlOutput) {
     yamlPath = confine(yamlOutput, 'meta-yaml-output');
-  } else if (format === 'yaml') {
-    // A complete file path is used directly
-    yamlPath = outputPath && path.extname(outputPath) ? outputPath : defaultPath('metadata.yaml');
+  } else if (formats.includes('yaml')) {
+    yamlPath = defaultPath('metadata.yaml');
   }
   let jsonPath: string | undefined;
-  if (jsonOutput) {
+  if (requestedFile && formats.includes('json')) {
+    jsonPath = requestedFile;
+  } else if (jsonOutput) {
     jsonPath = confine(jsonOutput, 'meta-json-output');
-  } else if (format === 'json') {
+  } else if (formats.includes('json')) {
     jsonPath = defaultPath('metadata.json');
+  }
+  if (yamlPath && jsonPath && canonicalPath(yamlPath) === canonicalPath(jsonPath)) {
+    throw new MetadataExportError(
+      `Cannot write metadata export "${jsonPath}": it is the file of both the YAML and the JSON`,
+      jsonPath
+    );
   }
 
   // Process metadata for export (remove internal keys)

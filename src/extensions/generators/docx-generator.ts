@@ -17,17 +17,12 @@ import {
 import { logger } from '../../utils/logger.js';
 import { InputReadError, OutputWriteError } from '../../errors/index.js';
 import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
+import { documentTitle } from './document-title.js';
 import { htmlGenerator, type HtmlGeneratorOptions } from './html-generator.js';
-import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index.js';
+import { loadLogo } from './logo.js';
 import { adaptCssToDocxStyles, type DocxStylesPreset } from './docx/css-style-adapter.js';
 import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx.js';
-import { fetchRemoteAsset, isRemoteAsset } from './docx/remote-assets.js';
-import {
-  resolveDocumentInput,
-  rootsOf,
-  type DocumentScope,
-  type DocumentSource,
-} from '../../utils/path-confinement.js';
+import type { DocumentScope, DocumentSource } from '../../utils/path-confinement.js';
 import type { Root } from 'mdast';
 import type { MarkdownString } from '../../types/content-formats.js';
 
@@ -58,16 +53,6 @@ export interface DocxGeneratorOptions extends HtmlGeneratorOptions {
   source?: DocumentSource;
   headerTemplate?: string;
   footerTemplate?: string;
-}
-
-function isPng(buffer: Buffer): boolean {
-  return (
-    buffer.length >= 8 &&
-    buffer[0] === 0x89 &&
-    buffer[1] === 0x50 &&
-    buffer[2] === 0x4e &&
-    buffer[3] === 0x47
-  );
 }
 
 function toTwips(rawValue: string | undefined, fallbackTwips: number): number {
@@ -113,47 +98,6 @@ async function readCssFile(cssPath: string | undefined): Promise<string> {
     return await fs.readFile(cssPath, 'utf8');
   } catch (error) {
     throw new InputReadError(cssPath, error, 'stylesheet');
-  }
-}
-
-function detectLogoFromCss(cssContent: string): string | null {
-  const match = cssContent.match(/--logo-filename:\s*([^;]+);/i);
-  if (!match) {
-    return null;
-  }
-
-  const value = match[1].trim().replace(/['"]/g, '');
-  return value || null;
-}
-
-async function loadLogoData(logoRef: string, scope: DocumentScope): Promise<Buffer | null> {
-  // The stylesheet can come from the document: its logo is confined like any other image
-  const logoPath = isRemoteAsset(logoRef)
-    ? undefined
-    : resolveDocumentInput(logoRef, 'logo', {
-        dir: RESOLVED_PATHS.IMAGES_DIR,
-        roots: rootsOf(scope),
-        source: scope.source,
-      });
-
-  try {
-    if (!logoPath) {
-      const buffer = await fetchRemoteAsset(logoRef);
-      if (!buffer || !isPng(buffer) || buffer.length > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-        return null;
-      }
-
-      return buffer;
-    }
-
-    const file = await fs.readFile(logoPath);
-    if (!isPng(file) || file.length > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-      return null;
-    }
-
-    return file;
-  } catch {
-    return null;
   }
 }
 
@@ -341,13 +285,10 @@ export class DocxGenerator {
       source: options.source,
     };
 
-    const logoRef = detectLogoFromCss(cssBundle.baseCss);
-    const logoData = logoRef
-      ? await loadLogoData(logoRef, {
-          ...scope,
-          source: { name: options.cssPath ?? 'stylesheet', text: cssBundle.baseCss },
-        })
-      : null;
+    const { data: logoData } = await loadLogo(cssBundle.baseCss, {
+      ...scope,
+      source: { name: options.cssPath ?? 'stylesheet', text: cssBundle.baseCss },
+    });
 
     const blocks = await convertHtmlToDocxBlocks(
       htmlContent,
@@ -369,9 +310,10 @@ export class DocxGenerator {
       scope,
     });
 
+    const title = documentTitle(options.title, options.metadata, '') || undefined;
     const document = new Document({
-      title: options.title,
-      description: options.title,
+      title,
+      description: title,
       styles: stylePreset.styles,
       numbering: createDefaultNumbering(stylePreset),
       sections: [

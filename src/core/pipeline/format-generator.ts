@@ -17,12 +17,14 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import { assertWritable, writeFileSync } from '../../utils/index.js';
-import type { ProcessingOptions } from '../../types.js';
+import type { ExportFormat, ProcessingOptions } from '../../types.js';
 import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
 import type { DocumentSource } from '../../utils/path-confinement.js';
 import { OutputWriteError } from '../../errors/index.js';
 import { logger } from '../../utils/logger.js';
 import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
+import { documentTitle } from '../../extensions/generators/document-title.js';
+import { loadPdfLogo } from '../../extensions/generators/logo.js';
 import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors/index.js';
 import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors/index.js';
 
@@ -72,7 +74,7 @@ export interface FormatGenerationOptions {
   /** Highlight CSS path */
   highlightCssPath?: string;
 
-  /** Document title */
+  /** Document title. Default: the `title` of the front matter, then `baseFilename` */
   title?: string;
 
   /** Include highlighting in output */
@@ -109,7 +111,7 @@ export interface FormatGenerationOptions {
   source?: DocumentSource;
 
   /** Export format for metadata */
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
 
   /** Metadata export path */
   exportPath?: string;
@@ -270,6 +272,14 @@ export async function generateAllFormats(
     assertOutputsAreNotInput(options.inputPath, plannedOutputPaths(options));
   }
 
+  // Nor may a path be rejected once files are there
+  const pdfLogo = options.pdf
+    ? await loadPdfLogo(options.cssPath, {
+        dir: options.basePath ?? options.outputDir,
+        roots: options.importRoots,
+      })
+    : null;
+
   // Ensure output directory exists (create parent directories if needed)
   try {
     if (!fs.existsSync(options.outputDir)) {
@@ -301,7 +311,7 @@ export async function generateAllFormats(
 
     if (options.pdf) {
       dependentFormats.push(
-        generatePdfFormats(processedResult, options, htmlResults).then(pdfResults => {
+        generatePdfFormats(processedResult, options, htmlResults, pdfLogo).then(pdfResults => {
           results.pdf = pdfResults;
           if (pdfResults.normal) generatedFiles.push(pdfResults.normal);
           if (pdfResults.highlight) generatedFiles.push(pdfResults.highlight);
@@ -353,7 +363,7 @@ export async function generateAllFormats(
     // Generate PDF if requested
     if (options.pdf) {
       formatPromises.push(
-        generatePdfFormats(processedResult, options).then(pdfResults => {
+        generatePdfFormats(processedResult, options, undefined, pdfLogo).then(pdfResults => {
           results.pdf = pdfResults;
           if (pdfResults.normal) generatedFiles.push(pdfResults.normal);
           if (pdfResults.highlight) generatedFiles.push(pdfResults.highlight);
@@ -404,6 +414,13 @@ export async function generateAllFormats(
   };
 }
 
+function titleOf(
+  { metadata }: LegalMarkdownProcessorResult,
+  { title, baseFilename }: FormatGenerationOptions
+): string {
+  return documentTitle(title, metadata, baseFilename);
+}
+
 /**
  * Result from HTML generation including both file paths and content
  * @internal
@@ -434,7 +451,7 @@ export async function renderHtmlContent(
   const generateOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
@@ -508,7 +525,7 @@ async function generateDocxFormats(
   const htmlGeneratorOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
@@ -520,7 +537,7 @@ async function generateDocxFormats(
   const docxOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
     format: options.format,
     landscape: options.landscape,
@@ -596,13 +613,15 @@ async function generateDocxFormats(
  * @param processedResult - Processed result with cached content
  * @param options - Generation options
  * @param cachedHtml - Optional pre-generated HTML content to reuse
+ * @param logo - Logo of the stylesheet, as a PNG
  * @returns Promise resolving to PDF file paths
  * @internal
  */
 async function generatePdfFormats(
   processedResult: LegalMarkdownProcessorResult,
   options: FormatGenerationOptions,
-  cachedHtml?: HtmlGenerationResult
+  cachedHtml?: HtmlGenerationResult,
+  logo: Buffer | null = null
 ): Promise<{ normal?: string; highlight?: string }> {
   const connector = options.pdfConnector ?? (await resolvePdfConnector('auto'));
 
@@ -622,7 +641,7 @@ async function generatePdfFormats(
   const htmlGeneratorOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
@@ -634,13 +653,15 @@ async function generatePdfFormats(
   const pdfGenerationOptions: PdfOptions = {
     format: normalizedPdfFormat,
     margin: options.pdfMargin ?? {
-      top: '1cm',
+      // Room for the logo
+      top: logo ? '3cm' : '1cm',
       right: '1cm',
       // Room for the footer line when there is a version to print
       bottom: version ? '1.5cm' : '1cm',
       left: '1cm',
     },
     landscape: options.landscape,
+    logo: logo ?? undefined,
     version: version === undefined || version === null ? undefined : String(version),
   };
 

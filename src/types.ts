@@ -120,12 +120,12 @@ export interface LegalMarkdownOptions {
   exportMetadata?: boolean;
 
   /**
-   * Format for metadata export (yaml or json)
+   * Format for metadata export: yaml, json or both
    */
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
 
   /**
-   * Path for metadata export
+   * Path for metadata export: a directory, or the file of the one format asked for
    */
   exportPath?: string;
 
@@ -202,6 +202,9 @@ export interface LegalMarkdownOptions {
    */
   docx?: boolean;
 }
+
+/** A format of the metadata export. */
+export type ExportFormat = 'yaml' | 'json';
 
 /**
  * Represents any value that can appear in a YAML front matter document.

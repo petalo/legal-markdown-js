@@ -59,10 +59,7 @@ export class InteractiveService {
       enableFieldTracking: yes(processingOptions.fieldTracking),
       enableFieldTrackingInMarkdown: yes(processingOptions.fieldTracking),
       css: cssFile ? path.join(RESOLVED_PATHS.STYLES_DIR, cssFile) : undefined,
-      title: outputFilename,
       chosen: {
-        // The file name, which is not a title the user chose
-        title: undefined,
         highlight: askedHighlight ? processingOptions.highlight : undefined,
       },
       archiveSource: archiveOptions.enabled ? archiveOptions.directory || true : undefined,

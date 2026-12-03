@@ -41,6 +41,8 @@
 
 import { htmlGenerator } from './extensions/generators/html-generator.js';
 import { pdfGenerator } from './extensions/generators/pdf-generator.js';
+import { documentTitle } from './extensions/generators/document-title.js';
+import { loadPdfLogo } from './extensions/generators/logo.js';
 import { LegalMarkdownOptions } from './types.js';
 import {
   processLegalMarkdown as processLegalMarkdownImpl,
@@ -63,6 +65,7 @@ import { generateHighlightPath } from './utils/file-naming.js';
 import { logger } from './utils/logger.js';
 import type { ProcessingOptions } from './types.js';
 import * as fs from 'fs/promises';
+import * as path from 'path';
 
 /**
  * Resolves the options of a wrapper that produces one format. The document has a
@@ -187,7 +190,7 @@ function titleOf(
   { metadata }: LegalMarkdownProcessorResult,
   options: { title?: string }
 ): string | undefined {
-  return options.title || (typeof metadata.title === 'string' ? metadata.title : undefined);
+  return documentTitle(options.title, metadata, '') || undefined;
 }
 
 type PublicPdfGenerationOptions = LegalMarkdownOptions & {
@@ -203,15 +206,27 @@ type PublicPdfGenerationOptions = LegalMarkdownOptions & {
   pdfConnector?: PdfConnectorPreference;
 };
 
+/** The logo of the stylesheet; with templates of the caller there is none. */
+async function pdfLogo(
+  outputPath: string,
+  options: PublicPdfGenerationOptions
+): Promise<Buffer | null> {
+  if (options.headerTemplate || options.footerTemplate) return null;
+  return loadPdfLogo(options.cssPath, {
+    dir: options.basePath ?? path.dirname(outputPath),
+    roots: options.importRoots,
+  });
+}
+
 async function writePdf(
   result: LegalMarkdownProcessorResult,
   outputPath: string,
-  options: PublicPdfGenerationOptions
+  options: PublicPdfGenerationOptions,
+  logo: Buffer | null
 ): Promise<Buffer> {
   const connectorPreference: PdfConnectorPreference = options.pdfConnector ?? 'auto';
   const connector = await resolvePdfConnector(connectorPreference);
   const { ast, metadata } = result;
-  const title = titleOf(result, options);
 
   // Keep historical behavior for the Puppeteer connector, including template handling.
   if (connector.name === 'puppeteer') {
@@ -219,12 +234,14 @@ async function writePdf(
       cssPath: options.cssPath,
       highlightCssPath: options.highlightCssPath,
       includeHighlighting: options.includeHighlighting,
-      title,
+      title: titleOf(result, options),
       metadata,
       format: options.format,
       landscape: options.landscape,
       headerTemplate: options.headerTemplate,
       footerTemplate: options.footerTemplate,
+      // Without a stylesheet there is none to look for
+      ...(options.cssPath && { logo }),
     });
   }
 
@@ -232,19 +249,21 @@ async function writePdf(
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
     includeHighlighting: options.includeHighlighting,
-    title,
+    title: titleOf(result, options),
     metadata,
   });
 
   const pdfOptions: PdfOptions = {
     format: options.format || 'A4',
     margin: {
-      top: '1cm',
+      // Room for the logo, as with puppeteer
+      top: logo ? '3cm' : '1cm',
       right: '1cm',
       bottom: '1cm',
       left: '1cm',
     },
     landscape: options.landscape,
+    logo: logo ?? undefined,
     headerTemplate: options.headerTemplate,
     footerTemplate: options.footerTemplate,
   };
@@ -288,7 +307,8 @@ export async function generatePdf(
   givenOptions: PublicPdfGenerationOptions = {}
 ): Promise<Buffer> {
   const options = resolveWrapperOptions(content, 'pdf', givenOptions);
-  return writePdf(await processForOutput(content, options), outputPath, options);
+  const logo = await pdfLogo(outputPath, options);
+  return writePdf(await processForOutput(content, options), outputPath, options, logo);
 }
 
 /**
@@ -330,10 +350,12 @@ export async function generatePdfVersions(
   highlighted: Buffer;
 }> {
   const options = resolveWrapperOptions(content, 'pdf', givenOptions);
+  const logo = await pdfLogo(outputPath, options);
   const result = await processForOutput(content, options);
+  const review = { ...options, includeHighlighting: true };
   const [normal, highlighted] = await Promise.all([
-    writePdf(result, outputPath, { ...options, includeHighlighting: false }),
-    writePdf(result, generateHighlightPath(outputPath), { ...options, includeHighlighting: true }),
+    writePdf(result, outputPath, { ...options, includeHighlighting: false }, logo),
+    writePdf(result, generateHighlightPath(outputPath), review, logo),
   ]);
 
   return { normal, highlighted };
