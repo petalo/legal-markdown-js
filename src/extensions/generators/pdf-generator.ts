@@ -48,6 +48,7 @@ import {
   PdfDependencyError,
   PipelineError,
 } from '../../errors/index.js';
+import { NO_BROWSER } from './pdf-connectors/ways-out.js';
 import { resolveNoSandbox, SANDBOX_HINT } from './pdf-connectors/sandbox.js';
 import type * as Puppeteer from 'puppeteer-core';
 
@@ -219,10 +220,10 @@ export class PdfGenerator {
   }
 
   /**
-   * Attempts to find Chrome executable on different platforms
-   * @private
+   * The Chrome that is used, or null when there is none: the one of the system, the one
+   * of `PUPPETEER_EXECUTABLE_PATH` or one of the cache of `install-browser`.
    */
-  private getChromeExecutable(): string | null {
+  getChromeExecutable(): string | null {
     // First try system Chrome
     const systemChrome = this.getSystemChromeExecutable();
     if (systemChrome) {
@@ -295,8 +296,19 @@ export class PdfGenerator {
    * @private
    */
   private getPuppeteerChromeExecutable(): string | null {
-    const cacheDir = this.getAvailablePuppeteerCache();
+    for (const cacheDir of this.cachePaths()) {
+      const executablePath = this.findChromeIn(cacheDir);
+      if (executablePath) return executablePath;
+    }
+    logger.debug('Puppeteer Chrome not found in cache');
+    return null;
+  }
 
+  /**
+   * Finds the newest Chrome of a cache directory
+   * @private
+   */
+  private findChromeIn(cacheDir: string): string | null {
     try {
       // Check if cache directory exists and has Chrome
       if (fsSync.existsSync(cacheDir)) {
@@ -335,7 +347,6 @@ export class PdfGenerator {
       );
     }
 
-    logger.debug('Puppeteer Chrome not found in cache');
     return null;
   }
 
@@ -388,20 +399,12 @@ Original error: ${original}
       return;
     }
 
-    throw new PdfDependencyError(
-      'No browser was found to generate the PDF. Do one of:\n' +
-        '  1. Run: legal-md install-browser (downloads Chrome for Puppeteer)\n' +
-        '  2. Install Chrome, Chromium, Edge, Brave or Arc, and use --pdf-connector=system-chrome\n' +
-        '  3. Install WeasyPrint (brew install weasyprint or pip install weasyprint) and use --pdf-connector=weasyprint'
-    );
+    throw new PdfDependencyError(NO_BROWSER);
   }
 
-  /**
-   * Gets the first available Puppeteer cache directory
-   * @private
-   */
-  private getAvailablePuppeteerCache(): string {
-    const cachePaths = [
+  /** Where the browsers that Puppeteer downloads may be, in order of preference. */
+  private cachePaths(): string[] {
+    return [
       ...(process.env.PUPPETEER_CACHE_DIR ? [process.env.PUPPETEER_CACHE_DIR] : []),
       path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
       path.join(os.homedir(), '.cache', 'puppeteer'),
@@ -409,6 +412,14 @@ Original error: ${original}
       path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
       path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
     ];
+  }
+
+  /**
+   * Gets the first available Puppeteer cache directory
+   * @private
+   */
+  private getAvailablePuppeteerCache(): string {
+    const cachePaths = this.cachePaths();
 
     logger.debug('Checking cache paths');
     for (const cachePath of cachePaths) {
@@ -441,14 +452,7 @@ Original error: ${original}
    * @private
    */
   private hasChromiumCache(): boolean {
-    const cachePaths = [
-      ...(process.env.PUPPETEER_CACHE_DIR ? [process.env.PUPPETEER_CACHE_DIR] : []),
-      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
-      path.join(os.homedir(), '.cache', 'puppeteer'),
-      path.join(os.homedir(), '.puppeteer-cache'),
-      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
-      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
-    ];
+    const cachePaths = this.cachePaths();
 
     return cachePaths.some(cachePath => {
       try {

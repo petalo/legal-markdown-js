@@ -88,7 +88,8 @@ pdf:
   connector: system-chrome
 ```
 
-A connector you ask for by name that is not available is an error:
+`puppeteer` is available only when it finds a Chrome. A connector you ask for by name
+that is not available is an error:
 
 ```text
 [error] PIPELINE_ERROR: Requested PDF connector "weasyprint" is not available on this system. Install it, or use --pdf-connector auto.

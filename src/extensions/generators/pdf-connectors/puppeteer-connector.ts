@@ -17,7 +17,8 @@ export class PuppeteerConnector implements PdfConnector {
   async isAvailable(): Promise<boolean> {
     try {
       await import('puppeteer-core');
-      return true;
+      // The package brings no browser
+      return new PdfGenerator().getChromeExecutable() !== null;
     } catch {
       return false;
     }
@@ -57,14 +58,7 @@ export class PuppeteerConnector implements PdfConnector {
       /* optional import - version unknown is fine */
     }
 
-    const generator = new PdfGenerator();
-    // `getChromeExecutable` is an internal method on PdfGenerator that exposes
-    // the path of the Chrome Puppeteer runs. It is not part of the public
-    // type, so we use a structural cast to read it without modifying PdfGenerator's
-    // public surface.
-    const executablePath = (
-      generator as unknown as { getChromeExecutable?: () => string | null }
-    ).getChromeExecutable?.();
+    const executablePath = new PdfGenerator().getChromeExecutable();
 
     return {
       name: this.name,
