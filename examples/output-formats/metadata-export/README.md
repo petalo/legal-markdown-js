@@ -19,8 +19,9 @@ Exporting processed metadata to external files in YAML and JSON formats.
 - **metadata-output/metadata.json** - Exported metadata in JSON
   (`--export-json`)
 
-`-o metadata-output` names the directory the files go to. Run the export once
-per format: one `--export-yaml` or `--export-json` per command.
+`-o metadata-output` names the directory the files go to. The two flags can go
+in one command (`--export-yaml --export-json`); this example runs them one at a
+time.
 
 ## 🚀 Usage
 

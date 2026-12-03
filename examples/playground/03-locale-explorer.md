@@ -9,7 +9,7 @@ level-2: '%l1.%n'
 
 # {{title}}
 
-_Change the \`locale\` field in the YAML frontmatter to see how the **Current** column changes._\
+_Change the `locale` field in the YAML frontmatter to see how the **Current** column changes._\
 _Try: **en**, **es**, **fr**, **de**, **pt**, **it**_
 
 **Current locale:** {{locale}}
@@ -20,7 +20,7 @@ l. Date Formatting
 
 ll. Month and Day Names
 
-The **Current** column reflects the \`locale\` frontmatter field. The other columns use an explicit locale argument.
+The **Current** column reflects the `locale` frontmatter field. The other columns use an explicit locale argument.
 
 | Format | Current | EN | ES | FR | DE |
 | --- | --- | --- | --- | --- | --- |
@@ -39,8 +39,6 @@ These numeric formats are not affected by locale:
 | ISO | {{formatDate contractDate "YYYY-MM-DD"}} |
 | US | {{formatDate contractDate "MM/DD/YYYY"}} |
 | EU | {{formatDate contractDate "DD/MM/YYYY"}} |
-| Long | {{formatDate contractDate "MMMM D, YYYY"}} |
-| Month-Year | {{formatDate contractDate "MMMM YYYY"}} |
 
 ll. Today with Formats
 
@@ -65,7 +63,7 @@ Ordinal suffixes change by locale:
 
 l. Currency Formatting
 
-Number separators change by locale (`1,234.56` in EN vs `1.234,56` in ES/DE):
+Number separators change by locale (`1,234.56` in EN vs `1.234,56` in ES/DE). So do the symbol and its position (USD is `$125,750.50` in EN and `125.750,50 US$` in ES):
 
 | Currency | Current | EN | ES | FR | DE |
 | --- | --- | --- | --- | --- | --- |
@@ -87,14 +85,14 @@ l. Locale-Aware vs Fixed Helpers
 
 ll. Locale-Aware Helpers
 
-These helpers respond to the \`locale\` frontmatter field:
+These helpers respond to the `locale` frontmatter field:
 
-- **formatDate** - month names, day names (MMMM, MMM, dddd, ddd)
-- **ordinal** - suffix conventions (1st / 1.o / 1er / 1.)
-- **formatCurrency / formatDollar / formatEuro / formatPound** - number formatting via Intl (for non-en locales)
+- **formatDate** - month names (MMMM, MMM). Day names (dddd, ddd) and the `Do` suffix are always English
+- **ordinal** - suffix conventions (1st / 1.º / 1er / 1. / 1°)
+- **formatCurrency / formatDollar / formatEuro / formatPound** - separators, currency symbol and its position
 
-To override globally, set \`locale:\` in the YAML frontmatter.\
-To override per-expression, pass locale as the last argument: \`\{{formatDate date "MMMM" "es"}}\`.
+To override globally, set `locale:` in the YAML frontmatter.\
+To override per-expression, pass locale as the last argument: `{{formatDate date "MMMM" "es"}}`.
 
 ll. Fixed Helpers (locale-independent)
 
@@ -113,6 +111,6 @@ This is how a formatted legal clause looks in the current locale:
 This Agreement is entered into on the {{ordinal (formatDate contractDate "D")}}
 day of {{formatDate contractDate "MMMM"}}, {{formatDate contractDate "YYYY"}},
 by and between the parties identified herein. The initial retainer of
-{{formatCurrency amount "EUR"}} shall be payable within {{ordinal 30}} days of
+{{formatCurrency amount "EUR"}} shall be payable on the {{ordinal 30}} day following
 the Effective Date. This Agreement shall remain in effect until
 {{formatDate (addYears contractDate 2) "MMMM D, YYYY"}}.

@@ -17,12 +17,14 @@ merged="lease-with-data.merged.output.md"
 merge_data lease-data.json lease-agreement.md "$merged"
 legal_md "$merged" lease-with-data.output.md
 legal_md "$merged" lease-with-data.output.html --html
-legal_md "$merged" lease-with-data.HIGHLIGHT.output.pdf --pdf --highlight
+# --highlight writes the PDF as it is sent and, next to it, the review PDF
+legal_md "$merged" lease-with-data.output.pdf --pdf --highlight
 rm -f "$merged"
 
 echo "  Processing lease-with-data.md (the data is in its front matter)..."
 legal_md lease-with-data.md lease-with-data-frontmatter.output.md
 
 example_done lease-agreement.output.md lease-agreement.output.html lease-agreement.output.pdf \
-    lease-with-data.output.md lease-with-data.output.html lease-with-data.HIGHLIGHT.output.pdf \
+    lease-with-data.output.md lease-with-data.output.html lease-with-data.output.pdf \
+    lease-with-data.output.HIGHLIGHT.pdf \
     lease-with-data-frontmatter.output.md

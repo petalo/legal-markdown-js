@@ -348,8 +348,8 @@ which legal-md
 # Check PATH
 echo $PATH
 
-# Use full path if needed
-$(npm bin -g)/legal-md input.md output.md
+# Use full path if needed (the global bin directory is <prefix>/bin)
+"$(npm prefix -g)/bin/legal-md" input.md output.md
 ```
 
 ### Debug Mode
@@ -360,23 +360,23 @@ Use debug mode to troubleshoot processing issues:
 legal-md --debug input.md output.md
 ```
 
-This will show:
+This prints which file is processed, the processor in use and the metadata of
+the document, and, when a run fails, the stack trace of the error. For the
+internal detail, field by field, set the log level:
 
-- File processing steps
-- YAML parsing results
-- Header processing details
-- Reference resolution
-- Error messages with stack traces
+```bash
+LOG_LEVEL=debug legal-md input.md output.md
+```
 
 ### Validation
 
 Validate your document structure:
 
 ```bash
-# Check YAML front matter
+# Process only the YAML front matter (an invalid one stops with exit code 5)
 legal-md --yaml input.md
 
-# Check headers only
+# Print the source with its header patterns filled in
 legal-md --headers input.md
 
 # Export metadata for inspection
@@ -385,20 +385,23 @@ legal-md --export-json input.md
 
 ### Common Error Messages
 
-#### "YAML front matter not found"
+#### `[error] YAML_PARSING_ERROR: Invalid YAML Front Matter ... at line N`
 
-- Ensure your document starts with `---`
-- Check YAML syntax with online validators
+The front matter between the two `---` lines is not valid YAML. The message names
+the file and the line, and the exit code is 5. A document with no front matter is
+processed without error.
 
-#### "Reference not found: |variable|"
+#### `[WARN] 2 unresolved fields: missing, |ref|`
 
-- Verify the variable is defined in YAML front matter
-- Check for typos in variable names
+A `{{field}}` or a `|reference|` that nothing defines stays as written, and the
+document is still generated. Check that the field is in the YAML front matter and
+that the name is spelled the same. With `--strict` the run exits with code 7.
 
-#### "Invalid header syntax"
+#### A `l.` line is printed as it is
 
-- Ensure proper `l.`, `ll.`, `lll.` format
-- Check for missing spaces after dots
+A legal header is `l.`, `ll.`, `lll.`... followed by a space and the title. There
+is no error for a line that does not follow it (`l.Title` is text): it is not
+numbered.
 
 ## Next Steps
 

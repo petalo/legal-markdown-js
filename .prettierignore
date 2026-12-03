@@ -6,3 +6,6 @@ tests/golden/spec/
 tests/golden/snapshots/
 examples/playground/
 docs/audits/
+
+# The loops of this example need their own lines: Prettier would join them.
+examples/mixins/template-loops/items-list.md

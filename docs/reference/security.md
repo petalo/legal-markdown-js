@@ -86,8 +86,6 @@ Every allowed directory is allowed for reading and for metadata files.
   HTML references, local files included, with your permissions.
 - The HTML output keeps image and link addresses as written. Whoever opens it
   loads them.
-- The output name that a document gives in `force_commands` is not confined in
-  `legal-md ui` (experimental).
 - The check happens before the file is opened. Another process that changes links
   in the directory at that moment can defeat it.
 
@@ -95,9 +93,10 @@ Every allowed directory is allowed for reading and for metadata files.
 
 A document can set `force_commands` in its frontmatter: output formats, output
 name, highlighting, title, page format, stylesheet. The output name cannot leave
-the output directory. `legal-md` applies them without asking: process a document
-you have not read with that in mind. `legal-md ui` shows them and asks first. The
-library ignores them unless the caller passes `honorForceCommands`.
+the output directory, in `legal-md ui` as well as on the command line. `legal-md`
+applies them without asking: process a document you have not read with that in
+mind. `legal-md ui` shows them and asks first. The library ignores them unless the
+caller passes `honorForceCommands`.
 
 A document cannot turn on the metadata export. Only `--export-yaml`,
 `--export-json` or the `exportMetadata` option of the library do. Once it is on,

@@ -10,8 +10,9 @@ example_start "PDF Generation"
 echo "  Processing printable-agreement.md..."
 legal_md printable-agreement.md printable-agreement.output.md
 legal_md printable-agreement.md printable-agreement.output.html --html
-legal_md printable-agreement.md printable-agreement.output.pdf --pdf
-legal_md printable-agreement.md printable-agreement.HIGHLIGHT.output.pdf --pdf --highlight
+# --highlight writes the PDF as it is sent and, next to it, the review PDF
+# (printable-agreement.output.HIGHLIGHT.pdf)
+legal_md printable-agreement.md printable-agreement.output.pdf --pdf --highlight
 
 example_done printable-agreement.output.md printable-agreement.output.html \
-    printable-agreement.output.pdf printable-agreement.HIGHLIGHT.output.pdf
+    printable-agreement.output.pdf printable-agreement.output.HIGHLIGHT.pdf

@@ -37,14 +37,17 @@ A number can arrive as text (`"1,234.56"`). The helpers do not guess:
 Formats a number as currency.
 
 ```handlebars
-{{formatCurrency amount currency decimals inputFormat="eu"}}
+{{formatCurrency amount currency decimals locale inputFormat="eu"}}
 ```
 
 - **`amount`** - number or text
 - **`currency`** - `"USD"`, `"EUR"` or `"GBP"` (default `"EUR"`)
 - **`decimals`** - optional, default 2
+- **`locale`** - optional, after `decimals`: the language to write the amount in
+  (`"es"`, `"de"`...)
 
-The amount is written as in the `locale` of the document, or in English.
+The amount is written as in the `locale` argument, or else the `locale` of the
+document, or in English.
 
 ### Examples
 
@@ -227,7 +230,8 @@ Rounds a number to `decimals` places (default 0).
 ## `ordinal`
 
 Converts a number to its ordinal form. English by default; Spanish, French,
-German, Portuguese and Italian through the document `locale`.
+German, Portuguese and Italian through the document `locale`, or through a
+`locale` argument: `{{ordinal 1 "fr"}}` prints `1er`.
 
 ### Examples
 
@@ -238,6 +242,7 @@ German, Portuguese and Italian through the document `locale`.
 {{ordinal 11}}
 {{ordinal 15}}
 {{ordinal 22}}
+{{ordinal 1 "fr"}}
 ```
 
 ### Output
@@ -249,4 +254,5 @@ German, Portuguese and Italian through the document `locale`.
 11th
 15th
 22nd
+1er
 ```
