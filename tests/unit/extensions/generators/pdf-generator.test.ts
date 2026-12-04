@@ -173,6 +173,14 @@ describe('PdfGenerator', () => {
       expect(options.args).toContain('--disable-dev-shm-usage');
     });
 
+    it('launches a multi-process Chrome, which the sandbox and Chrome 158 need (T76)', () => {
+      for (const noSandbox of [false, true]) {
+        const options = (new PdfGenerator({ noSandbox }) as any).puppeteerOptions;
+        expect(options.args).not.toContain('--no-zygote');
+        expect(options.args).not.toContain('--single-process');
+      }
+    });
+
     it('should turn the sandbox off only when LEGAL_MD_NO_SANDBOX is set (F26 S2 point 3)', () => {
       const previous = process.env.LEGAL_MD_NO_SANDBOX;
       process.env.LEGAL_MD_NO_SANDBOX = '1';
