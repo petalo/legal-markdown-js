@@ -47,20 +47,33 @@ async function run(
 }
 
 /** Helper: run on node CLI */
-const runNode = (args: string, opts?: { cwd?: string }) =>
-  run(`node "${NODE_CLI}"`, args, opts);
+const runNode = (args: string, opts?: { cwd?: string }) => run(`node "${NODE_CLI}"`, args, opts);
 
-const TARGETS = [
-  {
-    name: 'node',
-    run: (args: string, opts?: { cwd?: string }) => runNode(args, opts),
-  },
-  {
-    name: 'binary',
-    run: (args: string, opts?: { cwd?: string }) =>
-      run(BINARY_CMD, args, opts),
-  },
-] as const;
+interface CliTarget {
+  name: 'node' | 'binary';
+  /** Shell command that starts this target. */
+  cmd: string;
+  run: (args: string, opts?: { cwd?: string }) => ReturnType<typeof run>;
+}
+
+const NODE_CMD = `node "${NODE_CLI}"`;
+
+/**
+ * The binary target exists only when `LEGAL_MD_BINARY` names a compiled
+ * binary (see cli-target-command.ts); it never stands in for the Node CLI.
+ */
+const TARGETS: CliTarget[] = [
+  { name: 'node', cmd: NODE_CMD, run: (args, opts) => runNode(args, opts) },
+  ...(BINARY_CMD
+    ? [
+        {
+          name: 'binary' as const,
+          cmd: BINARY_CMD,
+          run: (args: string, opts?: { cwd?: string }) => run(BINARY_CMD, args, opts),
+        },
+      ]
+    : []),
+];
 
 let tmpDir: string;
 
@@ -85,21 +98,39 @@ describe('CLI params - import options bug fixes', () => {
 
   describe('--log-import-operations', () => {
     it('logs import operations without requiring --debug', async () => {
-      const { stdout } = await runNode(
-        `--log-import-operations "${path.join(FIXTURES, 'with-import.md')}"`
-      );
-      // Import operations log something about the merge/import process
-      // (exact string depends on frontmatter-merger log format)
-      expect(stdout.length).toBeGreaterThan(0); // at minimum it produces output
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-log-imports-'));
+      try {
+        const doc = path.join(dir, 'doc.md');
+        fs.writeFileSync(doc, '@import part.md\n');
+        fs.writeFileSync(path.join(dir, 'part.md'), '---\nlevel-one: X\n---\nPART\n');
+
+        const dropped = "Reserved field 'level-one' ignored from import";
+        expect((await runNode(`--log-import-operations "${doc}" --stdout`)).stderr).toContain(
+          dropped
+        );
+        expect((await runNode(`"${doc}" --stdout`)).stderr).not.toContain(dropped);
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 
-  describe('--validate-import-types', () => {
-    it('exits 0 with valid imports when flag is set', async () => {
-      const { exitCode } = await runNode(
-        `--validate-import-types "${path.join(FIXTURES, 'with-import.md')}"`
-      );
-      expect(exitCode).toBe(0);
+  describe('--import-root', () => {
+    it('allows an import from a directory outside the one of the document', async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-import-root-'));
+      try {
+        fs.mkdirSync(path.join(dir, 'in'));
+        fs.mkdirSync(path.join(dir, 'shared'));
+        fs.writeFileSync(path.join(dir, 'in/doc.md'), '@import ../shared/terms.md\n');
+        fs.writeFileSync(path.join(dir, 'shared/terms.md'), 'SHARED-TERMS\n');
+
+        const { stdout } = await runNode(
+          `--import-root "${path.join(dir, 'shared')}" "${path.join(dir, 'in/doc.md')}" --stdout`
+        );
+        expect(stdout).toContain('SHARED-TERMS');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
   });
 });
@@ -136,7 +167,7 @@ describe('--docx + --stdout interaction', () => {
       const { stderr, exitCode } = await target.run(
         `--docx --stdout "${path.join(FIXTURES, 'minimal.md')}"`
       );
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('--docx cannot be used with --stdout');
     });
   }
@@ -183,9 +214,9 @@ describe('--llms-txt', () => {
 // ------------------------------------------------------------------ //
 describe('no input file', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 and mentions Input file is required`, async () => {
+    it(`[${target.name}] exits 2 and mentions Input file is required`, async () => {
       const { stderr, exitCode } = await target.run('');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('Input file is required');
     });
   }
@@ -193,9 +224,9 @@ describe('no input file', () => {
 
 describe('nonexistent input', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 and mentions not found`, async () => {
+    it(`[${target.name}] exits 3 and mentions not found`, async () => {
       const { stderr, exitCode } = await target.run('"/no/such/file.md"');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(3);
       expect(stderr).toMatch(/not found/i);
     });
   }
@@ -207,9 +238,7 @@ describe('nonexistent input', () => {
 describe('file -> stdout (no output arg)', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] processes headers and references`, async () => {
-      const { stdout, exitCode } = await target.run(
-        `"${path.join(FIXTURES, 'full.md')}"`
-      );
+      const { stdout, exitCode } = await target.run(`"${path.join(FIXTURES, 'full.md')}"`);
       expect(exitCode).toBe(0);
       expect(stdout).toContain('Article 1.');
       expect(stdout).toContain('Section 1.');
@@ -222,9 +251,7 @@ describe('file -> output file', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] creates output file with processed content`, async () => {
       const out = path.join(tmpDir, `${target.name}-basic.md`);
-      const { exitCode } = await target.run(
-        `"${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      const { exitCode } = await target.run(`"${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(exitCode).toBe(0);
       expect(fs.existsSync(out)).toBe(true);
       expect(fs.readFileSync(out, 'utf8')).toContain('Article 1.');
@@ -267,12 +294,13 @@ describe('--yaml', () => {
 // ------------------------------------------------------------------ //
 describe('--headers', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 0`, async () => {
+    it(`[${target.name}] writes the source with its front matter filled in`, async () => {
       const out = path.join(tmpDir, `${target.name}-headers.md`);
       const { exitCode } = await target.run(
         `--headers "${path.join(FIXTURES, 'headers-auto.md')}" "${out}"`
       );
       expect(exitCode).toBe(0);
+      expect(fs.readFileSync(out, 'utf8')).toContain('# Structured Headers');
     });
   }
 });
@@ -281,9 +309,7 @@ describe('--no-headers', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] skips numbering, keeps raw l. markers`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-headers.md`);
-      await target.run(
-        `--no-headers "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-headers "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).not.toContain('Article 1.');
       expect(content).toMatch(/l\. Parties/);
@@ -298,9 +324,7 @@ describe('--no-clauses', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] keeps clause syntax unprocessed`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-clauses.md`);
-      await target.run(
-        `--no-clauses "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-clauses "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).toContain('{include_warranty}');
     });
@@ -314,9 +338,7 @@ describe('--no-references', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] keeps pipe references unresolved`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-refs.md`);
-      await target.run(
-        `--no-references "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-references "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).toContain('|client_name|');
     });
@@ -330,9 +352,7 @@ describe('--no-imports', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] skips @import, imported content absent`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-imports.md`);
-      await target.run(
-        `--no-imports "${path.join(FIXTURES, 'with-import.md')}" "${out}"`
-      );
+      await target.run(`--no-imports "${path.join(FIXTURES, 'with-import.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).not.toContain('imported clause');
     });
@@ -340,7 +360,7 @@ describe('--no-imports', () => {
 });
 
 // ------------------------------------------------------------------ //
-// --no-mixins  (skips @include directives, not {{}} fields)
+// --no-mixins  (leaves {{fields}} as written)
 // ------------------------------------------------------------------ //
 describe('--no-mixins', () => {
   for (const target of TARGETS) {
@@ -360,9 +380,7 @@ describe('--no-mixins', () => {
 describe('--no-reset', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] exits 0`, async () => {
-      const { exitCode } = await target.run(
-        `--no-reset "${path.join(FIXTURES, 'full.md')}"`
-      );
+      const { exitCode } = await target.run(`--no-reset "${path.join(FIXTURES, 'full.md')}"`);
       expect(exitCode).toBe(0);
     });
   }
@@ -372,9 +390,7 @@ describe('--no-indent', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] sub-headers are not indented with spaces`, async () => {
       const out = path.join(tmpDir, `${target.name}-no-indent.md`);
-      await target.run(
-        `--no-indent "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--no-indent "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       const content = fs.readFileSync(out, 'utf8');
       expect(content).not.toMatch(/^  Section/m);
     });
@@ -382,20 +398,20 @@ describe('--no-indent', () => {
 });
 
 // ------------------------------------------------------------------ //
-// --throwOnYamlError
+// Invalid YAML frontmatter
 // ------------------------------------------------------------------ //
-describe('--throwOnYamlError', () => {
+describe('invalid YAML frontmatter', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 on invalid YAML`, async () => {
+    it(`[${target.name}] exits 5 on invalid YAML`, async () => {
       const { exitCode } = await target.run(
-        `--throwOnYamlError "${path.join(FIXTURES, 'invalid-yaml.md')}"`
+        `"${path.join(FIXTURES, 'invalid-yaml.md')}"`
       );
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(5);
     });
 
     it(`[${target.name}] exits 0 on valid YAML`, async () => {
       const { exitCode } = await target.run(
-        `--throwOnYamlError "${path.join(FIXTURES, 'minimal.md')}"`
+        `"${path.join(FIXTURES, 'minimal.md')}"`
       );
       expect(exitCode).toBe(0);
     });
@@ -407,11 +423,14 @@ describe('--throwOnYamlError', () => {
 // ------------------------------------------------------------------ //
 describe('--to-markdown', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 0`, async () => {
-      const { exitCode } = await target.run(
-        `--to-markdown "${path.join(FIXTURES, 'minimal.md')}"`
+    it(`[${target.name}] writes <name>.processed.md when no output name is given`, async () => {
+      const { exitCode, stdout } = await target.run(
+        `--to-markdown "${path.join(FIXTURES, 'minimal.md')}"`,
+        { cwd: tmpDir }
       );
       expect(exitCode).toBe(0);
+      expect(stdout).toBe('');
+      expect(fs.existsSync(path.join(tmpDir, 'minimal.processed.md'))).toBe(true);
     });
   }
 });
@@ -436,8 +455,7 @@ describe('--stdin with binary formats', () => {
     it(`[${target.name}] writes DOCX to file when --stdin is used`, async () => {
       const content = fs.readFileSync(path.join(FIXTURES, 'minimal.md'), 'utf8');
       const out = path.join(tmpDir, `${target.name}-stdin.docx`);
-      const cliCmd =
-        target.name === 'node' ? `node "${NODE_CLI}"` : BINARY_CMD;
+      const cliCmd = target.cmd;
 
       const { exitCode } = await run(
         `echo "${content.replace(/"/g, '\\"')}" | ${cliCmd}`,
@@ -451,29 +469,27 @@ describe('--stdin with binary formats', () => {
 
     it(`[${target.name}] rejects --stdin --docx --stdout`, async () => {
       const content = fs.readFileSync(path.join(FIXTURES, 'minimal.md'), 'utf8');
-      const cliCmd =
-        target.name === 'node' ? `node "${NODE_CLI}"` : BINARY_CMD;
+      const cliCmd = target.cmd;
 
       const { stderr, exitCode } = await run(
         `echo "${content.replace(/"/g, '\\"')}" | ${cliCmd}`,
         '--stdin --docx --stdout'
       );
 
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('--docx cannot be used with --stdout');
     });
 
     it(`[${target.name}] rejects --stdin --pdf --stdout`, async () => {
       const content = fs.readFileSync(path.join(FIXTURES, 'minimal.md'), 'utf8');
-      const cliCmd =
-        target.name === 'node' ? `node "${NODE_CLI}"` : BINARY_CMD;
+      const cliCmd = target.cmd;
 
       const { stderr, exitCode } = await run(
         `echo "${content.replace(/"/g, '\\"')}" | ${cliCmd}`,
         '--stdin --pdf --stdout'
       );
 
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
       expect(stderr).toContain('binary formats cannot be used with --stdout');
     });
   }
@@ -482,9 +498,7 @@ describe('--stdin with binary formats', () => {
 describe('--stdout', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] writes processed content to stdout`, async () => {
-      const { stdout, exitCode } = await target.run(
-        `--stdout "${path.join(FIXTURES, 'full.md')}"`
-      );
+      const { stdout, exitCode } = await target.run(`--stdout "${path.join(FIXTURES, 'full.md')}"`);
       expect(exitCode).toBe(0);
       expect(stdout).toContain('Article 1.');
     });
@@ -521,9 +535,7 @@ describe('--export-json', () => {
       );
       const metaFile = path.join(metaDir, 'metadata.json');
       expect(fs.existsSync(metaFile)).toBe(true);
-      expect(JSON.parse(fs.readFileSync(metaFile, 'utf8'))).toHaveProperty(
-        'title'
-      );
+      expect(JSON.parse(fs.readFileSync(metaFile, 'utf8'))).toHaveProperty('title');
     });
   }
 });
@@ -535,9 +547,7 @@ describe('--html to file', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] creates HTML file with <html> tag`, async () => {
       const out = path.join(tmpDir, `${target.name}-output.html`);
-      const { exitCode } = await target.run(
-        `--html "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      const { exitCode } = await target.run(`--html "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(exitCode).toBe(0);
       expect(fs.existsSync(out)).toBe(true);
       expect(fs.readFileSync(out, 'utf8')).toContain('<html');
@@ -549,9 +559,7 @@ describe('--html --title', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] sets document title in HTML file`, async () => {
       const out = path.join(tmpDir, `${target.name}-titled.html`);
-      await target.run(
-        `--html --title "My Contract" "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--html --title "My Contract" "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(fs.readFileSync(out, 'utf8')).toContain('My Contract');
     });
   }
@@ -561,9 +569,7 @@ describe('--html --highlight', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] adds CSS class attributes to HTML output`, async () => {
       const out = path.join(tmpDir, `${target.name}-highlight.html`);
-      await target.run(
-        `--html --highlight "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--html --highlight "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(fs.readFileSync(out, 'utf8')).toContain('class=');
     });
   }
@@ -575,9 +581,7 @@ describe('--html --css', () => {
       const cssFile = path.join(tmpDir, 'custom.css');
       fs.writeFileSync(cssFile, 'body { color: red; }');
       const out = path.join(tmpDir, `${target.name}-css.html`);
-      await target.run(
-        `--html --css "${cssFile}" "${path.join(FIXTURES, 'full.md')}" "${out}"`
-      );
+      await target.run(`--html --css "${cssFile}" "${path.join(FIXTURES, 'full.md')}" "${out}"`);
       expect(fs.readFileSync(out, 'utf8')).toContain('color: red');
     });
   }
@@ -601,9 +605,7 @@ Hello {{name}}
       );
 
       const out = path.join(tmpDir, `${target.name}-tracking.md`);
-      const { exitCode } = await target.run(
-        `--enable-field-tracking "${fixture}" "${out}"`
-      );
+      const { exitCode } = await target.run(`--enable-field-tracking "${fixture}" "${out}"`);
       expect(exitCode).toBe(0);
 
       const content = fs.readFileSync(out, 'utf8');
@@ -675,6 +677,26 @@ Hello {{name}}
       expect(content).not.toContain('{{name}}');
       expect(content).not.toContain('<lm-field');
       expect(content).not.toContain('<lm-logic');
+    });
+  }
+});
+
+// ------------------------------------------------------------------ //
+// --bracketed-as-pending
+// ------------------------------------------------------------------ //
+describe('--bracketed-as-pending', () => {
+  for (const target of TARGETS) {
+    it(`[${target.name}] leaves a value between brackets unresolved`, async () => {
+      const fixture = path.join(tmpDir, `${target.name}-bracketed-input.md`);
+      fs.writeFileSync(fixture, `---\nparty: "[To be defined]"\n---\n\nBy {{party}}.\n`);
+      const out = path.join(tmpDir, `${target.name}-bracketed.md`);
+
+      expect((await target.run(`"${fixture}" "${out}" --strict`)).exitCode).toBe(0);
+      expect(fs.readFileSync(out, 'utf8')).toContain('To be defined');
+
+      const pending = await target.run(`"${fixture}" "${out}" --strict --bracketed-as-pending`);
+      expect(pending.exitCode).toBe(7);
+      expect(fs.readFileSync(out, 'utf8')).toContain('By {{party}}.');
     });
   }
 });
@@ -775,9 +797,7 @@ describe('--pdf', () => {
         expect(fs.existsSync(out)).toBe(true);
       } else {
         // PDF backend not available in this environment - skip gracefully
-        console.warn(
-          `[${target.name}] PDF backend not available (exit ${exitCode})`
-        );
+        console.warn(`[${target.name}] PDF backend not available (exit ${exitCode})`);
       }
     });
   }
@@ -785,11 +805,11 @@ describe('--pdf', () => {
 
 describe('--pdf-connector invalid', () => {
   for (const target of TARGETS) {
-    it(`[${target.name}] exits 1 for unknown connector value`, async () => {
+    it(`[${target.name}] exits 2 for unknown connector value`, async () => {
       const { exitCode } = await target.run(
         `--pdf-connector badvalue "${path.join(FIXTURES, 'minimal.md')}"`
       );
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
     });
   }
 });
@@ -831,9 +851,7 @@ describe('--archive-source', () => {
       const archiveDir = path.join(tmpDir, `${target.name}-archive`);
       fs.mkdirSync(archiveDir);
       fs.copyFileSync(path.join(FIXTURES, 'minimal.md'), src);
-      const { exitCode } = await target.run(
-        `--archive-source "${archiveDir}" "${src}" "${out}"`
-      );
+      const { exitCode } = await target.run(`--archive-source "${archiveDir}" "${src}" "${out}"`);
       expect(exitCode).toBe(0);
       expect(fs.existsSync(out)).toBe(true);
       expect(fs.readdirSync(archiveDir).length).toBeGreaterThan(0);
@@ -857,14 +875,14 @@ describe('config subcommand', () => {
       expect(exitCode).toBe(0);
     });
 
-    it(`[${target.name}] config get nonexistent.key exits 1`, async () => {
+    it(`[${target.name}] config get nonexistent.key exits 2`, async () => {
       const { exitCode } = await target.run('config get nonexistent.key.xyz');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
     });
 
-    it(`[${target.name}] config bogus action exits 1`, async () => {
+    it(`[${target.name}] config bogus action exits 2`, async () => {
       const { exitCode } = await target.run('config bogus');
-      expect(exitCode).toBe(1);
+      expect(exitCode).toBe(2);
     });
   }
 });
@@ -926,6 +944,33 @@ describe('Edge cases', () => {
       );
       expect(exitCode).toBe(0);
       expect(fs.existsSync(nestedOut)).toBe(true);
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// --strict
+// ---------------------------------------------------------------------------
+describe('--strict', () => {
+  for (const target of TARGETS) {
+    it(`[${target.name}] writes the document and exits 7 with unresolved fields`, async () => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-strict-'));
+      try {
+        const input = path.join(dir, 'in.md');
+        const out = path.join(dir, 'out.md');
+        fs.writeFileSync(input, 'Signed by {{client}}.\n');
+
+        const strict = await target.run(`"${input}" "${out}" --strict`);
+        expect(strict.exitCode, strict.stderr).toBe(7);
+        expect(strict.stderr).toContain('1 unresolved field: client');
+        expect(fs.readFileSync(out, 'utf8')).toContain('{{client}}');
+
+        const relaxed = await target.run(`"${input}" "${out}"`);
+        expect(relaxed.exitCode, relaxed.stderr).toBe(0);
+        expect(relaxed.stderr).toContain('1 unresolved field: client');
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
     });
   }
 });

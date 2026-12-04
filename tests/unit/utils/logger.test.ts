@@ -30,8 +30,14 @@ describe('logger', () => {
       expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[DEBUG] with data'));
     });
 
+    it('writes at the debug level (F40: logging.level debug changes the output)', () => {
+      logger.debug('by level');
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[DEBUG] by level'));
+    });
+
     it('does not write when debug disabled', () => {
       logger.setDebugEnabled(false);
+      logger.setLogLevel('info');
       logger.debug('silent');
       const allCalls = stderrSpy.mock.calls.map(c => c[0]);
       expect(allCalls.join('')).not.toContain('[DEBUG]');
@@ -54,20 +60,24 @@ describe('logger', () => {
   });
 
   describe('warn', () => {
-    it('delegates to console.warn', () => {
-      const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    it('writes to stderr (not stdout)', () => {
       logger.warn('warn message');
-      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('[WARN] warn message'), '');
-      warnSpy.mockRestore();
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[WARN] warn message'));
+      expect(stdoutSpy).not.toHaveBeenCalledWith(expect.stringContaining('[WARN]'));
+    });
+
+    it('is suppressed by logLevel error', () => {
+      logger.setLogLevel('error');
+      logger.warn('suppressed');
+      expect(stderrSpy.mock.calls.map(c => c[0]).join('')).not.toContain('[WARN]');
     });
   });
 
   describe('error', () => {
-    it('delegates to console.error', () => {
-      const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    it('writes to stderr (not stdout)', () => {
       logger.error('error message');
-      expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining('[ERROR] error message'), '');
-      errorSpy.mockRestore();
+      expect(stderrSpy).toHaveBeenCalledWith(expect.stringContaining('[ERROR] error message'));
+      expect(stdoutSpy).not.toHaveBeenCalledWith(expect.stringContaining('[ERROR]'));
     });
   });
 });

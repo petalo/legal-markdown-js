@@ -1,259 +1,141 @@
-# Web Playground Architecture <!-- omit in toc -->
-
-- [Overview](#overview)
-- [Component Tree](#component-tree)
-- [Processing Data Flow](#processing-data-flow)
-- [Browser Bundle](#browser-bundle)
-- [Shared Modules](#shared-modules)
-- [Preview Tabs](#preview-tabs)
-- [Key Files](#key-files)
-- [Build and Development](#build-and-development)
-- [Architectural Decisions](#architectural-decisions)
+# Web Playground Architecture
 
 ## Overview
 
-The web playground is a single-page React application that provides an
-interactive authoring environment for Legal Markdown documents. It consumes the
-**same remark-based pipeline** as the CLI and Node API - there is no separate
-browser-only processing path.
-
-The playground runs entirely client-side. The processing library is bundled as a
-self-contained ES module (`legal-markdown-browser.js`) loaded via a `<script>`
-tag. No server or worker is required.
+The web playground is a single-page React application for writing Legal Markdown and seeing the result. It uses the **same pipeline** as the CLI and the library: there is no browser-only processing path. It runs entirely client-side. The library is bundled as one ES module, `legal-markdown-browser.js`, and loaded through a `<script>` tag. No server and no worker are involved; `legal-md playground` only serves the built files on `127.0.0.1`.
 
 ## Component Tree
 
-```
+```text
 App
- |-- ResizablePanelGroup  Three-panel horizontal layout
- |    |-- EditorPanel     [Header: logo + example selector | upload + clear]
- |    |                   Markdown textarea
- |    |-- CSSEditorPanel  [Header: CSS preset selector | upload + reset]
- |    |                   CSS textarea
- |    |    |-- PreviewPanel    [Header: Process + Download + Copy + Print]
- |    |    |-- Toolbar         Action bar (run, download, copy, print, options toggle)
- |    |    |-- OptionsPopover  Popover for highlight / field-tracking toggles
- |    |                        Four output tabs (Rendered, Markdown, HTML, HTML Document)
- |
- |-- StatusBar            Processing status, word count, field count, warnings
- |-- MetadataSheet        Slide-over panel showing extracted YAML metadata
- |-- Toaster              Toast notifications (sonner)
+ |-- ResizablePanelGroup   Three panels, left to right
+ |    |-- EditorPanel      Markdown textarea, example selector, upload, clear
+ |    |-- CSSEditorPanel   CSS textarea, preset selector, upload, reset
+ |    |-- PreviewPanel     Four output tabs
+ |-- Toolbar               Run, download, copy, print, options
+ |-- OptionsPopover        Highlight and field tracking switches
+ |-- StatusBar             Status, word count, field count, warnings
+ |-- MetadataSheet         The extracted metadata
 ```
 
-All state lives in the `useLegalMarkdown` custom hook. Components are
-presentational - they receive data and callbacks via props.
+All state lives in the `useLegalMarkdown` hook (`src/web/src/hooks/useLegalMarkdown.ts`). Components receive data and callbacks as props.
 
 ## Processing Data Flow
 
-```
-User types markdown        User edits CSS
-       |                        |
-       v                        v
-  [useLegalMarkdown hook]  [customCSS state]
-       |                        |
-       | debounce (1s)          |
-       v                        |
-  window.LegalMarkdown          |
-    .processLegalMarkdownAsync() |
-       |                        |
-       v                        |
-  result: {                     |
-    content  (markdown)         |
-    metadata (YAML object)      |
-    fieldReport (tracking)      |
-    warnings                    |
-  }                             |
-       |                        |
-       v                        v
-  [PreviewPanel] ---- uses both to render ---->
-       |
-       |-- Rendered tab:    iframe with HTML + CSS
-       |-- Markdown tab:    raw pipeline markdown output
-       |-- HTML tab:        formatted body fragment (js-beautify)
-       |-- HTML Document:   full <!DOCTYPE html> with embedded CSS
+```text
+Markdown edited, debounced 1 s
+   |
+   v
+window.LegalMarkdown.processLegalMarkdownAsync(content, options)
+   |
+   v
+result: { content, metadata, ast, fieldReport, warnings, unresolvedFields, ... }
+   |
+   |-- Markdown tab:       result.content
+   |-- Rendered tab:       renderHtmlBody(result.ast, { highlight }) in an iframe with the CSS
+   |-- HTML tab:           formatHtml(renderHtmlBody(...))
+   |-- HTML Document tab:  wrapHtmlDocument(body, css, title)
 ```
 
-**Key invariant**: the pipeline returns **markdown**. All markdown-to-HTML
-conversion happens via `window.LegalMarkdown.markdownToHtmlBody()` which uses
-the shared `html-format.ts` module - the same marked.js configuration and
-js-beautify settings used by the Node HTML generator.
+The pipeline returns both the Markdown and the tree. **The HTML is made from the tree**, with `renderHtmlBody`, the function that `legal-md --html` uses, so the preview shows the HTML the CLI writes. The Markdown is never converted to HTML again in the browser. `highlight` follows the field tracking switch. The Markdown has its spans in the text, so the switch processes again what is on screen, with the options of the last run.
 
 ## Browser Bundle
 
-The browser bundle is built from `src/browser-modern.ts` using Vite's library
-mode. It is a single ES module that exposes:
+The bundle is built from `src/browser-modern.ts` with Vite in library mode (`vite.config.ts`). It exposes this object, assigned to `window.LegalMarkdown`:
 
-| Export                                        | Description                            |
-| --------------------------------------------- | -------------------------------------- |
-| `processLegalMarkdownAsync(content, options)` | Full pipeline processing               |
-| `processLegalMarkdown`                        | Alias for the above                    |
-| `markdownToHtmlBody(markdown)`                | Convert markdown to HTML body fragment |
-| `formatHtml(html)`                            | Prettify HTML with js-beautify         |
-| `wrapHtmlDocument(body, css, title)`          | Wrap body in full HTML5 document       |
-| `version`                                     | Library version string                 |
-| `isModernBundle`                              | Always `true`                          |
+| Export                                        | Description                                   |
+| --------------------------------------------- | --------------------------------------------- |
+| `processLegalMarkdownAsync(content, options)` | The full pipeline                             |
+| `processLegalMarkdown`, `process`             | Aliases of the above                          |
+| `renderHtmlBody(tree, { highlight })`         | The HTML body of a result's tree              |
+| `formatHtml(html)`                            | Prettifies HTML with js-beautify              |
+| `wrapHtmlDocument(body, css, title)`          | Wraps a body in a complete HTML5 document     |
+| `generateDocxBuffer(html, css, options)`      | A DOCX as a `Blob`, from HTML, in the browser |
+| `version`                                     | The library version                           |
+| `isModernBundle`                              | Always `true`                                 |
 
-The bundle is assigned to `window.LegalMarkdown` via a `<script>` tag in
-`src/web/index.html`. The playground's Vite dev server loads it from
-`src/web/public/`.
+`src/browser-modern.ts` first sets a `Buffer` polyfill, which is why the bundle loads as a script before any other code. The Node-only modules (`fs`, `path`, Puppeteer) are replaced by empty shims or kept external; imports from the document's directory, the stylesheet of `force_commands` and PDF need a file system or a browser process, which the page does not have: `@import` and the metadata export are errors that say so, and a DOCX leaves out the images that are files.
 
-### Bundle Build Pipeline
+### Bundle build
 
-```
+```text
 src/browser-modern.ts
-  imports --> src/extensions/remark/legal-markdown-processor.ts  (pipeline)
-  imports --> src/utils/html-format.ts                          (shared formatting)
-     |
-     v
-  npx vite build              (vite.config.ts - library mode)
-     |
-     v
-  dist/legal-markdown-browser.js   (~1.3 MB, ~276 KB gzipped)
-     |
-     v
-  node scripts/copy-web-bundle.js  (copies to src/web/public/)
+   |  npx vite build   (vite.config.ts, library mode)
+   v
+dist/legal-markdown-browser.js
+   |  node scripts/copy-web-bundle.js
+   v
+src/web/public/   (the chunks of the bundle, for dev and for the SPA build)
 ```
 
-The bundle includes: unified, remark-parse, remark-stringify, marked.js,
-js-beautify, Handlebars, and all remark plugins. It does NOT include Puppeteer,
-cheerio, or Node fs/path modules.
+`npm run build:web` copies the bundle and builds the SPA with `src/web/vite.config.ts` into `dist/web/`; `npm run build:copy-browser` also copies the bundle into `dist/web/`. `legal-md playground` serves `dist/web/` (see `07_cli_system.md`).
 
 ## Shared Modules
 
-### `src/utils/html-format.ts`
+`src/utils/html-format.ts` holds the HTML helpers that Node and the browser share: `formatHtml`, `wrapHtmlDocument`, `embedCss` and the js-beautify options. The Node HTML generator (`src/extensions/generators/html-generator.ts`) adds the default stylesheet, file loading for custom CSS and the review stylesheet.
 
-This is the single source of truth for markdown-to-HTML conversion and HTML
-formatting. Both the Node pipeline (`html-generator.ts`) and the browser bundle
-(`browser-modern.ts`) import from this module.
-
-It provides:
-
-- **`configureMarkedForLegal()`** - Sets up marked.js with GFM, `breaks: true`
-  (single `\n` becomes `<br>`), and silent mode. Idempotent.
-- **`markdownToHtmlBody(markdown)`** - Converts processed markdown to an HTML
-  body fragment using the configured marked instance.
-- **`formatHtml(html)`** - Formats HTML with js-beautify using settings tuned
-  for legal documents (inline elements like `<span>` stay on one line).
-- **`wrapHtmlDocument(body, css, title)`** - Wraps a body fragment in a complete
-  HTML5 document with embedded `<style>` block.
-- **`BEAUTIFY_OPTIONS`** - The js-beautify configuration object, exported for
-  reference.
-
-The Node HTML generator (`html-generator.ts`) adds on top of this:
-
-- Cheerio-based DOM transforms for print optimization (`no-break` classes on
-  short lists, `table-responsive` wrappers, image alt attributes)
-- CSS file loading from disk
-- Default CSS injection from `styles/default.css`
-
-These Node-specific features are not available in the browser bundle and are not
-needed for the playground's screen preview.
+The HTML body itself comes from `src/core/pipeline/html-body.ts`, which has no Node dependency: it is `remark-rehype`, `rehype-stringify` and cheerio.
 
 ## Preview Tabs
 
-| Tab               | Content                               | Source                                           |
-| ----------------- | ------------------------------------- | ------------------------------------------------ |
-| **Rendered**      | Live visual preview in an iframe      | `bodyHtml` injected as `srcDoc` with CSS         |
-| **Markdown**      | Raw markdown output from the pipeline | `result.content`                                 |
-| **HTML**          | Formatted HTML body fragment          | `formatHtml(markdownToHtmlBody(result.content))` |
-| **HTML Document** | Complete standalone HTML file         | `wrapHtmlDocument(bodyHtml, customCSS, title)`   |
+| Tab               | Content                          | Source                                   |
+| ----------------- | -------------------------------- | ---------------------------------------- |
+| **Rendered**      | The visual preview, in an iframe | the raw body with the CSS                |
+| **Markdown**      | The Markdown of the pipeline     | `result.content`                         |
+| **HTML**          | The body, formatted              | `formatHtml(renderHtmlBody(result.ast))` |
+| **HTML Document** | A complete standalone HTML file  | `wrapHtmlDocument(body, css, title)`     |
 
-The **Rendered** tab uses raw (unformatted) HTML for the iframe to avoid
-js-beautify whitespace artifacts in the visual rendering. The **HTML** and
-**HTML Document** tabs show formatted output for readability.
-
-All HTML derivation (`bodyHtml`, `formattedHtml`, `htmlDocument`) and the
-`activeTab` state are memoized/managed in `App.tsx` via `useMemo` and
-`useState`. They are recomputed only when `result` or `customCSS` changes and
-passed down to `PreviewPanel` as props.
+The Rendered tab uses the raw body: the whitespace that js-beautify adds would show in the preview. The other two tabs are formatted for reading. The derived values are memoised in `App.tsx` and recomputed only when `result`, the CSS or the field tracking switch change.
 
 ## Key Files
 
-```
+```text
 src/
-  browser-modern.ts              Browser bundle entry point
-  utils/
-    html-format.ts               Shared HTML formatting (marked + js-beautify)
+  browser-modern.ts              Browser bundle entry
+  utils/html-format.ts           Shared HTML helpers
+  core/pipeline/html-body.ts     HTML from the tree
   web/
-    index.html                   SPA shell, loads browser bundle via <script>
-    vite.config.ts               Vite config for playground build
-    public/
-      legal-markdown-browser.js  Pre-built browser bundle (copied by script)
+    index.html                   Shell, loads the bundle with <script>
+    vite.config.ts               Vite config of the SPA
+    public/                      The bundle, copied by script
     src/
-      main.tsx                   React entry point
-      App.tsx                    Root component, layout, state wiring
-      hooks/
-        useLegalMarkdown.ts      All processing state + actions
-      components/
-        EditorPanel.tsx          Markdown input textarea
-        CSSEditorPanel.tsx       CSS input textarea
-        PreviewPanel.tsx         Four-tab output panel
-        Toolbar.tsx              Action bar (run, download, copy, print, options)
-        OptionsPopover.tsx       Popover for highlight / field-tracking toggles
-        StatusBar.tsx            Bottom status bar
-        MetadataSheet.tsx        Metadata slide-over
-      lib/
-        examples.ts              Auto-discovers examples/playground/*.md via import.meta.glob
-        css-examples.ts          CSS preset stylesheets
-      types/
-        legal-markdown.d.ts      Type declarations for window.LegalMarkdown
+      App.tsx                    Layout, derived HTML, tabs
+      hooks/useLegalMarkdown.ts  Processing state and actions
+      components/                EditorPanel, CSSEditorPanel, PreviewPanel, Toolbar,
+                                 OptionsPopover, StatusBar, MetadataSheet
+      lib/                       Examples, CSS presets, highlight CSS
+      types/legal-markdown.d.ts  Types of window.LegalMarkdown
 ```
 
 ## Build and Development
 
 ```bash
-# Development (hot-reload)
-npm run dev:web         # Copies bundle + starts Vite dev server on :5173
+# Development with hot reload of the components
+npm run dev:web
 
-# Production build
-npx vite build          # Build browser bundle (library mode)
-npm run build:web       # Copy bundle + build playground SPA to dist/web/
+# Production build of the SPA
+npm run build:web
 
-# Rebuild just the library (after changing pipeline code)
+# Rebuild the library after changing pipeline code
 npx vite build && node scripts/copy-web-bundle.js
 ```
 
-**Important**: Changes to pipeline code (`src/extensions/`, `src/utils/`, etc.)
-require rebuilding the browser bundle. The Vite dev server only hot-reloads
-playground component changes, not the pre-built library.
+The Vite dev server hot-reloads the components only. A change to the pipeline needs the bundle rebuilt first.
 
 ## Architectural Decisions
 
-### Why a pre-built bundle instead of direct imports?
+### Why a pre-built bundle
 
-The processing pipeline depends on unified/remark which use complex ESM imports
-with Node resolution. Vite's dev server can handle this, but bundling the
-pipeline as a library avoids resolution issues and keeps the playground build
-fast.
+The pipeline depends on unified and remark, which use ESM imports that Vite's dev server has to resolve one by one. Building the library once keeps the playground build fast and gives it exactly the code of the package.
 
-### Why `window.LegalMarkdown` instead of ES module imports?
+### Why `window.LegalMarkdown`
 
-The browser bundle needs Buffer polyfills and other global setup that must run
-before any pipeline code. Loading as a `<script>` tag ensures this happens in
-the right order. The playground components access it through
-`window.LegalMarkdown` with TypeScript declarations in `legal-markdown.d.ts`.
+The bundle needs the `Buffer` polyfill before any pipeline code runs. A script tag guarantees the order. The components read the object through the types in `legal-markdown.d.ts`.
 
-### Why shared `html-format.ts`?
+### Why the playground renders from the tree
 
-Before this module existed, the playground had its own hand-rolled
-`markdownToHTML()` regex parser that didn't handle `<br>` for soft line breaks,
-tables, or any HTML features beyond basic headings and bold. The Node HTML
-generator had its own marked.js + js-beautify configuration. This duplication
-caused rendering differences between the playground preview and the actual HTML
-output.
+The playground used to convert the Markdown to HTML with its own parser, and the preview differed from the file the CLI wrote. Now there is one function from document to HTML, used by the CLI, the generators and the browser.
 
-The shared module ensures one configuration for both environments:
+### Why no Web Worker
 
-- Same marked.js settings (GFM, `breaks: true`, silent)
-- Same js-beautify formatting (inline elements preserved, consistent
-  indentation)
-- Same document wrapper template
-
-### Why no Web Worker?
-
-The pipeline processes most documents in under 100ms. A Web Worker would add
-complexity (message serialization, error handling, lifecycle management) for
-negligible UX benefit. The 1-second debounce on the editor already prevents UI
-jank during typing. If processing latency becomes an issue with very large
-documents, a Worker can be added without changing the component architecture -
-just move the `processLegalMarkdownAsync` call to a Worker context.
+Most documents process in well under a second, and the debounce on the editor keeps typing smooth. If it ever matters, moving the `processLegalMarkdownAsync` call to a worker does not change the components.

@@ -24,10 +24,10 @@
  */
 
 // Re-export all core date helpers
-export * from './date-helpers';
+export * from './date-helpers.js';
 
 // Individual imports for convenience
-import { today, formatBasicDate, parseToday } from './date-helpers';
+import { today, formatBasicDate, parseToday } from './date-helpers.js';
 
 /**
  * Registry of core helper functions for template processing

@@ -2,18 +2,17 @@
  * Main Entry Point for Legal Markdown Processing Library
  *
  * This module provides the primary API for processing Legal Markdown documents
- * with support for YAML front matter, cross-references, optional clauses, mixins,
- * header processing, and multi-format output generation (HTML, PDF, DOCX).
+ * with support for YAML front matter, cross-references, optional clauses, field
+ * substitution, header processing, and multi-format output generation (HTML, PDF, DOCX).
  *
  * Features:
  * - YAML front matter parsing and metadata extraction
  * - Cross-reference processing and resolution
  * - Optional clause conditional rendering
- * - Mixin system for reusable content blocks
+ * - Field substitution with `{{field}}`, helpers and loops
  * - Header numbering and formatting
  * - Field tracking for document highlighting
  * - HTML, PDF, and DOCX generation with styling
- * - RST and LaTeX preprocessing support
  * - Metadata export capabilities
  *
  * @example
@@ -40,18 +39,75 @@
  * ```
  */
 
-import { htmlGenerator } from './extensions/generators/html-generator';
-import { pdfGenerator } from './extensions/generators/pdf-generator';
-import { LegalMarkdownOptions } from './types';
-import { processLegalMarkdown as processLegalMarkdownImpl } from './extensions/remark/legal-markdown-processor';
-import { docxGenerator } from './extensions/generators/docx-generator';
+import { htmlGenerator } from './extensions/generators/html-generator.js';
+import { pdfGenerator } from './extensions/generators/pdf-generator.js';
+import { documentTitle } from './extensions/generators/document-title.js';
+import { loadPdfLogo } from './extensions/generators/logo.js';
+import { LegalMarkdownOptions } from './types.js';
+import {
+  processLegalMarkdown as processLegalMarkdownImpl,
+  type LegalMarkdownProcessorResult,
+} from './extensions/remark/legal-markdown-processor.js';
+import { docxGenerator } from './extensions/generators/docx-generator.js';
 import {
   resolvePdfConnector,
   type PdfConnectorPreference,
   type PdfOptions,
-} from './extensions/generators/pdf-connectors';
+} from './extensions/generators/pdf-connectors/index.js';
+import { parseYamlFrontMatter } from './core/parsers/yaml-parser.js';
+import {
+  describeIgnoredCommands,
+  readForceCommands,
+} from './core/parsers/force-commands-parser.js';
+import { resolveOptions } from './core/options/resolve-options.js';
+import { resolveDocumentStylesheet } from './core/options/document-stylesheet.js';
+import { generateHighlightPath } from './utils/file-naming.js';
+import { logger } from './utils/logger.js';
+import type { ProcessingOptions } from './types.js';
 import * as fs from 'fs/promises';
-import path from 'path';
+import * as path from 'path';
+
+/**
+ * Resolves the options of a wrapper that produces one format. The document has a
+ * say in them only with `honorForceCommands`, and never in the format itself.
+ */
+function resolveWrapperOptions<T extends ProcessingOptions>(
+  content: string,
+  format: 'html' | 'pdf' | 'docx',
+  given: T
+): T {
+  const source = given.source ?? { name: 'document', text: content };
+  const force = given.honorForceCommands
+    ? readForceCommands(parseYamlFrontMatter(content, source.name).metadata ?? {})
+    : null;
+  const { options, unused, overridden } = resolveOptions<T>({
+    given: { ...given, source, [format]: true },
+    commands: force
+      ? {
+          ...force.commands,
+          html: undefined,
+          pdf: undefined,
+          docx: undefined,
+          outputName: undefined,
+        }
+      : undefined,
+  });
+  const ignored = force && describeIgnoredCommands([...force.ignored, ...unused]);
+  if (ignored) logger.warn(ignored);
+  for (const message of overridden) logger.warn(message);
+  return {
+    ...options,
+    // Already applied
+    honorForceCommands: false,
+    cssPath: options.documentCss
+      ? resolveDocumentStylesheet(options.documentCss, {
+          dir: options.basePath ?? process.cwd(),
+          roots: options.importRoots,
+          source,
+        })
+      : options.cssPath,
+  };
+}
 
 /**
  * Process Legal Markdown content using the canonical async remark pipeline.
@@ -102,65 +158,38 @@ export const processLegalMarkdown = processLegalMarkdownImpl;
  */
 export async function generateHtml(
   content: string,
-  options: LegalMarkdownOptions & {
+  givenOptions: LegalMarkdownOptions & {
     cssPath?: string;
     highlightCssPath?: string;
     includeHighlighting?: boolean;
     title?: string;
   } = {}
 ): Promise<string> {
-  try {
-    // Always use remark processor for HTML generation to ensure field tracking works
-    // Field tracking is essential for HTML structure (headers, mixins, etc.)
-    const result = await processLegalMarkdown(content, {
-      ...options,
-      enableFieldTracking: true, // Always enabled for HTML generation (structure)
-      debug: options.debug || false,
-    });
+  const options = resolveWrapperOptions(content, 'html', givenOptions);
+  const result = await processForOutput(content, options);
 
-    return htmlGenerator.generateHtml(result.content, {
-      cssPath: options.cssPath,
-      highlightCssPath:
-        options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
-      includeHighlighting: options.includeHighlighting,
-      title:
-        options.title ||
-        (typeof result.metadata?.title === 'string' ? result.metadata.title : undefined),
-      metadata: result.metadata,
-    });
-  } catch (error) {
-    console.warn('HTML generation pipeline failed, falling back to legacy processing:', error);
-    return generateHtmlLegacy(content, options);
-  }
+  return htmlGenerator.generateHtml(result.ast, {
+    cssPath: options.cssPath,
+    highlightCssPath: options.highlightCssPath,
+    includeHighlighting: options.includeHighlighting,
+    title: titleOf(result, options),
+    metadata: result.metadata,
+  });
 }
 
-/**
- * Legacy HTML generation as fallback
- */
-async function generateHtmlLegacy(
+/** Processes a document with everything its review variant shows. */
+function processForOutput(
   content: string,
-  options: LegalMarkdownOptions & {
-    cssPath?: string;
-    highlightCssPath?: string;
-    includeHighlighting?: boolean;
-    title?: string;
-  } = {}
-): Promise<string> {
-  // Process the legal markdown first (use async version for better RST/LaTeX support)
-  const processed = await processLegalMarkdown(content, {
-    ...options,
-    enableFieldTracking: true,
-  });
+  options: LegalMarkdownOptions
+): Promise<LegalMarkdownProcessorResult> {
+  return processLegalMarkdown(content, { ...options, enableFieldTracking: true });
+}
 
-  // Generate HTML
-  return htmlGenerator.generateHtml(processed.content, {
-    cssPath: options.cssPath,
-    highlightCssPath:
-      options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
-    includeHighlighting: options.includeHighlighting,
-    title: options.title,
-    metadata: processed.metadata,
-  });
+function titleOf(
+  { metadata }: LegalMarkdownProcessorResult,
+  options: { title?: string }
+): string | undefined {
+  return documentTitle(options.title, metadata, '') || undefined;
 }
 
 type PublicPdfGenerationOptions = LegalMarkdownOptions & {
@@ -176,51 +205,64 @@ type PublicPdfGenerationOptions = LegalMarkdownOptions & {
   pdfConnector?: PdfConnectorPreference;
 };
 
-async function generatePdfFromProcessedMarkdown(
-  processedContent: Parameters<typeof pdfGenerator.generatePdf>[0],
+/** The logo of the stylesheet; with templates of the caller there is none. */
+async function pdfLogo(
   outputPath: string,
-  metadata: Record<string, unknown> | undefined,
   options: PublicPdfGenerationOptions
+): Promise<Buffer | null> {
+  if (options.headerTemplate || options.footerTemplate) return null;
+  return loadPdfLogo(options.cssPath, {
+    dir: options.basePath ?? path.dirname(outputPath),
+    roots: options.importRoots,
+  });
+}
+
+async function writePdf(
+  result: LegalMarkdownProcessorResult,
+  outputPath: string,
+  options: PublicPdfGenerationOptions,
+  logo: Buffer | null
 ): Promise<Buffer> {
   const connectorPreference: PdfConnectorPreference = options.pdfConnector ?? 'auto';
   const connector = await resolvePdfConnector(connectorPreference);
-  const title =
-    options.title || (typeof metadata?.title === 'string' ? (metadata.title as string) : undefined);
+  const { ast, metadata } = result;
 
   // Keep historical behavior for the Puppeteer connector, including template handling.
   if (connector.name === 'puppeteer') {
-    return pdfGenerator.generatePdf(processedContent, outputPath, {
+    return pdfGenerator.generatePdf(ast, outputPath, {
       cssPath: options.cssPath,
-      highlightCssPath:
-        options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+      highlightCssPath: options.highlightCssPath,
       includeHighlighting: options.includeHighlighting,
-      title,
+      title: titleOf(result, options),
       metadata,
       format: options.format,
       landscape: options.landscape,
       headerTemplate: options.headerTemplate,
       footerTemplate: options.footerTemplate,
+      // Without a stylesheet there is none to look for
+      ...(options.cssPath && { logo }),
     });
   }
 
-  const html = await htmlGenerator.generateHtml(processedContent, {
+  const html = await htmlGenerator.generateHtml(ast, {
     cssPath: options.cssPath,
-    highlightCssPath:
-      options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
+    highlightCssPath: options.highlightCssPath,
     includeHighlighting: options.includeHighlighting,
-    title,
+    title: titleOf(result, options),
     metadata,
   });
 
   const pdfOptions: PdfOptions = {
     format: options.format || 'A4',
     margin: {
-      top: '1cm',
+      // Room for the logo, as with puppeteer
+      top: logo ? '3cm' : '1cm',
       right: '1cm',
       bottom: '1cm',
       left: '1cm',
     },
     landscape: options.landscape,
+    logo: logo ?? undefined,
     headerTemplate: options.headerTemplate,
     footerTemplate: options.footerTemplate,
   };
@@ -261,44 +303,11 @@ async function generatePdfFromProcessedMarkdown(
 export async function generatePdf(
   content: string,
   outputPath: string,
-  options: PublicPdfGenerationOptions = {}
+  givenOptions: PublicPdfGenerationOptions = {}
 ): Promise<Buffer> {
-  try {
-    // Always use remark processor for PDF generation to ensure field tracking works
-    // Field tracking is essential for PDF structure (headers, mixins, cross-references)
-    const result = await processLegalMarkdown(content, {
-      ...options,
-      enableFieldTracking: true, // Always enabled for PDF generation (structure)
-      debug: options.debug || false,
-    });
-
-    return generatePdfFromProcessedMarkdown(result.content, outputPath, result.metadata, options);
-  } catch (error) {
-    console.warn('PDF generation pipeline failed, falling back to legacy processing:', error);
-    return generatePdfLegacy(content, outputPath, options);
-  }
-}
-
-/**
- * Legacy PDF generation as fallback
- */
-async function generatePdfLegacy(
-  content: string,
-  outputPath: string,
-  options: PublicPdfGenerationOptions = {}
-): Promise<Buffer> {
-  // Process the legal markdown first (use async version for better RST/LaTeX support)
-  const processed = await processLegalMarkdown(content, {
-    ...options,
-    enableFieldTracking: true,
-  });
-
-  return generatePdfFromProcessedMarkdown(
-    processed.content,
-    outputPath,
-    processed.metadata,
-    options
-  );
+  const options = resolveWrapperOptions(content, 'pdf', givenOptions);
+  const logo = await pdfLogo(outputPath, options);
+  return writePdf(await processForOutput(content, options), outputPath, options, logo);
 }
 
 /**
@@ -334,20 +343,58 @@ async function generatePdfLegacy(
 export async function generatePdfVersions(
   content: string,
   outputPath: string,
-  options: Omit<PublicPdfGenerationOptions, 'includeHighlighting'> = {}
+  givenOptions: Omit<PublicPdfGenerationOptions, 'includeHighlighting'> = {}
 ): Promise<{
   normal: Buffer;
   highlighted: Buffer;
 }> {
-  const normalPath = outputPath;
-  const highlightedPath = outputPath.replace('.pdf', '.HIGHLIGHT.pdf');
-
+  const options = resolveWrapperOptions(content, 'pdf', givenOptions);
+  const logo = await pdfLogo(outputPath, options);
+  const result = await processForOutput(content, options);
+  const review = { ...options, includeHighlighting: true };
   const [normal, highlighted] = await Promise.all([
-    generatePdf(content, normalPath, { ...options, includeHighlighting: false }),
-    generatePdf(content, highlightedPath, { ...options, includeHighlighting: true }),
+    writePdf(result, outputPath, { ...options, includeHighlighting: false }, logo),
+    writePdf(result, generateHighlightPath(outputPath), review, logo),
   ]);
 
   return { normal, highlighted };
+}
+
+type PublicDocxGenerationOptions = LegalMarkdownOptions & {
+  cssPath?: string;
+  highlightCssPath?: string;
+  includeHighlighting?: boolean;
+  title?: string;
+  format?: 'A4' | 'Letter' | 'Legal';
+  landscape?: boolean;
+  basePath?: string;
+  headerTemplate?: string;
+  footerTemplate?: string;
+};
+
+function writeDocx(
+  result: LegalMarkdownProcessorResult,
+  outputPath: string,
+  options: PublicDocxGenerationOptions,
+  warned?: Set<string>
+): Promise<Buffer> {
+  const { metadata } = result;
+  return docxGenerator.generateDocx(result.ast, outputPath, {
+    cssPath: options.cssPath,
+    highlightCssPath: options.highlightCssPath,
+    includeHighlighting: options.includeHighlighting,
+    title: titleOf(result, options),
+    metadata,
+    format: options.format,
+    landscape: options.landscape,
+    basePath: options.basePath,
+    importRoots: options.importRoots,
+    source: result.sourceMap.files[0],
+    headerTemplate: options.headerTemplate,
+    footerTemplate: options.footerTemplate,
+    version: typeof metadata.version === 'string' ? metadata.version : undefined,
+    warned,
+  });
 }
 
 /**
@@ -368,85 +415,10 @@ export async function generatePdfVersions(
 export async function generateDocx(
   content: string,
   outputPath: string,
-  options: LegalMarkdownOptions & {
-    cssPath?: string;
-    highlightCssPath?: string;
-    includeHighlighting?: boolean;
-    title?: string;
-    format?: 'A4' | 'Letter' | 'Legal';
-    landscape?: boolean;
-    basePath?: string;
-    headerTemplate?: string;
-    footerTemplate?: string;
-  } = {}
+  givenOptions: PublicDocxGenerationOptions = {}
 ): Promise<Buffer> {
-  try {
-    const result = await processLegalMarkdown(content, {
-      ...options,
-      enableFieldTracking: true,
-      debug: options.debug || false,
-    });
-
-    return docxGenerator.generateDocx(result.content, outputPath, {
-      cssPath: options.cssPath,
-      highlightCssPath:
-        options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
-      includeHighlighting: options.includeHighlighting,
-      title:
-        options.title ||
-        (typeof result.metadata?.title === 'string' ? result.metadata.title : undefined),
-      metadata: result.metadata,
-      format: options.format,
-      landscape: options.landscape,
-      basePath: options.basePath,
-      headerTemplate: options.headerTemplate,
-      footerTemplate: options.footerTemplate,
-      version: typeof result.metadata?.version === 'string' ? result.metadata.version : undefined,
-    });
-  } catch (error) {
-    console.warn('DOCX generation pipeline failed, falling back to legacy processing:', error);
-    return generateDocxLegacy(content, outputPath, options);
-  }
-}
-
-/**
- * Legacy DOCX generation as fallback
- */
-async function generateDocxLegacy(
-  content: string,
-  outputPath: string,
-  options: LegalMarkdownOptions & {
-    cssPath?: string;
-    highlightCssPath?: string;
-    includeHighlighting?: boolean;
-    title?: string;
-    format?: 'A4' | 'Letter' | 'Legal';
-    landscape?: boolean;
-    basePath?: string;
-    headerTemplate?: string;
-    footerTemplate?: string;
-  } = {}
-): Promise<Buffer> {
-  const processed = await processLegalMarkdown(content, {
-    ...options,
-    enableFieldTracking: true,
-  });
-
-  return docxGenerator.generateDocx(processed.content, outputPath, {
-    cssPath: options.cssPath,
-    highlightCssPath:
-      options.highlightCssPath || path.join(process.cwd(), 'src/styles/highlight.css'),
-    includeHighlighting: options.includeHighlighting,
-    title: options.title,
-    metadata: processed.metadata,
-    format: options.format,
-    landscape: options.landscape,
-    basePath: options.basePath,
-    headerTemplate: options.headerTemplate,
-    footerTemplate: options.footerTemplate,
-    version:
-      typeof processed.metadata?.version === 'string' ? processed.metadata.version : undefined,
-  });
+  const options = resolveWrapperOptions(content, 'docx', givenOptions);
+  return writeDocx(await processForOutput(content, options), outputPath, options);
 }
 
 /**
@@ -455,41 +427,36 @@ async function generateDocxLegacy(
 export async function generateDocxVersions(
   content: string,
   outputPath: string,
-  options: LegalMarkdownOptions & {
-    cssPath?: string;
-    highlightCssPath?: string;
-    title?: string;
-    format?: 'A4' | 'Letter' | 'Legal';
-    landscape?: boolean;
-    basePath?: string;
-    headerTemplate?: string;
-    footerTemplate?: string;
-  } = {}
+  givenOptions: Omit<PublicDocxGenerationOptions, 'includeHighlighting'> = {}
 ): Promise<{
   normal: Buffer;
   highlighted: Buffer;
 }> {
-  const normalPath = outputPath;
-  const highlightedPath = outputPath.replace('.docx', '.HIGHLIGHT.docx');
-
+  const options = resolveWrapperOptions(content, 'docx', givenOptions);
+  const result = await processForOutput(content, options);
+  const warned = new Set<string>();
   const [normal, highlighted] = await Promise.all([
-    generateDocx(content, normalPath, { ...options, includeHighlighting: false }),
-    generateDocx(content, highlightedPath, { ...options, includeHighlighting: true }),
+    writeDocx(result, outputPath, { ...options, includeHighlighting: false }, warned),
+    writeDocx(
+      result,
+      generateHighlightPath(outputPath),
+      { ...options, includeHighlighting: true },
+      warned
+    ),
   ]);
 
   return { normal, highlighted };
 }
 
 // Export all sub-modules
-export * from './types';
-export * from './core/index';
-export * from './errors/index';
-export * from './constants/index';
-export * from './utils/index';
-export * from './extensions/index';
+export * from './types.js';
+export * from './core/index.js';
+export * from './errors/index.js';
+export * from './constants/index.js';
+export * from './utils/index.js';
+export * from './extensions/index.js';
 
 // Specific re-exports to avoid conflicts (extensions take precedence)
-export { fieldTracker } from './extensions/tracking/field-tracker';
-export { htmlGenerator } from './extensions/generators/html-generator';
-export { pdfGenerator } from './extensions/generators/pdf-generator';
-export { docxGenerator } from './extensions/generators/docx-generator';
+export { htmlGenerator } from './extensions/generators/html-generator.js';
+export { pdfGenerator } from './extensions/generators/pdf-generator.js';
+export { docxGenerator } from './extensions/generators/docx-generator.js';

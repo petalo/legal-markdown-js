@@ -1,0 +1,9 @@
+clauses:
+  - confidentiality
+  - payment
+extra_items:
+  - alpha
+  - beta
+tags:
+  - main
+  - agreement

@@ -1,260 +1,196 @@
 # HTML Generation
 
-Generate professional HTML documents with custom styling and field highlighting
-for legal and business documents.
+Generate a complete HTML document, with its stylesheet embedded, from a Legal
+Markdown file. PDF and DOCX are made from this same HTML, so what is described
+here is what those formats start from.
 
 ## Table of Contents
 
-- [Basic HTML Generation](#basic-html-generation)
-- [HTML Options](#html-options)
-- [CSS Integration](#css-integration)
-- [DOM Transformations](#dom-transformations)
-- [Examples](#examples)
-- [Best Practices](#best-practices)
+- [Command Line](#command-line)
+- [The Document](#the-document)
+- [Programmatic Usage](#programmatic-usage)
+- [CSS](#css)
+- [What the HTML Step Changes](#what-the-html-step-changes)
 - [Troubleshooting](#troubleshooting)
 
-## Basic HTML Generation
-
-### Command Line Usage
-
-Generate HTML documents directly from the command line:
+## Command Line
 
 ```bash
-# Basic HTML generation
-legal-md document.md --html
-
-# HTML with field highlighting
-legal-md document.md --html --highlight
-
-# HTML with custom CSS
-legal-md document.md --html --css ./styles/contract.css
-
-# HTML with custom output name
-legal-md document.md --html --output-name custom-document.html
+legal-md contract.md --html
 ```
 
-### Programmatic Usage
+```text
+[ok] Files generated successfully!
+
+📄 Generated files:
+   /path/to/contract.html
+```
+
+The file is written in the current directory (`paths.output`, `.` by default),
+named after the input, whatever the directory of the input is. Give an output
+name with a directory to put it elsewhere; the directories are created:
+
+```bash
+legal-md docs/contract.md build/final.html --html
+```
+
+This writes `build/final.html`. More options:
+
+```bash
+# Review variant next to the normal one: contract.html and contract.HIGHLIGHT.html
+legal-md contract.md --html --highlight
+
+# Your own stylesheet instead of the default
+legal-md contract.md --html --css ./styles/contract.css
+
+# Print the HTML on stdout instead of writing a file
+legal-md contract.md --html --stdout
+```
+
+`--html --stdout` prints the normal variant, or the review variant with
+`--highlight` (also from `processing.highlight` or `force_commands`); no file is written.
+
+## The Document
+
+The page has a `<head>` with the viewport and the title, and a `<body>` with the
+document:
+
+```html
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>contract</title>
+    <meta name="author" content="Jane Doe" />
+    <style>
+      /* the stylesheet */
+    </style>
+  </head>
+  <body>
+    <h1 class="legal-header-level-1">1. Parties</h1>
+    <p>Client: Acme Corp. Email: {{client.email}}. Fee: $50,000.00.</p>
+  </body>
+</html>
+```
+
+### Title
+
+The `<title>` is `--title`, then the `title` of the front matter, then the name of
+the file (`contract` for `contract.md`):
+
+```bash
+legal-md contract.md --html --title "Service Agreement" --stdout
+```
+
+In the API, the last one is `Legal Document`, because there is no file name. The
+value is escaped, and an empty one counts as absent.
+
+### Metadata in the head
+
+Only a short list of front matter keys reaches the `<head>`:
+
+| Front matter key | Becomes                          |
+| ---------------- | -------------------------------- |
+| `lang`           | The `lang` attribute of `<html>` |
+| `author`         | `<meta name="author">`           |
+| `description`    | `<meta name="description">`      |
+| `date`           | `<meta name="date">`             |
+| `keywords`       | `<meta name="keywords">`         |
+
+The values are escaped. `lang` is `en` when absent. A list of strings in
+`keywords` is joined with commas. Nothing else of the front matter is in the HTML:
+to publish all of it, export it with `--export-yaml` or `--export-json`.
+
+### Normal and review variants
+
+The normal variant has no tracking markup. The review variant
+(`contract.HIGHLIGHT.html`, with `--highlight`) wraps each printed value in a
+`<span>` and includes the review stylesheet. See
+[Field Highlighting](field-highlighting.md).
+
+## Programmatic Usage
 
 ```typescript
 import { generateHtml } from 'legal-markdown-js';
+import { writeFileSync } from 'node:fs';
 
-const html = await generateHtml(content, {
-  title: 'Legal Document',
-  cssPath: './styles/legal.css',
-  includeHighlighting: true,
-});
-
-// Save to file
-import fs from 'fs';
-fs.writeFileSync('output.html', html);
-```
-
-## HTML Options
-
-### Core Configuration
-
-These are the options accepted by the top-level `generateHtml()` function
-exported from `legal-markdown-js`:
-
-| Option                | Type    | Default            | Description                         |
-| --------------------- | ------- | ------------------ | ----------------------------------- |
-| `title`               | string  | `'Legal Document'` | HTML document title                 |
-| `cssPath`             | string  | -                  | Path to custom CSS file             |
-| `highlightCssPath`    | string  | -                  | Path to field highlighting CSS file |
-| `includeHighlighting` | boolean | false              | Include field highlighting styles   |
-
-All standard `LegalMarkdownOptions` (e.g., `debug`, `enableFieldTracking`) are
-also accepted and forwarded to the processing pipeline. Note that
-`enableFieldTracking` is always forced to `true` for HTML generation.
-
-When no custom `cssPath` is provided, the built-in `default.css` is
-automatically embedded. YAML frontmatter metadata with primitive values
-(strings, numbers, booleans) is rendered as `<meta>` tags in the HTML head.
-
-### Example
-
-```typescript
 const html = await generateHtml(content, {
   title: 'Service Agreement',
-  cssPath: './styles/contract.css',
-  includeHighlighting: true,
-});
-```
-
-## CSS Integration
-
-### External CSS Files
-
-Provide a custom CSS file to replace the built-in default styling:
-
-```typescript
-const html = await generateHtml(content, {
-  title: 'Legal Document',
-  cssPath: './styles/professional.css',
-  includeHighlighting: true,
-});
-```
-
-When `cssPath` is provided, the built-in `default.css` is not embedded. When
-`includeHighlighting` is true and `highlightCssPath` is provided, that CSS is
-also embedded alongside the custom CSS.
-
-### Default CSS
-
-When no custom `cssPath` is provided, the generator embeds the built-in
-`default.css` from `src/styles/default.css`. This includes professional styling
-for legal documents, responsive tables, and print-friendly formatting.
-
-### Responsive Design Tips
-
-Add responsive styles to your custom CSS:
-
-```css
-@media (max-width: 768px) {
-  body {
-    padding: 10px;
-    font-size: 14px;
-  }
-
-  table {
-    font-size: 12px;
-  }
-}
-
-@media print {
-  .no-print {
-    display: none;
-  }
-
-  body {
-    font-size: 12pt;
-  }
-}
-```
-
-## DOM Transformations
-
-The HTML generator automatically applies several DOM transformations to improve
-output quality:
-
-- **Short list protection**: Lists with fewer than 5 items get a `no-break`
-  class to prevent page breaks in the middle
-- **Table responsiveness**: Tables are wrapped in
-  `<div class="table-responsive">` containers
-- **Accessibility**: Images without `alt` attributes get empty alt tags
-- **Print optimization**: Page break elements receive `page-break-before` class
-- **List cleanup**: Single `<p>` tags inside `<li>` elements are unwrapped
-- **Structural tag unescaping**: Page-break divs that were escaped during import
-  processing are restored to proper HTML
-
-## Examples
-
-### Contract Document
-
-```typescript
-import { generateHtml } from 'legal-markdown-js';
-
-const contractHtml = await generateHtml(contractContent, {
-  title: 'Service Agreement - Acme Corp',
-  cssPath: './styles/legal-contract.css',
-  includeHighlighting: true,
-});
-
-import fs from 'fs';
-fs.writeFileSync('contract.html', contractHtml);
-```
-
-### Multi-Document Batch
-
-```typescript
-const documents = ['contract.md', 'addendum.md', 'exhibit-a.md'];
-
-const htmlDocs = await Promise.all(
-  documents.map(async doc => {
-    const content = fs.readFileSync(doc, 'utf8');
-    return generateHtml(content, {
-      title: path.basename(doc, '.md'),
-      cssPath: './styles/document-set.css',
-      includeHighlighting: true,
-    });
-  })
-);
-```
-
-## Best Practices
-
-### 1. CSS for Print
-
-```css
-@media print {
-  body {
-    font-size: 12pt;
-    padding: 0.5in;
-  }
-
-  .no-print {
-    display: none;
-  }
-}
-```
-
-### 2. Batch Generation
-
-```typescript
-// Reuse shared options for consistency
-const sharedOptions = {
   cssPath: './styles/legal.css',
   includeHighlighting: true,
-};
+});
 
-const results = await Promise.all(
-  files.map(file =>
-    generateHtml(file.content, { ...sharedOptions, title: file.name })
-  )
-);
+writeFileSync('contract.html', html);
 ```
 
-### 3. Cross-Format Consistency
+`generateHtml(content, options)` takes the Legal Markdown text and resolves to the
+HTML as a string. Its options are all the `processLegalMarkdown` options (for
+example `basePath` and `importRoots`) plus:
+
+| Option                | Type    | Default                 | Description                                   |
+| --------------------- | ------- | ----------------------- | --------------------------------------------- |
+| `title`               | string  | `title` of front matter | The `<title>`; `Legal Document` if neither    |
+| `cssPath`             | string  | the default stylesheet  | A stylesheet that replaces the default        |
+| `highlightCssPath`    | string  | the review stylesheet   | Replaces the review stylesheet                |
+| `includeHighlighting` | boolean | `false`                 | The review variant: markup and its stylesheet |
+
+`includeHighlighting: false` returns the normal variant, and `true` the review
+variant. `generateHtml` always processes the document with tracking on; the
+markup is removed from the normal variant when the HTML is written.
+
+If you already have the result of `processLegalMarkdown`, use its tree:
 
 ```typescript
-// Use same CSS for both HTML and PDF
-const sharedOptions = {
-  title: 'Document',
-  cssPath: './styles/cross-format.css',
-};
+import { htmlGenerator, processLegalMarkdown } from 'legal-markdown-js';
 
-const html = await generateHtml(content, sharedOptions);
-const pdf = await generatePdf(content, 'output.pdf', sharedOptions);
+const result = await processLegalMarkdown(content);
+const html = await htmlGenerator.generateHtml(result.ast, {
+  title: 'Service Agreement',
+  metadata: result.metadata,
+});
 ```
+
+## CSS
+
+The default stylesheet (`src/styles/default.css`) is embedded in the package and
+in every HTML file. `--css` (`cssPath`) **replaces** it: your file is embedded
+instead, and nothing else of the default stays. The review stylesheet
+(`src/styles/highlight.css`) is added after either one in the review variant.
+
+A stylesheet that cannot be read is an error and the exit code is 3; there is no
+silent fallback to the default.
+
+The classes in the HTML you can style are in [CSS Classes](css-classes.md).
+
+## What the HTML Step Changes
+
+The HTML is built from the document tree, and then a few things are adapted:
+
+- A list of four items or fewer gets the class `no-break`.
+- Each table is wrapped in `<div class="table-responsive">`.
+- An image without `alt` gets `alt=""`.
+- An element with the class `page-break` also gets `page-break-before`.
+- A list item with one paragraph loses the `<p>`.
+- Footnotes end up in `<div class="footnotes">`, with no title and no back arrows.
+
+Code is escaped. HTML that you write in the document is kept as written.
 
 ## Troubleshooting
 
-### Common Issues
+**My stylesheet is not applied.** Check the path: it is relative to the working
+directory, or to `paths.styles` when that is set. An unreadable stylesheet is
+reported as an error, so the file you got did use it.
 
-**CSS not loading:**
+**The title is the file name.** The document has no `title` in the front matter. Add
+it, or pass `--title`.
 
-- Check CSS file path is correct and accessible
-- Verify CSS file permissions
-- When no custom CSS is provided, default CSS is embedded automatically
-
-**Layout issues:**
-
-- Test on different screen sizes
-- Validate CSS media queries
-- Check viewport meta tag in the generated HTML head
-
-### Debug Mode
-
-```typescript
-const html = await generateHtml(content, {
-  title: 'Debug Document',
-  cssPath: './styles/debug.css',
-  debug: true,
-});
-```
+**A `{{field}}` is printed as is.** The field has no value; the CLI says so with
+`[WARN] 1 unresolved field: client.email`. Use `--strict` to make it fail.
 
 ## See Also
 
-- [PDF Generation](pdf-generation.md) - Generate PDF documents
-- [Field Highlighting](field-highlighting.md) - Visual field tracking
-- [CSS Classes](css-classes.md) - Available styling classes
+- [PDF Generation](pdf-generation.md) - the PDF made from this HTML
+- [DOCX Generation](docx-generation.md) - the DOCX made from this HTML
+- [Field Highlighting](field-highlighting.md) - the review variant
+- [CSS Classes](css-classes.md) - the classes in the HTML

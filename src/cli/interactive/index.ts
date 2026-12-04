@@ -1,5 +1,3 @@
-#!/usr/bin/env node
-
 /**
  * Interactive CLI for Legal Markdown Processing
  *
@@ -18,131 +16,81 @@
  * @example
  * ```bash
  * # Launch interactive mode
- * legal-md-ui
+ * legal-md ui
  * ```
  */
 
 import { Command } from 'commander';
 import chalk from 'chalk';
-import { selectInputFile } from './prompts/file-selector';
-import { selectOutputFormats } from './prompts/output-format';
-import { promptProcessingOptions } from './prompts/processing-options';
-import { selectCssFile } from './prompts/css-selector';
-import { promptOutputFilename } from './prompts/filename';
-import { promptArchiveOptions } from './prompts/archive-options';
-import { confirmConfiguration } from './prompts/confirmation';
-import { InteractiveService } from './service';
-import { InteractiveConfig } from './types';
-import { formatSuccessMessage, formatErrorMessage } from './utils/format-helpers';
-import { readFileSync as readFileSyncUtil } from '../../utils/index';
-import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser';
-import {
-  extractForceCommands,
-  parseForceCommands,
-  applyForceCommands,
-} from '../../core/parsers/force-commands-parser';
-import { CliService } from '../service';
-import * as path from 'path';
-import { RESOLVED_PATHS } from '../../constants/index';
-import { getPackageVersion } from '../utils/version';
-import { loadConfig } from '../../config';
+import { selectInputFile } from './prompts/file-selector.js';
+import { selectOutputFormats } from './prompts/output-format.js';
+import { promptProcessingOptions } from './prompts/processing-options.js';
+import { selectCssFile } from './prompts/css-selector.js';
+import { promptOutputFilename } from './prompts/filename.js';
+import { promptArchiveOptions } from './prompts/archive-options.js';
+import { confirmConfiguration, confirmDocumentRequest } from './prompts/confirmation.js';
+import { InteractiveService } from './service.js';
+import { InteractiveConfig } from './types.js';
+import { formatSuccessMessage, formatErrorMessage } from './utils/format-helpers.js';
+import { readFileSync as readFileSyncUtil } from '../../utils/index.js';
+import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser.js';
+import { readForceCommands, type ForceCommands } from '../../core/parsers/force-commands-parser.js';
+import { exitCodeFor, formatCliError, UsageError } from '../exit-codes.js';
+import { getPackageVersion } from '../../utils/package-resources.js';
+import { loadConfig } from '../../config/index.js';
 
-const version = getPackageVersion('../../../package.json');
+const version = getPackageVersion();
+
+/** What a document asks for in `force_commands`, or `null`. */
+function readDocumentRequest(inputFile: string): ForceCommands | null {
+  const { metadata } = parseYamlFrontMatter(readFileSyncUtil(inputFile), inputFile);
+  return readForceCommands(metadata ?? {});
+}
+
+/** The configuration of a document that chooses its own output formats. */
+function configFromDocument(
+  inputFile: string,
+  { html = false, pdf = false, docx = false }: ForceCommands['commands']
+): InteractiveConfig {
+  return {
+    inputFile,
+    outputFormats: { html, pdf, docx, markdown: false, metadata: false },
+    processingOptions: { debug: false, fieldTracking: false, highlight: false },
+    archiveOptions: { enabled: false },
+    useDocumentCommands: true,
+  };
+}
+
+/** Shows what is about to happen and, if the user agrees, does it. */
+async function confirmAndRun(config: InteractiveConfig): Promise<void> {
+  const service = new InteractiveService(config);
+  const confirmed = await confirmConfiguration(config, service.plan(config.inputFile));
+
+  if (!confirmed) {
+    console.log(chalk.yellow('\n❌ Operation cancelled.\n'));
+    return;
+  }
+
+  const result = await service.processFile(config.inputFile);
+  console.log(formatSuccessMessage(result.outputFiles, result.archiveResult));
+}
 
 /**
- * Continue interactive flow from a selected file
+ * Continue with the interactive flow after file selection
  *
- * @param inputFile - The selected input file
+ * @param inputFile - Path to the selected input file
  */
 async function continueInteractiveFlow(inputFile: string): Promise<void> {
-  // Check for force commands in the file's frontmatter
-  try {
-    const content = readFileSyncUtil(inputFile);
-    const { metadata } = parseYamlFrontMatter(content);
-    const forceCommandsStr = extractForceCommands(metadata);
-
-    if (forceCommandsStr) {
-      console.log(
-        chalk.cyan('\n📋 Found force commands in document. Executing automatic configuration...\n')
-      );
-
-      // Parse the force commands
-      const forceCommands = parseForceCommands(forceCommandsStr, metadata);
-
-      if (forceCommands) {
-        // Apply force commands using CliService directly
-        const baseOptions = {
-          debug: false,
-          yamlOnly: false,
-          noHeaders: false,
-          noClauses: false,
-          noReferences: false,
-          noImports: false,
-          noMixins: false,
-          noReset: false,
-          noIndent: false,
-          throwOnYamlError: false,
-          basePath: path.dirname(inputFile),
-        };
-
-        // Apply force commands to base options
-        const options = applyForceCommands(baseOptions, forceCommands);
-
-        // Determine output path
-        const outputBaseName =
-          forceCommands.output || path.basename(inputFile, path.extname(inputFile));
-        const outputDir = forceCommands.outputPath || RESOLVED_PATHS.DEFAULT_OUTPUT_DIR;
-
-        // Process file with forced configuration - silent to avoid duplicate success messages
-        const cliService = new CliService({
-          ...options,
-          silent: true,
-        });
-
-        // Determine output file path - add extension to prevent path.basename from truncating name
-        // CliService will replace this extension with the appropriate ones for each format
-        const outputFile = path.join(outputDir, `${outputBaseName}.pdf`);
-
-        // Process once - CliService will handle all requested formats and highlight versions automatically
-        await cliService.processFile(inputFile, outputFile);
-
-        // Build list of expected output files for display
-        const outputFiles: string[] = [];
-
-        if (forceCommands.pdf) {
-          outputFiles.push(path.join(outputDir, `${outputBaseName}.pdf`));
-
-          if (forceCommands.highlight) {
-            outputFiles.push(path.join(outputDir, `${outputBaseName}.HIGHLIGHT.pdf`));
-          }
-        }
-
-        if (forceCommands.html) {
-          outputFiles.push(path.join(outputDir, `${outputBaseName}.html`));
-
-          if (forceCommands.highlight) {
-            outputFiles.push(path.join(outputDir, `${outputBaseName}.HIGHLIGHT.html`));
-          }
-        }
-
-        if (forceCommands.docx) {
-          outputFiles.push(path.join(outputDir, `${outputBaseName}.docx`));
-
-          if (forceCommands.highlight) {
-            outputFiles.push(path.join(outputDir, `${outputBaseName}.HIGHLIGHT.docx`));
-          }
-        }
-
-        // Show success message
-        console.log(formatSuccessMessage(outputFiles));
-        return;
-      }
+  // A document only configures its own processing if the user agrees
+  const request = readDocumentRequest(inputFile);
+  const asksSomething = request !== null && Object.keys(request.commands).length > 0;
+  const useDocumentCommands = asksSomething && (await confirmDocumentRequest(request));
+  if (request && useDocumentCommands) {
+    const { html, pdf, docx } = request.commands;
+    if (html || pdf || docx) {
+      await confirmAndRun(configFromDocument(inputFile, request.commands));
+      return;
     }
-  } catch {
-    // If there's any error parsing force commands, continue with normal flow
-    console.log(
-      chalk.gray('No force commands found or error parsing. Continuing with interactive mode...\n')
-    );
   }
 
   // Normal interactive flow
@@ -165,30 +113,15 @@ async function continueInteractiveFlow(inputFile: string): Promise<void> {
     directory: archiveResult.archiveDirectory,
   };
 
-  // Build configuration
-  const config: InteractiveConfig = {
+  await confirmAndRun({
     inputFile,
     outputFilename,
     outputFormats,
     processingOptions,
     archiveOptions,
     cssFile,
-  };
-
-  // Step 7: Confirm configuration
-  const confirmed = await confirmConfiguration(config);
-
-  if (!confirmed) {
-    console.log(chalk.yellow('\n❌ Operation cancelled.\n'));
-    return;
-  }
-
-  // Step 8: Process files
-  const service = new InteractiveService(config);
-  const result = await service.processFile(inputFile);
-
-  // Step 9: Show results
-  console.log(formatSuccessMessage(result.outputFiles, result.archiveResult));
+    useDocumentCommands,
+  });
 }
 
 /**
@@ -208,6 +141,14 @@ async function continueInteractiveFlow(inputFile: string): Promise<void> {
  * @throws Error when processing fails or user cancels operation
  */
 async function runInteractiveMode(): Promise<void> {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) {
+    const error = new UsageError(
+      'ui needs a terminal to ask questions. Without one use: legal-md <input> [output], or: ... | legal-md --stdin. See legal-md --help.'
+    );
+    console.error(chalk.red(formatCliError(error)));
+    process.exit(exitCodeFor(error));
+  }
+
   try {
     await loadConfig();
 
@@ -226,7 +167,7 @@ async function runInteractiveMode(): Promise<void> {
     }
 
     console.log(formatErrorMessage(error instanceof Error ? error.message : String(error)));
-    process.exit(1);
+    process.exit(exitCodeFor(error));
   }
 }
 
@@ -235,8 +176,10 @@ const program = new Command();
 
 // Setup CLI information
 program
-  .name('legal-md-ui')
-  .description('Interactive CLI for Legal Markdown document processing')
+  .name('legal-md ui')
+  .description(
+    'Interactive CLI for Legal Markdown document processing (experimental: it may change in a minor version)'
+  )
   .version(version)
   .action(async () => {
     await runInteractiveMode();

@@ -107,7 +107,7 @@ ${contractContent}`;
       expect(result.content).toContain('Property Management LLC');
       expect(result.content).toContain('Tech Startup Inc');
       expect(result.content).toContain('5000'); // The dollar sign is in the template, not the data
-      expect(result.content).not.toContain('## Late Payment Clause');
+      expect(result.content).toContain('## Late Payment Clause');
       // Arrays are not processed as mixins in the current implementation
       expect(result.content).toContain('## Maintenance');
       expect(result.content).toContain('The following maintenance services are included:');
@@ -435,29 +435,26 @@ Missing field: \{\{nonexistent\}\}`;
      * Tests graceful degradation when CSS files are missing or inaccessible.
      * System should still generate usable documents with default styling.
      */
-    it('should handle missing CSS file gracefully', async () => {
+    it('should fail on a missing CSS file', async () => {
       const content = `---
 title: Test
 ---
 
 # \{\{title\}\}`;
 
-      const html = await generateHtml(content, {
-        cssPath: '/nonexistent/file.css',
-        includeHighlighting: true,
+      await expect(
+        generateHtml(content, { cssPath: '/nonexistent/file.css', includeHighlighting: true })
+      ).rejects.toMatchObject({
+        code: 'INPUT_READ_ERROR',
+        message: expect.stringContaining('/nonexistent/file.css'),
       });
-
-      expect(html).toContain('<!DOCTYPE html>');
-      expect(html).toContain('Test');
-      // Should not include default styles when custom CSS is specified
-      expect(html).not.toContain('font-family:');
     });
 
     /**
      * Tests system resilience when YAML front matter is malformed.
      * System should continue processing the document rather than failing completely.
      */
-    it('should handle malformed YAML gracefully', async () => {
+    it('should reject malformed YAML', async () => {
       const content = `---
 title: Test
 invalid yaml here
@@ -465,10 +462,7 @@ invalid yaml here
 
 # Document`;
 
-      const result = await processLegalMarkdown(content);
-
-      // Should return original content when YAML parsing fails
-      expect(result.content).toContain('# Document');
+      await expect(processLegalMarkdown(content)).rejects.toThrow('Invalid YAML Front Matter');
     });
   });
 });

@@ -12,8 +12,8 @@ legal_disclosure: true
 termination_clause: true
 attorney_fees: true
 level-one: '%n.'
-level-two: '%n.%s'
-level-three: '%n.%s.%t'
+level-two: '%l1.%l2'
+level-three: '%l1.%l2.%l3'
 meta-yaml-output: 'examples/output/nda-metadata.yaml'
 ---
 
@@ -28,13 +28,11 @@ l. **Definition of Confidential Information**
 "Confidential Information" means any information disclosed by the Disclosing
 Party to the Receiving Party, including but not limited to:
 
-ll. Technical data, trade secrets, know-how, research, product plans, or
-products
+ll. Technical data, trade secrets, know-how, research, product plans, or products
 
 ll. Customers, customer lists, or supplier information
 
-ll. Financial information [including revenue, costs, and
-pricing]{financial_detailed}
+ll. Financial information [including revenue, costs, and pricing]{financial_detailed}
 
 ll. Marketing plans or strategies
 
@@ -44,14 +42,11 @@ The Receiving Party agrees to:
 
 ll. Hold all Confidential Information in strict confidence
 
-ll. Not disclose Confidential Information to third parties without written
-consent
+ll. Not disclose Confidential Information to third parties without written consent
 
-ll. Use Confidential Information solely for [evaluation
-purposes]{purpose_evaluation}
+ll. Use Confidential Information solely for [evaluation purposes]{purpose_evaluation}
 
-lll. [Return or destroy all Confidential Information upon
-request]{return_required}
+lll. [Return or destroy all Confidential Information upon request]{return_required}
 
 l. **Exceptions**
 
@@ -67,13 +62,11 @@ ll. Is independently developed without use of Confidential Information
 
 l. **Term and Termination**
 
-ll. This Agreement shall remain in effect for {{term_years}} years from the
-effective date
+ll. This Agreement shall remain in effect for {{term_years}} years from the effective date
 
 ll. Obligations regarding Confidential Information shall survive termination
 
-[ll. Either party may terminate this Agreement with 30 days written
-notice]{termination_clause}
+[ll. Either party may terminate this Agreement with 30 days written notice]{termination_clause}
 
 l. **Remedies**
 
@@ -81,8 +74,7 @@ ll. Monetary damages may be inadequate for breach of this Agreement
 
 ll. Disclosing Party shall be entitled to equitable relief, including injunction
 
-[ll. Prevailing party in any litigation shall be entitled to attorney's
-fees]{attorney_fees}
+[ll. Prevailing party in any litigation shall be entitled to attorney's fees]{attorney_fees}
 
 l. **Governing Law**
 

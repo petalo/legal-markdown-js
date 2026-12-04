@@ -7,6 +7,7 @@
  */
 
 import * as path from 'path';
+import { splitDocumentExtension } from './document-extension.js';
 
 /**
  * Common file suffixes used in the application
@@ -18,7 +19,8 @@ export const FILE_SUFFIXES = {
 } as const;
 
 /**
- * Add a suffix to a filename before the extension
+ * Add a suffix to a filename before the extension. Only that of a document is one:
+ * `contract v1.2` becomes `contract v1.2.HIGHLIGHT`.
  *
  * @param filePath The original file path
  * @param suffix The suffix to add (without dots)
@@ -34,11 +36,10 @@ export const FILE_SUFFIXES = {
  * ```
  */
 export function addSuffixToFilename(filePath: string, suffix: string): string {
-  const ext = path.extname(filePath);
-  const baseName = path.basename(filePath, ext);
+  const { name, ext } = splitDocumentExtension(filePath);
   const dirName = path.dirname(filePath);
 
-  const newFilename = `${baseName}.${suffix}${ext}`;
+  const newFilename = `${name}.${suffix}${ext}`;
 
   // If the dirname is just '.', check if original path started with './'
   if (dirName === '.') {

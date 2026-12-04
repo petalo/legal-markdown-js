@@ -12,13 +12,8 @@ import {
   processLegalMarkdown,
   createReusableLegalMarkdownProcessor,
 } from '@extensions/remark/legal-markdown-processor';
-import { fieldTracker } from '@extensions/tracking/field-tracker';
 
 describe('Legal Markdown Processor with Remark', () => {
-  beforeEach(() => {
-    // Clear field tracker before each test
-    fieldTracker.clear();
-  });
 
   describe('Basic Processing', () => {
     it('should process simple Legal Markdown content', async () => {
@@ -72,8 +67,7 @@ This content should not be processed.
       const result = await processLegalMarkdown('');
 
       expect(result.content).toBe('');
-      // Metadata may contain internal fields like _cross_references and _field_mappings
-      expect(result.metadata._cross_references).toEqual([]);
+      expect(result.metadata).toEqual({});
       expect(result.stats.crossReferencesFound).toBe(0);
       expect(result.stats.fieldsTracked).toBe(0);
     });
@@ -85,7 +79,7 @@ This content should not be processed.
 level-one: "Article %n"
 ---
 
-l. Payment Terms |payment|
+l. |payment| Payment Terms
 
 Payment is due within 30 days.
 
@@ -99,9 +93,7 @@ As specified in |payment|, all payments must be made promptly.
       });
 
       // Check that cross-references were processed
-      expect(result.metadata['_cross_references']).toBeDefined();
-      expect(result.metadata['_cross_references']).toHaveLength(1);
-      expect(result.metadata['_cross_references'][0].key).toBe('payment');
+      expect(result.metadata).not.toHaveProperty('_cross_references');
 
       // Check statistics
       expect(result.stats.crossReferencesFound).toBe(1);
@@ -118,7 +110,7 @@ As specified in |payment|, all payments must be made promptly.
 level-one: "Article %n."
 ---
 
-l. Payment Terms |payment|
+l. |payment| Payment Terms
 
 Payment is due within 30 days.
 
@@ -132,9 +124,7 @@ As specified in |payment|, all payments must be made promptly.
       });
 
       // Check that cross-references were processed
-      expect(result.metadata['_cross_references']).toBeDefined();
-      expect(result.metadata['_cross_references']).toHaveLength(1);
-      expect(result.metadata['_cross_references'][0].key).toBe('payment');
+      expect(result.metadata).not.toHaveProperty('_cross_references');
 
       // Check statistics
       expect(result.stats.crossReferencesFound).toBe(1);
@@ -147,7 +137,7 @@ As specified in |payment|, all payments must be made promptly.
     });
 
     it('should disable cross-references when requested', async () => {
-      const content = `# Payment Terms |payment|
+      const content = `l. |payment| Payment Terms
 
 Reference to |payment| should remain unchanged.`;
 
@@ -182,7 +172,7 @@ Delivery to {{client_name}} on {{delivery_date}}.
       expect(result.fieldReport!.totalFields).toBe(4); // client_name appears twice, plus contract_amount and delivery_date
       expect(result.fieldReport!.uniqueFields).toBe(3); // 3 unique fields: client_name, contract_amount, delivery_date
       expect(result.stats.fieldsTracked).toBe(4); // Total field occurrences including duplicates
-      expect(result.stats.pluginsUsed).toContain('remarkTemplateFields');
+      expect(result.stats.pluginsUsed).toContain('remarkValues');
 
       // Check metadata statistics - skip for now while debugging
       // expect(result.metadata['_field_tracking_stats']).toBeDefined();
@@ -202,26 +192,6 @@ Delivery to {{client_name}} on {{delivery_date}}.
       expect(result.stats.pluginsUsed).not.toContain('remarkFieldTracking');
     });
 
-    it('should use custom field patterns', async () => {
-      const content = `---
-client_name: ACME Corp
----
-
-Contract for <<client_name>> with standard {{field}}.
-`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['<<(.+?)>>'], // Only match << >> patterns
-      });
-
-      // The processor currently always includes the default {{}} pattern alongside custom patterns
-      // So both client_name (from <<>>) and field (from {{}}) are tracked
-      expect(result.fieldReport!.uniqueFields).toBe(2);
-      expect(result.fieldReport!.fields.has('client_name')).toBe(true);
-      expect(result.fieldReport!.fields.has('field')).toBe(true);
-    });
-
     it('should serialize inline tracking spans in both paragraphs and list items', async () => {
       const content = `---
 name: Alice
@@ -237,24 +207,6 @@ Name: {{name}}
 
       expect(result.content).toContain('Name: <span class="legal-field imported-value" data-field="name">Alice</span>');
       expect(result.content).toContain('- <span class="legal-field imported-value" data-field="name">Alice</span>');
-    });
-
-    it('should keep escaped [[...]] placeholders inside tracking spans for markdown serialization', async () => {
-      const content = `---
-items:
-  - ''
----
-
-{{#each items}}
-- {{.}}
-{{/each}}`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-      });
-
-      expect(result.content).toContain('class="legal-field missing-value"');
-      expect(result.content).toContain('\\[\\[items\\[0]]]');
     });
 
     it('should not re-process helper spans produced in Phase 2 while still resolving adjacent Phase 3 fields', async () => {
@@ -286,7 +238,7 @@ level-one: "Section %n"
 client_name: ACME Corp
 ---
 
-l. Payment Terms |payment|
+l. |payment| Payment Terms
 
 Payment for {{client_name}} is due within 30 days.
 
@@ -301,11 +253,11 @@ As per |payment|, {{client_name}} must pay promptly.
 
       // Both plugins should have run
       expect(result.stats.pluginsUsed).toContain('remarkCrossReferences');
-      expect(result.stats.pluginsUsed).toContain('remarkTemplateFields');
+      expect(result.stats.pluginsUsed).toContain('remarkValues');
 
       // Cross-references should be processed
       expect(result.stats.crossReferencesFound).toBe(1);
-      expect(result.metadata['_cross_references']).toHaveLength(1);
+      expect(result.metadata).not.toHaveProperty('_cross_references');
 
       // Fields should be tracked (client_name appears twice + cross-references)
       expect(result.stats.fieldsTracked).toBeGreaterThanOrEqual(2);
@@ -318,7 +270,7 @@ As per |payment|, {{client_name}} must pay promptly.
   });
 
   describe('Error Handling', () => {
-    it('should handle invalid YAML gracefully', async () => {
+    it('should reject invalid YAML', async () => {
       const content = `---
 invalid: yaml: content: 
   - broken
@@ -330,27 +282,9 @@ invalid: yaml: content:
 This should still work.
 `;
 
-      const result = await processLegalMarkdown(content, {
-        throwOnYamlError: false,
-      });
-
-      expect(result.content).toBeDefined();
-      expect(result.warnings).toBeDefined();
-      // Should continue processing even with bad YAML
-    });
-
-    it('should throw on invalid YAML when requested', async () => {
-      const content = `---
-invalid: yaml: content
----
-
-# Content`;
-
-      await expect(
-        processLegalMarkdown(content, {
-          throwOnYamlError: true,
-        })
-      ).rejects.toThrow();
+      await expect(processLegalMarkdown(content)).rejects.toThrow(
+        'Invalid YAML Front Matter'
+      );
     });
   });
 

@@ -1,4 +1,4 @@
-import { useState, useCallback, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import type { ProcessingOptions, ProcessingResult } from '../types/legal-markdown';
 import { DEFAULT_EXAMPLE_KEY, EXAMPLES_MAP } from '../lib/examples';
@@ -17,7 +17,6 @@ const DEFAULT_OPTIONS: ProcessingOptions = {
   noMixins: false,
   noReset: false,
   noIndent: false,
-  throwOnYamlError: false,
 };
 
 export interface UseLegalMarkdownReturn {
@@ -50,22 +49,43 @@ export function useLegalMarkdown(): UseLegalMarkdownReturn {
     setOptionsState(prev => ({ ...prev, ...partial }));
   }, []);
 
-  const processNow = useCallback(async () => {
-    if (!content.trim()) return;
+  // What the last run was about, and which run it was: a slow one never takes the
+  // place of one that started after it
+  const lastRunRef = useRef<{ content: string; options: ProcessingOptions } | null>(null);
+  const runIdRef = useRef(0);
+
+  const run = useCallback(async (content: string, options: ProcessingOptions) => {
+    const id = ++runIdRef.current;
+    lastRunRef.current = { content, options };
     setIsProcessing(true);
     setError(null);
     try {
       const res = await window.LegalMarkdown.processLegalMarkdownAsync(content, options);
-      setResult(res);
+      if (id === runIdRef.current) setResult(res);
     } catch (err) {
+      if (id !== runIdRef.current) return;
       const msg = err instanceof Error ? err.message : String(err);
       setError(msg);
       setResult(null);
       toast.error('Processing failed', { description: msg });
     } finally {
-      setIsProcessing(false);
+      if (id === runIdRef.current) setIsProcessing(false);
     }
-  }, [content, options]);
+  }, []);
+
+  const processNow = useCallback(async () => {
+    if (!content.trim()) return;
+    await run(content, options);
+  }, [run, content, options]);
+
+  // The Markdown has the spans in its text, so it follows the switch by processing again
+  // what is on screen; the HTML is made from the tree and needs no run
+  useEffect(() => {
+    const last = lastRunRef.current;
+    const { enableFieldTracking } = options;
+    if (!last || last.options.enableFieldTracking === enableFieldTracking) return;
+    void run(last.content, { ...last.options, enableFieldTracking });
+  }, [run, options]);
 
   // Always keep a ref pointing to the latest processNow so the debounce
   // timeout reads it at fire-time rather than at schedule-time. Without this,
@@ -99,20 +119,26 @@ export function useLegalMarkdown(): UseLegalMarkdownReturn {
     URL.revokeObjectURL(url);
   }, []);
 
-  const downloadDocx = useCallback(async (html: string, css: string, title: string) => {
-    const blob = await window.LegalMarkdown.generateDocxBuffer(html, css, { title });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${title.replace(/[^a-zA-Z0-9]/g, '-')}.docx`;
-    a.click();
-    URL.revokeObjectURL(url);
-  }, []);
+  const downloadDocx = useCallback(
+    async (html: string, css: string, title: string) => {
+      const blob = await window.LegalMarkdown.generateDocxBuffer(html, css, {
+        title,
+        includeHighlighting: Boolean(options.enableFieldTracking),
+      });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${title.replace(/[^a-zA-Z0-9]/g, '-')}.docx`;
+      a.click();
+      URL.revokeObjectURL(url);
+    },
+    [options.enableFieldTracking]
+  );
 
   const printDocument = useCallback(() => {
     if (!result) return;
-    const { markdownToHtmlBody, wrapHtmlDocument } = window.LegalMarkdown;
-    const html = markdownToHtmlBody(result.content);
+    const { renderHtmlBody, wrapHtmlDocument } = window.LegalMarkdown;
+    const html = renderHtmlBody(result.ast, { highlight: Boolean(options.enableFieldTracking) });
     const title = (result.metadata?.title as string) || 'Legal Document';
     const doc = wrapHtmlDocument(
       html,

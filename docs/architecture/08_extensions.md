@@ -1,163 +1,76 @@
-# Extension Points <!-- omit in toc -->
-
-- [Overview](#overview)
-- [Remark Plugin Extensions](#remark-plugin-extensions)
-- [Pipeline Extensions](#pipeline-extensions)
-- [Helper & Formatter Extensions](#helper--formatter-extensions)
-- [CLI & Tooling Hooks](#cli--tooling-hooks)
-- [Best Practices](#best-practices)
+# Extension Points
 
 ## Overview
 
-Legal Markdown JS exposes a small set of extension surfaces so teams can add new
-behaviour without forking the processor. The supported patterns centre on the
-remark ecosystem, pipeline helpers and helper libraries.
+What can be extended, and where. All extensions of the pipeline are changes to the source: the package does not load plugins at run time, and its public API (`src/index.ts`) has no registration functions. Extending means adding a module in the right place and wiring it in one function. The consumers of the library extend by composing what it returns.
 
-## Remark Plugin Extensions
+| To add                | Where                                            | Wired in                                                     |
+| --------------------- | ------------------------------------------------ | ------------------------------------------------------------ |
+| A Handlebars helper   | `src/extensions/helpers/` or `src/core/helpers/` | `src/extensions/handlebars-engine.ts`                        |
+| A remark plugin       | `src/plugins/remark/`                            | `createLegalMarkdownProcessor`, see `plugin-capabilities.md` |
+| A node of the tree    | `src/plugins/remark/nodes.ts`                    | `markdown-options.ts` and `html-body.ts` write it            |
+| An output format      | `src/extensions/generators/`                     | `generateAllFormats` in `format-generator.ts`                |
+| A PDF backend         | `src/extensions/generators/pdf-connectors/`      | `CONNECTOR_FACTORIES` in `resolver.ts`                       |
+| A configuration key   | `src/config/schema.ts`                           | `resolveOptions`                                             |
+| A command-line option | `src/cli/index.ts`                               | `cliOptionsFrom`, `CliService`                               |
 
-Custom remark plugins are the preferred way to augment document processing.
+## Template Helpers
 
-- Register plugins by extending `src/plugins/remark/plugin-metadata-registry.ts`
-  with dependency metadata and adding the implementation under
-  `src/plugins/remark/`
-- Provide `runBefore`, `runAfter` and `conflicts` declarations so the validator
-  (`PluginOrderValidator`) can maintain a valid execution order
-- Export configuration hooks from
-  `src/extensions/remark/legal-markdown-processor.ts` to make the plugin
-  available to consumers
+Helpers are Handlebars helpers on one instance, `handlebarsInstance`, in `src/extensions/handlebars-engine.ts`. The date, number, string and math helpers are registered there from `src/core/helpers/` (`coreHelpers`) and `src/extensions/helpers/` (`extensionHelpers`). The user reference is `docs/helpers/README.md`.
 
-```typescript
-// Example metadata entry
-{
-  name: 'remarkMyPlugin',
-  description: 'Custom AST transform',
-  runAfter: ['remarkTemplateFields'],
-  required: false,
-}
-```
+To add one:
 
-Plugins receive the shared options object and can attach results to the
-processor return value via the `additionalData` field on
-`LegalMarkdownProcessorResult`. Detailed guidance lives in
-`docs/architecture/04_remark_integration.md`.
+1. write it as a function with the helper signature, in the file of its family
+2. register it in `handlebars-engine.ts`
+3. print through the template renderer, not by building a string yourself: `renderTemplate` in `src/extensions/template-loops.ts` wraps every printing helper so its result goes to `renderValue` and the value table. A helper that returns `Unresolved` (`src/core/pipeline/render-value.ts`) makes its call stay literal and counts as unresolved
+4. test it through `processLegalMarkdown`, with a document that calls it
 
-## Pipeline Extensions
+`handlebarsInstance` is exported by the module but not by the package entry.
 
-The three-phase pipeline intentionally keeps Phase 1 and Phase 3 composable:
+## Remark Plugins
 
-- Wrap `buildProcessingContext` to inject additional metadata or resolve
-  organisation-specific force-commands
-- Compose `generateAllFormats` with custom format writers (e.g., JSON, DOCX) by
-  augmenting the returned file list after Phase 3 completes
-- Add orchestration layers that call `processAndGenerateFormats` with custom
-  scheduling, queuing or post-processing concerns
+A plugin recognises its directive by node type in the tree. Steps to add one are in `plugin-capabilities.md`. Two rules keep the pipeline safe:
 
-Pipeline consumers should treat the cached `LegalMarkdownProcessorResult` as the
-single source of truth for processed content and metadata.
+- do not read text that a template produced: until `remarkValues` runs, values are markers
+- do not write HTML as a string into a text node; add a node with `data.hName` and `data.hProperties`, and let each output write it
 
-## PDF Connector System
+Diagnostics go through `reportWarning` and `reportUnresolved` (`src/plugins/remark/diagnostics.ts`). They live on the file being processed, so each call has its own list and concurrent documents never see each other's warnings.
 
-The PDF generation layer uses a pluggable connector architecture defined in
-`src/extensions/generators/pdf-connectors/`:
+## Consuming a Result
 
-- `types.ts` - `PdfConnector` interface + `PdfConnectorPreference` union
-  (`'auto' | 'puppeteer' | 'system-chrome' | 'weasyprint'`)
-- `puppeteer-connector.ts` - uses bundled Puppeteer for hermetic, reproducible
-  rendering (requires `npm install puppeteer`)
-- `system-chrome-connector.ts` - launches any installed Chromium-family browser
-  via `--headless --print-to-pdf`; zero-install for users with a browser
-- `weasyprint-connector.ts` - delegates to the Python `weasyprint` executable;
-  useful in server environments without a display
-- `resolver.ts` - `resolvePdfConnector(preference)` selects the first available
-  connector for `preference: 'auto'`, or validates and returns the requested one
-- `index.ts` - re-exports `createPdfConnector` and `resolvePdfConnector`
+The result of `processLegalMarkdown` is the single source of truth for a document. A consumer can:
 
-To force a specific backend set `pdf.connector` in `.legalmdrc` or use
-`LEGAL_MD_PDF_CONNECTOR=weasyprint legal-md ...` for temporary overrides.
+- take `metadata` to publish a report, or `fieldReport` and `unresolvedFields` to gate a workflow
+- take `ast` and write it with its own `unified` pipeline, or with `renderHtmlBody` and `stringifyMarkdown`
+- hand the result to `generateAllFormats` (`src/core/pipeline/format-generator.ts`) with its own `FormatGenerationOptions`, so one processing run gives every output
+- catch the typed errors (`LegalMarkdownError` and its subclasses, each with a `code`) instead of parsing messages
 
-## Helper & Formatter Extensions
+Reprocessing a document to get another format throws away the result that already has it.
 
-Helper libraries remain pluggable through existing registries:
+## PDF Connectors
 
-- **Template helpers** - new functions can be added in `src/core/helpers/*` and
-  exposed via the template-fields plugin configuration
-- **Handlebars helpers** - register custom helpers using the Handlebars engine
-  (see details below)
-- **HTML/PDF generators** - extend `HtmlGenerator` / `PdfGenerator` with custom
-  templates or post-process the generated markup/files before writing them to
-  disk
-- **Metadata exporters** - consume `LegalMarkdownProcessorResult.metadata` to
-  publish additional reports (e.g., compliance summaries)
+PDF output goes through a connector, defined in `src/extensions/generators/pdf-connectors/`:
 
-When adding helpers, update shared helper typing in `src/types.ts` and include
-targeted unit tests.
+- `types.ts`: the `PdfConnector` interface (`name`, `isAvailable`, `generatePdf`, `getInfo`), `PdfOptions` and `PdfConnectorPreference` (`'auto' | 'puppeteer' | 'system-chrome' | 'weasyprint'`)
+- `puppeteer-connector.ts`: Puppeteer, with a browser it manages
+- `system-chrome-connector.ts`: any installed Chromium-family browser, with `--headless --print-to-pdf`
+- `weasyprint-connector.ts`: the `weasyprint` executable
+- `resolver.ts`: `resolvePdfConnector(preference)` returns the requested connector if it is available and throws `PdfDependencyError` if not; for `auto` it tries Puppeteer, then the system browser, then WeasyPrint
+- `sandbox.ts`, `run-process.ts`, `page-footer.ts`: the sandbox decision (`--no-sandbox`), the child process helper and the page footer
 
-### Handlebars Template Engine
+The system browser and WeasyPrint connectors render from a file, so they write the HTML to a private temporary directory. See `13_security.md`.
 
-Since v3.5.0, Legal Markdown supports **Handlebars** as the standard template
-engine alongside legacy custom syntax (deprecated).
+Choose a connector with `--pdf-connector`, with `pdf.connector` in the configuration, or with `LEGAL_MD_PDF_CONNECTOR`.
 
-**Registering Custom Handlebars Helpers:**
+## Configuration and CLI
 
-```typescript
-import { registerCustomHelper } from './extensions/handlebars-engine';
+The configuration schema is `LegalMdConfig` in `src/config/schema.ts`. A key that changes the behaviour of a run must be resolved in `resolveOptions`, not read in a module on its own, so the CLI, the UI and the library apply it the same way.
 
-// Register a custom helper
-registerCustomHelper('formatPhoneNumber', (phoneNumber: string) => {
-  return phoneNumber.replace(/(\d{3})(\d{3})(\d{4})/, '($1) $2-$3');
-});
-```
-
-**Usage in templates:**
-
-```handlebars
-Phone: {{formatPhoneNumber client.phone}}
-```
-
-**Available Helper Categories:**
-
-- **Date helpers**: `formatDate`, `addYears`, `addMonths`, `addDays`, etc.
-- **Number helpers**: `formatCurrency`, `formatPercent`, `numberToWords`, etc.
-- **String helpers**: `capitalize`, `titleCase`, `truncate`, `concat`, etc.
-- **Math helpers**: `multiply`, `divide`, `add`, `subtract`
-
-See `docs/helpers/README.md` for complete reference.
-
-**Architecture:**
-
-- Helper registration: `src/extensions/handlebars-engine.ts`
-- Template processing: `src/extensions/template-loops.ts`
-- Syntax detection: Automatic (Handlebars vs Legacy)
-- Migration path: See `docs/handlebars-migration.md`
-
-**Best Practices:**
-
-1. Use Handlebars syntax for new templates
-2. Register helpers in `handlebars-engine.ts` initialization
-3. Provide TypeScript types for helper arguments
-4. Include unit tests for custom helpers
-5. Document helpers in `docs/helpers/README.md`
-
-## CLI & Tooling Hooks
-
-- `CliService` and `InteractiveService` accept option overrides; wrapper scripts
-  can inject defaults (e.g., enforce `--validate-plugin-order` in specific
-  environments)
-- Downstream tools can consume the `tests/` fixtures and integration harness to
-  validate custom plugins against regression suites
-- The browser build exposes the same public API, enabling extensions inside the
-  web interface without diverging processing logic
+`CliService` and `InteractiveService` take a `CliOptions`, so a script can drive the CLI's behaviour without a shell. The browser bundle exposes `processLegalMarkdownAsync` and `renderHtmlBody` (`06_web_interface.md`), the same functions the Node code uses.
 
 ## Best Practices
 
-1. **Validate plugin order** - always update metadata and run
-   `tests/integration/plugin-order-validation.integration.test.ts`
-2. **Respect cached AST** - avoid triggering extra remark runs; reuse the
-   `LegalMarkdownProcessorResult` provided by Phase 2
-3. **Document new behaviour** - mirror this architecture set when introducing
-   new extension types to keep the documentation cohesive
-4. **Test thoroughly** - add unit and integration coverage before enabling
-   extensions in production pipelines
-
-These guidelines ensure extensions remain compatible with the shared pipeline
-and retain the deterministic behaviour expected by legal workflows.
+1. Read the result, do not reprocess: one run feeds every output
+2. Keep one owner for each concern (`02_core_system.md` lists them)
+3. Test through `processLegalMarkdown` and the CLI; leave plugin-level tests to pure functions
+4. Document a new extension point in this set, and nowhere else: other pages link here

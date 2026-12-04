@@ -1,135 +1,55 @@
-# Bundling Guide
+# Bundling
 
-This document explains how the codebase handles bundling for the three
-distribution targets - npm package, browser bundle, and standalone binary - and
-the known issues with each.
+The repository produces three distributables from one source tree. This page
+says what each one is built from and with which script. The scripts themselves
+are listed in [scripts-reference.md](scripts-reference.md).
 
-## Distribution Targets
+## Distribution targets
 
-| Target            | Entry point             | Built with  | Output                           |
-| ----------------- | ----------------------- | ----------- | -------------------------------- |
-| npm (ESM)         | `src/index.ts`          | tsc + vite  | `dist/index.js`                  |
-| npm (CJS)         | `src/index.ts`          | tsc         | `dist/index.cjs`                 |
-| Browser           | `src/browser-modern.ts` | vite        | `dist/legal-markdown-browser.js` |
-| Standalone binary | `src/cli/main.ts`       | Bun compile | `dist/bin/legal-md`              |
+| Target            | Entry point             | Built with                                         | Output                                                         |
+| ----------------- | ----------------------- | -------------------------------------------------- | -------------------------------------------------------------- |
+| npm package (ESM) | `src/index.ts`          | `tsc` (`build:ts`), then the copy steps in `build` | `dist/**/*.js` with types, plus the `legal-md` bins            |
+| Browser bundle    | `src/browser-modern.ts` | Vite library mode (`vite.config.ts`, `build:vite`) | `dist/legal-markdown-browser.js` (ES module)                   |
+| Playground UI     | `src/web/`              | Vite (`src/web/vite.config.ts`, `build:web`)       | `dist/web/`                                                    |
+| macOS binaries    | `src/cli/main.ts`       | Bun `--compile` (`build:binary:*`)                 | `dist/bin/legal-md-macos-arm64`, `dist/bin/legal-md-macos-x64` |
 
-## Why Dynamic Imports Exist
+`npm run build` makes the npm package, the browser bundle and the playground.
+`npm run build:binaries` makes the two macOS binaries. It runs `build:vite`
+first, because the binary build needs `dist/legal-markdown-browser.js`.
 
-Several modules are imported with `await import(...)` instead of static `import`
-statements. This was done to support the browser bundle: modules like
-`cosmiconfig`, `node:fs`, and `node:os` do not exist in browser environments, so
-deferring their load prevents the browser bundle from failing at parse time.
+## Generated sources
 
-The pattern in `src/config/index.ts`:
+Both the npm build and the binary build start from `src/generated/`, which
+`scripts/ensure-generated.cjs` writes (see
+[development-guide.md](development-guide.md#generated-sources)). The binary build
+also embeds the playground assets. `build:embed-web` writes them into
+`src/generated/embedded-assets.ts`, and the `build:binary*` scripts reset that
+file to the empty stub after the compile. A checkout is never left with the
+embedded assets in it.
 
-```ts
-// Dynamic to avoid breaking the browser bundle
-const [{ cosmiconfig }, fs, os, path] = await Promise.all([
-  dynamicImport('cosmiconfig'),
-  dynamicImport('node:fs'),
-  dynamicImport('node:os'),
-  dynamicImport('node:path'),
-]);
-```
+## Resources found at run time
 
-This works fine for npm and browser targets. It breaks the standalone binary.
+Styles, images and `llms.txt` are copied into `dist/` by the `build:*` steps.
+The default and highlight stylesheets and the package version are embedded at
+build time, in `src/generated/package-assets.ts`, by
+`scripts/generate-package-assets.cjs`. The lookup therefore does not depend on
+the working directory, nor on a `dist/` folder next to a binary.
 
-## Known Issues in the Standalone Binary
+## The binary
 
-### cosmiconfig (CRITICAL)
+- `build:binary:macos-arm64` and `build:binary:macos-x64` each compile one target
+  with `bun build --compile`. `build:binary:all` runs both.
+- Bun is needed only for these scripts and for `build:embed-web`. The npm
+  package does not need it.
+- The binary is what Homebrew and `install.sh` install. The e2e tests that run
+  against it are selected with `LEGAL_MD_BINARY` (see
+  [testing-guide.md](testing-guide.md)).
+- The binary job in `ci.yml` builds it on `macos-latest` and runs a DOCX smoke
+  test (`scripts/smoke-binary-docx.mjs`) against it.
 
-`cosmiconfig` is dynamically imported and Bun's bundler does not include it.
-This breaks **all** CLI commands that load config - which is every command,
-since `loadConfig()` is called on startup.
+## Checking the package
 
-Symptom:
-
-```
-error: Cannot find package 'cosmiconfig' from '/$bunfs/root/legal-md'
-```
-
-Root cause: The dynamic import bypasses Bun's static analysis, so the package is
-never added to the bundle.
-
-### puppeteer (EXPECTED - external dependency)
-
-Puppeteer is intentionally not bundled. It is an optional dependency that users
-install separately when they need PDF generation. The binary fails gracefully
-with `PdfDependencyError` when `--pdf` is used without puppeteer installed.
-
-This is correct behavior. See "Proposed Solutions" below for the intended setup
-experience.
-
-### pandoc-wasm (NOT A PROBLEM)
-
-`pandoc-wasm` is only loaded when `typeof window !== 'undefined'` (browser
-environment). The `PandocLoader` class returns early in Node/binary context
-before ever attempting the import. No action needed.
-
-## Module Map
-
-| Module            | Import type | Works in binary? | Notes                       |
-| ----------------- | ----------- | ---------------- | --------------------------- |
-| `cosmiconfig`     | dynamic     | NO               | Config broken               |
-| `node:fs/os/path` | dynamic     | YES              | Bun supports Node built-ins |
-| `puppeteer`       | dynamic     | graceful fail    | Optional, expected          |
-| `pandoc-wasm`     | dynamic     | YES              | Browser-only guard          |
-| Local modules     | dynamic     | YES              | Bundled by Bun              |
-
-## Proposed Solutions
-
-### 1. Fix cosmiconfig (required for binary to work)
-
-**Option A - Static import in config loader (implemented)**
-
-The current `src/config/index.ts` already uses static imports for cosmiconfig
-and Node built-ins (`node:fs`, `node:os`, `node:path`), with runtime state in
-`src/config/runtime.ts`.
-
-**Option B - Bun external package flag**
-
-Tell Bun to bundle cosmiconfig explicitly:
-
-```bash
-bun build --compile src/cli/main.ts --outfile dist/bin/legal-md \
-  --external puppeteer  # keep puppeteer external
-# cosmiconfig gets bundled by default if statically imported
-```
-
-This is simpler but requires changing the dynamic import to a static one anyway,
-which makes Option A the cleaner path.
-
-### 2. puppeteer UX in the binary
-
-Since puppeteer is external, `legal-md --pdf` should fail with a clear,
-actionable error message pointing users to how to install it. The
-`PdfDependencyError` already exists - verify its message is helpful in the
-context of standalone binary users (who cannot run `npm install puppeteer`).
-
-For binary users, the correct path is `system-chrome` or `weasyprint`
-connectors, which use a locally installed browser and do not require puppeteer.
-The binary help or error message should mention this:
-
-```
-PDF via puppeteer requires a separate install. Alternatively:
-  --pdf-connector system-chrome   # uses your installed Chrome/Chromium
-  --pdf-connector weasyprint      # uses WeasyPrint (must be installed)
-```
-
-### 3. pandoc-wasm (no action needed)
-
-The browser guard in `PandocLoader` correctly skips the import in Node and
-binary contexts. No changes required.
-
-## build:binary Script
-
-```bash
-npm run build:binary
-# expands to:
-mkdir -p dist/bin && bun build --compile --target=bun-darwin-arm64 \
-  src/cli/main.ts --outfile dist/bin/legal-md
-```
-
-After fixing cosmiconfig (solution 1), the binary should be fully functional for
-all core CLI commands. PDF via puppeteer remains intentionally unavailable
-without a separate install.
+`scripts/verify-tarball.mjs` packs the package, installs the tarball in a
+directory outside the repository and checks every public export and its types
+from there. `npm run validate:package` runs `publint` and `attw`, which check
+the package metadata and the types of the packed package.

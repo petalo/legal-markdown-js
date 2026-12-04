@@ -1,16 +1,9 @@
 /**
- * @fileoverview Force Commands Parser for Legal Markdown
+ * @fileoverview Parser of `force_commands`, the options a document asks for.
  *
- * This module provides functionality to parse and apply forced configuration commands
- * from YAML front matter. It allows documents to specify their own processing options
- * directly in the document metadata, enabling automatic configuration based on document content.
- *
- * Features:
- * - Parse command strings from YAML front matter
- * - Support for template variable resolution in commands
- * - Integration with existing CLI options
- * - Override protection for critical options
- * - Validation and error handling
+ * Only parsing happens here: {@link ../options/resolve-options} decides what the
+ * commands change. The CLI and the interactive UI honour them; the library does
+ * so only when the caller passes `honorForceCommands`.
  *
  * @example
  * ```yaml
@@ -18,436 +11,202 @@
  * title: Contract
  * client: Acme Corp
  * force_commands: >
- *   --css custom.css
- *   --output-name Contract_{{title}}_{{client}}_{{formatDate(date, "YYYYMMDD")}}.pdf
- *   --pdf --highlight
+ *   --css custom.css --pdf --highlight
+ *   --output-name Contract_{{title}}_{{client}}
  * ---
  * ```
  */
 
-import type { YamlValue } from '../../types';
-import { LegalMarkdownOptions } from '../../types';
-import { logger } from '../../utils/logger';
-import { replaceTemplateVariables } from '../utils/template-variable-replacer';
+import type { YamlValue } from '../../types.js';
+import { replaceTemplateVariables } from '../utils/template-variable-replacer.js';
 
-/**
- * Interface for parsed command line arguments
- */
+/** The options a document may set. Every one of them has a consumer. */
 export interface ParsedCommands {
-  /** CSS file path */
+  /** Stylesheet, confined to the roots of the document */
   css?: string;
-  /** Output file name/path (maps to CLI --output) */
-  output?: string;
-  /** PDF generation flag */
-  pdf?: boolean;
-  /** HTML generation flag */
-  html?: boolean;
-  /** DOCX generation flag */
-  docx?: boolean;
-  /** Field highlighting flag */
-  highlight?: boolean;
-  /** AST-first field tracking */
-  astFieldTracking?: boolean;
-  /** Winner branch highlighting */
-  logicBranchHighlighting?: boolean;
-  /** Export YAML metadata flag */
-  exportYaml?: boolean;
-  /** Export JSON metadata flag */
-  exportJson?: boolean;
-  /** Custom output path for exports */
-  outputPath?: string;
-  /** Page format for PDF */
-  format?: 'A4' | 'Letter' | 'Legal';
-  /** Landscape orientation flag */
-  landscape?: boolean;
-  /** Debug mode flag */
-  debug?: boolean;
-  /** Custom title */
+  /** Name of the output files, confined to the output directory */
+  outputName?: string;
+  /** Title of the HTML/PDF/DOCX output */
   title?: string;
+  pdf?: boolean;
+  html?: boolean;
+  docx?: boolean;
+  highlight?: boolean;
+  astFieldTracking?: boolean;
+  logicBranchHighlighting?: boolean;
+  /** Page size of the PDF/DOCX output */
+  format?: 'A4' | 'Letter';
+  landscape?: boolean;
+  debug?: boolean;
+}
+
+/** What `force_commands` holds. */
+export interface ForceCommands {
+  commands: ParsedCommands;
+  /** What was written and is not applied, with the reason when it is not obvious */
+  ignored: string[];
+}
+
+type CommandKey = keyof ParsedCommands;
+type ValueKey = 'css' | 'outputName' | 'title' | 'format';
+
+/** Flags without a value. */
+const FLAGS: Readonly<Record<string, Exclude<CommandKey, ValueKey>>> = {
+  pdf: 'pdf',
+  html: 'html',
+  docx: 'docx',
+  highlight: 'highlight',
+  'ast-field-tracking': 'astFieldTracking',
+  'logic-branch-highlighting': 'logicBranchHighlighting',
+  landscape: 'landscape',
+  debug: 'debug',
+  d: 'debug',
+};
+
+/** Options followed by a value. */
+const VALUES: Readonly<Record<string, ValueKey>> = {
+  css: 'css',
+  'output-name': 'outputName',
+  outputname: 'outputName',
+  title: 'title',
+  format: 'format',
+};
+
+/** How each option is written, for messages. */
+export const COMMAND_FLAGS: Readonly<Record<CommandKey, string>> = {
+  css: '--css',
+  outputName: '--output-name',
+  title: '--title',
+  pdf: '--pdf',
+  html: '--html',
+  docx: '--docx',
+  highlight: '--highlight',
+  astFieldTracking: '--ast-field-tracking',
+  logicBranchHighlighting: '--logic-branch-highlighting',
+  format: '--format',
+  landscape: '--landscape',
+  debug: '--debug',
+};
+
+const PAGE_FORMATS: Readonly<Record<string, 'A4' | 'Letter'>> = { a4: 'A4', letter: 'Letter' };
+
+/** The page size named by `value`, whatever its case. */
+export function parsePageFormat(value: string): 'A4' | 'Letter' | undefined {
+  const key = value.toLowerCase();
+  return Object.hasOwn(PAGE_FORMATS, key) ? PAGE_FORMATS[key] : undefined;
 }
 
 /**
- * Commands that are not allowed to be overridden for security reasons
- */
-const PROTECTED_COMMANDS = [
-  'stdin',
-  'stdout',
-  'yaml',
-  'headers',
-  'no-headers',
-  'no-clauses',
-  'no-references',
-  'no-imports',
-  'no-mixins',
-  'throwOnYamlError',
-];
-
-function isSimpleTemplatePath(path: string): boolean {
-  return /^[a-zA-Z_$][\w$]*(?:\[[0-9]+\]|\.[a-zA-Z_$][\w$]*|\[["'][^"'\]]+["']\])*$/u.test(path);
-}
-
-function extractUnsupportedTemplateExpressions(command: string): string[] {
-  const matches = Array.from(command.matchAll(/\{\{\s*([^{}]+?)\s*\}\}/g));
-  return matches
-    .map(match => String(match[1]).trim())
-    .filter(expression => !isSimpleTemplatePath(expression));
-}
-
-/**
- * Parse a force_commands string into structured options
+ * Splits a command string into arguments.
  *
- * @param commandString - The command string from YAML front matter
- * @param metadata - Document metadata for template resolution
- * @param processingOptions - Current processing options for template context
- * @returns Parsed command options or null if parsing fails
+ * Spaces inside quotes or inside `{{ }}` do not split, so a value substituted
+ * later can hold spaces without becoming several arguments.
  *
  * @example
  * ```typescript
- * const commands = parseForceCommands(
- *   "--css theme.css --pdf --output-name {{title}}_{{client}}.pdf",
- *   { title: "Contract", client: "Acme" },
- *   {}
- * );
- * // Returns: { css: "theme.css", pdf: true, output: "Contract_Acme.pdf" }
- * ```
- */
-export function parseForceCommands(
-  commandString: string,
-  metadata: Record<string, YamlValue> = {},
-  processingOptions: Partial<LegalMarkdownOptions> = {}
-): ParsedCommands | null {
-  void processingOptions;
-
-  if (!commandString || typeof commandString !== 'string') {
-    return null;
-  }
-
-  logger.debug('Parsing force commands', { commandString, metadataKeys: Object.keys(metadata) });
-
-  try {
-    // First, resolve any template variables in the command string
-    const resolvedCommandString = replaceTemplateVariables(commandString, metadata);
-
-    const unsupportedExpressions = extractUnsupportedTemplateExpressions(resolvedCommandString);
-    if (unsupportedExpressions.length > 0) {
-      logger.warn(
-        'force_commands contains unsupported template expressions; only simple metadata paths are resolved',
-        { unsupportedExpressions }
-      );
-    }
-
-    logger.debug('Resolved command string', {
-      original: commandString,
-      resolved: resolvedCommandString,
-    });
-
-    // Split command string into arguments, respecting quoted strings
-    const args = parseCommandArguments(resolvedCommandString);
-
-    // Parse arguments into structured options
-    const commands = parseArgumentsToCommands(args);
-
-    // Validate and filter protected commands
-    const safeCommands = validateAndFilterCommands(commands);
-
-    logger.debug('Parsed force commands', { commands: safeCommands });
-
-    return safeCommands;
-  } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    logger.warn('Failed to parse force commands', { error: errorMessage, commandString });
-    return null;
-  }
-}
-
-/**
- * Parse command string into arguments array, respecting quoted strings
- *
- * @param commandString - Raw command string
- * @returns Array of parsed arguments
- *
- * @example
- * ```typescript
- * parseCommandArguments('--css "my file.css" --pdf')
- * // Returns: ['--css', 'my file.css', '--pdf']
+ * parseCommandArguments('--css "my file.css" --title {{ name }}')
+ * // ['--css', 'my file.css', '--title', '{{ name }}']
  * ```
  */
 function parseCommandArguments(commandString: string): string[] {
   const args: string[] = [];
   let current = '';
-  let inQuotes = false;
-  let quoteChar = '';
+  let quote = '';
+  let inTemplate = false;
 
   for (let i = 0; i < commandString.length; i++) {
     const char = commandString[i];
+    const pair = commandString.slice(i, i + 2);
 
-    if ((char === '"' || char === "'") && !inQuotes) {
-      // Starting a quoted string
-      inQuotes = true;
-      quoteChar = char;
-    } else if (char === quoteChar && inQuotes) {
-      // Ending a quoted string
-      inQuotes = false;
-      quoteChar = '';
-    } else if (char === ' ' && !inQuotes) {
-      // Space outside quotes - end current argument
-      if (current.trim()) {
-        args.push(current.trim());
-        current = '';
-      }
+    if (pair === (inTemplate ? '}}' : '{{')) {
+      inTemplate = !inTemplate;
+      current += pair;
+      i++;
+    } else if (inTemplate) {
+      current += char;
+    } else if (quote) {
+      if (char === quote) quote = '';
+      else current += char;
+    } else if (char === '"' || char === "'") {
+      quote = char;
+    } else if (/\s/.test(char)) {
+      if (current) args.push(current);
+      current = '';
     } else {
-      // Regular character
       current += char;
     }
   }
 
-  // Add final argument if exists
-  if (current.trim()) {
-    args.push(current.trim());
-  }
-
+  if (current) args.push(current);
   return args;
 }
 
 /**
- * Convert parsed arguments array into structured command options
+ * Parses a `force_commands` string.
  *
- * @param args - Array of command arguments
- * @returns Parsed command options
- */
-function parseArgumentsToCommands(args: string[]): ParsedCommands {
-  const commands: ParsedCommands = {};
-
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i];
-
-    if (!arg.startsWith('-')) {
-      continue; // Skip non-option arguments
-    }
-
-    // Normalize argument (remove leading dashes)
-    const option = arg.replace(/^-+/, '');
-
-    switch (option) {
-      case 'css':
-        commands.css = args[++i]; // Next argument is the CSS file path
-        break;
-
-      case 'output-name':
-      case 'outputname':
-        commands.output = args[++i]; // Map to existing --output CLI option
-        break;
-
-      case 'pdf':
-        commands.pdf = true;
-        break;
-
-      case 'html':
-        commands.html = true;
-        break;
-
-      case 'docx':
-        commands.docx = true;
-        break;
-
-      case 'highlight':
-        commands.highlight = true;
-        break;
-
-      case 'ast-field-tracking':
-        commands.astFieldTracking = true;
-        break;
-
-      case 'logic-branch-highlighting':
-        commands.logicBranchHighlighting = true;
-        break;
-
-      case 'export-yaml':
-        commands.exportYaml = true;
-        break;
-
-      case 'export-json':
-        commands.exportJson = true;
-        break;
-
-      case 'output-path':
-      case 'o':
-        commands.outputPath = args[++i]; // Next argument is the output path
-        break;
-
-      case 'format': {
-        const format = args[++i];
-        const normalized = format?.toLowerCase();
-        if (format === 'A4' || normalized === 'a4') {
-          commands.format = 'A4';
-        } else if (normalized === 'letter') {
-          commands.format = 'Letter';
-        } else if (normalized === 'legal') {
-          commands.format = 'Legal';
-        }
-        break;
-      }
-
-      case 'landscape':
-        commands.landscape = true;
-        break;
-
-      case 'debug':
-      case 'd':
-        commands.debug = true;
-        break;
-
-      case 'title':
-        commands.title = args[++i]; // Next argument is the title
-        break;
-
-      default:
-        logger.debug('Unknown or ignored force command option', { option });
-        break;
-    }
-  }
-
-  return commands;
-}
-
-/**
- * Validate commands and filter out protected options
+ * Only metadata paths (`{{a.b}}`) are substituted, after splitting the string
+ * into arguments. An option whose value keeps an unresolved `{{ }}` is ignored.
  *
- * @param commands - Raw parsed commands
- * @returns Validated and filtered commands
- */
-function validateAndFilterCommands(commands: ParsedCommands): ParsedCommands {
-  const safeCommands: ParsedCommands = {};
-
-  // Copy all commands, but validate certain ones
-  Object.entries(commands).forEach(([key, value]) => {
-    if (PROTECTED_COMMANDS.includes(key)) {
-      logger.warn('Protected command ignored in force_commands', { command: key });
-      return;
-    }
-
-    // Validate file paths
-    if ((key === 'css' || key === 'outputPath') && value) {
-      const stringValue = String(value);
-      if (stringValue.includes('..') || stringValue.startsWith('/')) {
-        logger.warn('Potentially unsafe path in force_commands', {
-          command: key,
-          value: stringValue,
-        });
-        return;
-      }
-    }
-
-    safeCommands[key as keyof ParsedCommands] = value;
-  });
-
-  return safeCommands;
-}
-
-/**
- * Apply parsed force commands to existing options
- *
- * Force commands will override existing options where applicable.
- * Some options (like processing flags) are preserved from original options.
- *
- * @param existingOptions - Current processing options
- * @param forceCommands - Parsed force commands to apply
- * @returns Updated options with force commands applied
+ * @returns `null` when there is nothing to parse
  *
  * @example
  * ```typescript
- * const updated = applyForceCommands(
- *   { debug: false, pdf: false },
- *   { debug: true, css: "custom.css" }
- * );
- * // Returns: { debug: true, pdf: false, css: "custom.css" }
+ * parseForceCommands('--css theme.css --pdf --output-name {{title}}', { title: 'Svc' });
+ * // { commands: { css: 'theme.css', pdf: true, outputName: 'Svc' }, ignored: [] }
  * ```
  */
-export function applyForceCommands(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  existingOptions: Partial<LegalMarkdownOptions> & Record<string, any>,
-  forceCommands: ParsedCommands
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-): Partial<LegalMarkdownOptions> & Record<string, any> {
-  const updatedOptions = { ...existingOptions };
+export function parseForceCommands(
+  commandString: string,
+  metadata: Record<string, YamlValue> = {}
+): ForceCommands | null {
+  if (!commandString || typeof commandString !== 'string') return null;
 
-  // Apply force commands with appropriate mapping to LegalMarkdownOptions
-  if (forceCommands.css !== undefined) {
-    updatedOptions.cssPath = forceCommands.css;
-  }
+  const commands: ParsedCommands = {};
+  const ignored: string[] = [];
+  const args = parseCommandArguments(commandString);
 
-  if (forceCommands.output !== undefined) {
-    updatedOptions.output = forceCommands.output;
-  }
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('-')) {
+      ignored.push(arg);
+      continue;
+    }
 
-  if (forceCommands.pdf !== undefined) {
-    updatedOptions.pdf = forceCommands.pdf;
-  }
+    const option = arg.replace(/^-+/, '');
+    if (Object.hasOwn(FLAGS, option)) {
+      commands[FLAGS[option]] = true;
+      continue;
+    }
+    if (!Object.hasOwn(VALUES, option)) {
+      ignored.push(arg);
+      // Its value, if it takes one
+      if (args[i + 1] !== undefined && !args[i + 1].startsWith('-')) i++;
+      continue;
+    }
 
-  if (forceCommands.html !== undefined) {
-    updatedOptions.html = forceCommands.html;
-  }
-
-  if (forceCommands.docx !== undefined) {
-    updatedOptions.docx = forceCommands.docx;
-  }
-
-  if (forceCommands.highlight !== undefined) {
-    updatedOptions.highlight = forceCommands.highlight;
-    updatedOptions.includeHighlighting = forceCommands.highlight;
-  }
-
-  if (forceCommands.astFieldTracking !== undefined) {
-    updatedOptions.astFieldTracking = forceCommands.astFieldTracking;
-  }
-
-  if (forceCommands.logicBranchHighlighting !== undefined) {
-    updatedOptions.logicBranchHighlighting = forceCommands.logicBranchHighlighting;
-  }
-
-  if (forceCommands.exportYaml !== undefined) {
-    updatedOptions.exportYaml = forceCommands.exportYaml;
-    if (forceCommands.exportYaml) {
-      updatedOptions.exportMetadata = true;
-      updatedOptions.exportFormat = 'yaml';
+    if (args[i + 1] === undefined || args[i + 1].startsWith('--')) {
+      ignored.push(`${arg} (no value)`);
+      continue;
+    }
+    const value = replaceTemplateVariables(args[++i], metadata);
+    const unresolved = /\{\{[^}]*\}\}/.exec(value);
+    if (unresolved) {
+      ignored.push(`${arg} (${unresolved[0]} is not a metadata value)`);
+      continue;
+    }
+    const key = VALUES[option];
+    if (key === 'format') {
+      const format = parsePageFormat(value);
+      if (format) commands.format = format;
+      else ignored.push(`${arg} ${value} (use A4 or Letter)`);
+    } else if (value.trim()) {
+      commands[key] = value;
+    } else {
+      ignored.push(`${arg} (no value)`);
     }
   }
 
-  if (forceCommands.exportJson !== undefined) {
-    updatedOptions.exportJson = forceCommands.exportJson;
-    if (forceCommands.exportJson) {
-      updatedOptions.exportMetadata = true;
-      updatedOptions.exportFormat = 'json';
-    }
-  }
-
-  if (forceCommands.outputPath !== undefined) {
-    updatedOptions.outputPath = forceCommands.outputPath;
-  }
-
-  if (forceCommands.format !== undefined) {
-    updatedOptions.format = forceCommands.format;
-  }
-
-  if (forceCommands.landscape !== undefined) {
-    updatedOptions.landscape = forceCommands.landscape;
-  }
-
-  if (forceCommands.debug !== undefined) {
-    updatedOptions.debug = forceCommands.debug;
-  }
-
-  if (forceCommands.title !== undefined) {
-    updatedOptions.title = forceCommands.title;
-  }
-
-  logger.debug('Applied force commands to options', {
-    original: existingOptions,
-    forceCommands,
-    updated: updatedOptions,
-  });
-
-  return updatedOptions;
+  return { commands, ignored };
 }
 
 /**
@@ -466,7 +225,6 @@ export function extractForceCommands(metadata: Record<string, YamlValue>): strin
 
   for (const key of possibleKeys) {
     if (key in metadata && typeof metadata[key] === 'string') {
-      logger.debug('Found force commands in metadata', { key, commands: metadata[key] });
       return metadata[key];
     }
   }
@@ -474,9 +232,16 @@ export function extractForceCommands(metadata: Record<string, YamlValue>): strin
   return null;
 }
 
+/** The commands in a document's metadata, or `null` when it has none. */
+export function readForceCommands(metadata: Record<string, YamlValue>): ForceCommands | null {
+  const commandString = extractForceCommands(metadata);
+  return commandString === null ? null : parseForceCommands(commandString, metadata);
+}
+
+/** One line for what is not applied, or `null` when everything is. */
+export function describeIgnoredCommands(ignored: readonly string[]): string | null {
+  return ignored.length > 0 ? `Ignored in force_commands: ${ignored.join(', ')}` : null;
+}
+
 // Exported for testing - not part of public API
-export {
-  parseCommandArguments as _parseCommandArguments,
-  parseArgumentsToCommands as _parseArgumentsToCommands,
-  validateAndFilterCommands as _validateAndFilterCommands,
-};
+export { parseCommandArguments as _parseCommandArguments };

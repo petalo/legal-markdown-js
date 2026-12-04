@@ -11,36 +11,51 @@
 
 The project ships multiple artefacts from a single TypeScript source:
 
-- ESM + CJS bundles for Node consumers
-- CLI binaries (batch + interactive)
-- Web SPA assets and UMD bundles
+- an ESM package for Node consumers, with type declarations
+- the CLI (batch, interactive and playground entries), also as compiled binaries
+- the browser bundle and the web playground
 
 `npm run build` orchestrates these outputs while keeping TypeScript sources as
 the single truth.
 
 ## Build Targets
 
-| Target           | Output                                               | Source Scripts                                                                     |
-| ---------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| ESM bundle       | `dist/index.js` + `dist/index.d.ts`                  | `npm run build:esm` (tsc + `tsc-alias` + import fixer)                             |
-| CJS bundle       | `dist/index.cjs`                                     | `npm run build:cjs` (tsc + `tsc-alias`)                                            |
-| CLI entry points | `dist/cli/index.js`, `dist/cli/interactive/index.js` | Built as part of TypeScript compilation, then patched by `build:restore-cli`       |
-| Browser bundle   | `dist/legal-markdown-browser.js` (ES module)         | `npx vite build` (vite.config.ts library mode)                                     |
-| Web SPA          | `dist/web/`                                          | `npm run build:web` (copies bundle + `vite build --config src/web/vite.config.ts`) |
-| Assets           | `dist/styles/`, `dist/assets/`, `dist/examples/`     | `build:styles`, `build:assets`, `build:examples`                                   |
+| Target           | Output                                                                  | Source Scripts                                                                        |
+| ---------------- | ----------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| ESM bundle       | `dist/index.js` + `dist/index.d.ts`                                     | `npm run build:ts` (`tsc`, NodeNext resolution, explicit `.js` extensions in sources) |
+| CLI entry points | `dist/cli/main.js`, `dist/cli/index.js`, `dist/cli/playground/index.js` | Built by `tsc`, then made executable by `build:chmod`                                 |
+| CLI binary       | `dist/bin/legal-md-*`                                                   | `npm run build:binary:*` (Bun `--compile`), see below                                 |
+| Browser bundle   | `dist/legal-markdown-browser.js` (ES module)                            | `npx vite build` (vite.config.ts library mode)                                        |
+| Web SPA          | `dist/web/`                                                             | `npm run build:web` (copies bundle + `vite build --config src/web/vite.config.ts`)    |
+| Assets           | `dist/styles/`, `dist/assets/`, `dist/examples/`                        | `build:styles`, `build:assets`, `build:examples`                                      |
 
-The combined `npm run build` task runs all subtasks sequentially (TypeScript,
-styles, assets, examples, Vite web build, pipeline to prepare SPA, webpack UMD,
-copy UMD artefacts).
+The combined `npm run build` task runs the subtasks in sequence: the generated
+sources, TypeScript, `chmod`, styles, assets, `llms.txt`, examples, the Vite
+browser bundle, the SPA, the copy of the bundle into `dist/web/`, and the API
+docs (`typedoc`).
+
+### Generated sources
+
+`src/generated/` holds `package-assets.ts` (the default and highlight
+stylesheets and the package version), `llms-txt.ts` and `embedded-assets.ts`.
+`scripts/ensure-generated.cjs` creates them when missing; `prelint`,
+`pretypecheck` and the test global setup run it. They are never tracked.
+`package-assets.ts` is why the package finds its stylesheets and version without
+reading the working directory (`02_core_system.md`).
+
+### Binaries
+
+`npm run build:binary` compiles `src/cli/main.ts` with Bun into one executable.
+The playground files are embedded first (`scripts/embed-web-assets.ts`), so
+`legal-md playground` works from the binary.
 
 ## Tooling & Scripts
 
-- **TypeScript** - `tsconfig.esm.json` and `tsconfig.cjs.json` drive separate
-  compilations; `tsc-alias` rewrites path aliases after emit
-- **Fixups** - `scripts/fix-esm-imports.js` and
-  `scripts/fix-build-extensions.js` adjust emitted file extensions for Node
-  compatibility; `scripts/build-packages.cjs` prepares secondary package outputs
-  when needed
+- **TypeScript** - `tsconfig.json` compiles the package straight to `dist/`
+  (`module` and `moduleResolution` set to `NodeNext`); the package is ESM only
+  and needs no post-build rewriting
+- **Tarball check** - `scripts/verify-tarball.mjs` packs the package, installs
+  it outside the repository and checks every public export and its types
 - **Vite (library mode)** - `vite.config.ts` builds the browser ES module
   (`dist/legal-markdown-browser.js`)
 - **Vite (SPA mode)** - `src/web/vite.config.ts` builds the React playground to
@@ -48,7 +63,7 @@ copy UMD artefacts).
 - **`scripts/copy-web-bundle.js`** - BFS-traverses the browser bundle's import
   graph and copies all chunks to `src/web/public/` before dev or SPA builds
 - **Utility scripts** - `scripts/build-paths.js` discovers assets/styles,
-  `scripts/web-serve.cjs` serves the legacy playground locally
+  `src/cli/playground` serves the built playground locally (`legal-md playground`)
 
 ## Publishing Workflow
 
@@ -62,14 +77,13 @@ copy UMD artefacts).
 ```json
 {
   "type": "module",
-  "main": "./dist/index.cjs",
+  "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "require": "./dist/index.cjs"
+      "default": "./dist/index.js"
     }
   }
 }
@@ -93,7 +107,7 @@ CLI binaries are exposed through `bin` entries pointing at the compiled outputs.
   playground (hot-reloads playground components; pipeline changes require
   re-running `npx vite build` first)
 - `npm run dev:web:server` - same as `dev:web` but on port 5174 (no auto-open)
-- `npm run dev:web` / `npm run web:serve` - run or serve the web playground
+- `npm run web:serve` - serve the built playground
 - `npm run test:watch` / `npm run test:unit` - iterate on tests with Vitest
 
 The build system intentionally keeps cross-platform compatibility while reusing

@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ordinal, abs, max, min } from '../../../../src/extensions/helpers/number-helpers';
 import { join, length } from '../../../../src/extensions/helpers/string-helpers';
-import { compileHandlebarsTemplate } from '../../../../src/extensions/handlebars-engine';
+import { renderText } from '../../../utils/process-document';
 
 describe('New Helpers Audit', () => {
   it('ordinal formats values correctly', () => {
@@ -45,15 +45,15 @@ describe('New Helpers Audit', () => {
   });
 
   it('default helper uses fallback for falsy values', () => {
-    expect(compileHandlebarsTemplate('{{default value "N/A"}}', { value: null })).toBe('N/A');
-    expect(compileHandlebarsTemplate('{{default value "N/A"}}', { value: 'hello' })).toBe('hello');
-    expect(compileHandlebarsTemplate('{{default value "N/A"}}', { value: '' })).toBe('N/A');
-    expect(compileHandlebarsTemplate('{{default value "N/A"}}', { value: 0 })).toBe('N/A');
+    expect(renderText('{{default value "N/A"}}', { value: null })).toBe('N/A');
+    expect(renderText('{{default value "N/A"}}', { value: 'hello' })).toBe('hello');
+    expect(renderText('{{default value "N/A"}}', { value: '' })).toBe('N/A');
+    expect(renderText('{{default value "N/A"}}', { value: 0 })).toBe('N/A');
   });
 
   it('registers string helper aliases', () => {
-    expect(compileHandlebarsTemplate('{{uppercase "hello"}}', {})).toBe('HELLO');
-    expect(compileHandlebarsTemplate('{{lowercase "HELLO"}}', {})).toBe('hello');
-    expect(compileHandlebarsTemplate('{{trim "  hello  "}}', {})).toBe('hello');
+    expect(renderText('{{uppercase "hello"}}', {})).toBe('HELLO');
+    expect(renderText('{{lowercase "HELLO"}}', {})).toBe('hello');
+    expect(renderText('{{trim "  hello  "}}', {})).toBe('hello');
   });
 });

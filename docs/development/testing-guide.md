@@ -1,240 +1,94 @@
-# Testing Guide - Vitest Configuration
+# Testing Guide
 
-This guide documents the Vitest testing setup and configuration for fast test
-execution with native ESM support.
+The suite runs on Vitest. This page says which layer tests what, which command
+runs it, and how to add a test. The golden fixture rules live with the fixtures
+in [tests/golden/README.md](../../tests/golden/README.md); the setup each layer
+needs is in [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
-## Performance Improvements
+## Layers
 
-### Before Migration (Jest)
+Vitest runs the projects defined in `vitest.config.ts`:
 
-- **Full test suite**: ~40+ seconds with ESM compatibility issues
-- **Unit tests**: ~15-20 seconds
-- **Memory usage**: High due to ESM transformation overhead
-- **ESM Support**: Complex workarounds and mocks required
+| Layer       | Location                         | Pool               | What it checks                                                                 |
+| ----------- | -------------------------------- | ------------------ | ------------------------------------------------------------------------------ |
+| unit        | `tests/unit/**/*.test.ts`        | threads            | Functions and modules, plus the docs tests in `tests/unit/docs/`               |
+| integration | `tests/integration/**/*.test.ts` | threads            | The pipeline end to end, through `processLegalMarkdown` and the CLI            |
+| golden      | `tests/golden/**/*.test.ts`      | threads            | Whole documents compared byte for byte with fixtures on disk                   |
+| e2e         | `tests/e2e/**/*.test.ts`         | one fork at a time | The built CLI, the binary (when `LEGAL_MD_BINARY` is set), PDF and DOCX output |
+| web         | `src/web/src/**/*.test.{ts,tsx}` | jsdom              | The browser UI components                                                      |
 
-### After Migration (Vitest)
+`npm test` runs all of them once. The e2e layer needs WeasyPrint and Chrome; the
+PDF tests in the other layers need them too.
 
-- **Full test suite**: ~15-20 seconds ⚡ **(~3x faster)**
-- **Unit tests**: ~2-5 seconds ⚡ **(~5x faster)**
-- **Memory usage**: Optimized with native ESM support
-- **ESM Support**: Native, no workarounds needed
+The playground has its own Playwright suite in `tests/playground/`, run with
+`npm run test:playground:ui`. It is not part of `npm test`.
 
-## Key Benefits of Vitest Migration
+## Commands
 
-### 1. Native ESM Support
+| Command                      | What it does                                                                                                              |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                   | Runs every project once and exits.                                                                                        |
+| `npm run test:watch`         | Reruns the tests affected by each change.                                                                                 |
+| `npm run test:changed`       | Runs the tests related to the changed files (`vitest --changed`).                                                         |
+| `npm run test:unit`          | Runs `tests/unit` only.                                                                                                   |
+| `npm run test:integration`   | Runs `tests/integration` only.                                                                                            |
+| `npm run test:e2e`           | Checks the PDF backends, then runs the e2e layer.                                                                         |
+| `npm run test:coverage`      | Runs the suite with V8 coverage. The thresholds are 80% for statements, branches, functions and lines over `src/**/*.ts`. |
+| `npm run test:ui`            | Opens the Vitest UI.                                                                                                      |
+| `npm run test:settings`      | Checks the test runner configuration (`scripts/check-test-settings.cjs`).                                                 |
+| `npm run test:playground:ui` | Runs the Playwright playground suite.                                                                                     |
 
-```typescript
-// vitest.config.ts - No complex transformations needed
-export default defineConfig({
-  test: {
-    environment: 'node',
-    globals: true, // Global test functions
-    setupFiles: ['./tests/setup.ts'],
-  },
-});
+`npm run test:staged` runs the tests that match the staged files. The
+`pre-commit` hook calls it through lint-staged.
+
+## Writing a test
+
+- Test behaviour through `processLegalMarkdown` (exported from `src/index.ts`)
+  or through the CLI. A test that calls one internal helper proves little about
+  what a user gets.
+- Unit-test a plugin only when the function is pure. A plugin that reads the
+  file system or the tree belongs in an integration test.
+- Put a document fixture in `tests/fixtures/` when a test needs a file on disk,
+  and keep the file small.
+- A date in a test must not depend on the time zone the suite runs in. The
+  golden harness fixes the clock at `2026-03-04T12:00:00Z`.
+- A test that starts a Chrome has the tag `browser`
+  (`it('...', { tags: ['browser'] }, ...)`). The time zone runs of CI leave these
+  tests out and fail when another test starts a browser.
+
+## Docs tests
+
+`tests/unit/docs/docs-examples.test.ts` reads every page under `docs/` (except
+`docs/audits/`, `docs/archive/` and the generated `docs/api/`), `README.md` and
+`llms.txt`. It checks two things:
+
+- Every option on a `legal-md` line in a shell block exists in `legal-md
+--help`, `legal-md init --help` or `legal-md config --help`.
+- Every template example in a `markdown` block with frontmatter is processed by
+  `processLegalMarkdown` without error.
+
+It is mandatory: one unknown option, one documented subcommand that does not
+exist or one example that fails to process fails the test, and CI runs it in
+its own step. There is no report mode. To run only the docs tests:
+
+```sh
+npx vitest run tests/unit/docs
 ```
 
-### 2. Optimized Test Execution
+Two more tests compare the output shown next to an example with the real one.
+`docs-outputs.test.ts` does it for the feature and helper pages, and
+`docs-migration.test.ts` for `docs/migration-5.0.md`, where each example also
+states the exit code, the warnings or the files that the command produces.
 
-```typescript
-// Fast TypeScript processing with native ESM
-testTimeout: 45000,         // Extended for CI environments
-reporters: ['default'],     // Configurable reporters
-```
+`tests/unit/docs/prettier-docs.test.ts` checks that Prettier leaves the fenced
+Legal Markdown samples in the docs untouched.
 
-### 3. Intelligent Coverage Collection
+## Golden fixtures
 
-```typescript
-coverage: {
-  provider: 'v8',           // Fast native V8 coverage
-  reporter: ['text', 'lcov', 'clover'],
-  exclude: ['node_modules/**', 'dist/**', 'tests/**']
-}
-```
+Two kinds of fixture live in `tests/golden/`, and the rules for each are in
+[tests/golden/README.md](../../tests/golden/README.md):
 
-### 4. Modern Test Features
-
-```typescript
-// Native mocking with vi.fn()
-import { vi } from 'vitest';
-const mockFn = vi.fn();
-
-// Hot module replacement for tests
-// Watch mode with instant feedback
-```
-
-### 5. No ESM Transformation Overhead
-
-- Direct ES module imports
-- No babel/typescript transformation layers
-- Native async/await support
-- Built-in TypeScript support
-
-## Available Test Commands
-
-### Basic Commands
-
-```bash
-# Fast test execution (recommended for development)
-npm test                     # Run all tests with Vitest
-npm run test:ci             # Run tests once (CI mode)
-
-# Development-focused commands
-npm run test:changed        # Only changed files
-npm run test:staged         # Only staged files (pre-commit)
-npm run test:watch          # Watch mode with instant feedback
-npm run test:ui             # Interactive UI for test debugging
-
-# Specific test categories
-npm run test:unit           # Unit tests only (fastest)
-npm run test:integration    # Integration tests
-npm run test:e2e           # End-to-end tests
-npm run test:pdf:backends  # Validate Puppeteer + WeasyPrint prerequisites
-npx vitest run tests/unit/plugins # Plugin-focused tests
-```
-
-> `npm run test:e2e` and `npm run test:ci` run a PDF-backend precheck and
-> validate PDF generation with explicit `--pdf-connector puppeteer` and
-> `--pdf-connector weasyprint` paths. Ensure both backends are available on your
-> machine/CI before running.
-
-### Coverage and CI
-
-```bash
-# Coverage collection (slower, only when needed)
-npm run test:coverage       # Explicit coverage collection
-
-# CI optimized
-npm run test:ci            # CI-specific optimizations
-```
-
-### Development Workflow
-
-```bash
-# Staged files only (pre-commit)
-npm run test:staged        # Test only staged files with bail
-npm run test:changed       # Test files related to specific changes
-```
-
-## Performance Tips
-
-### For Development
-
-1. **Use `npm run test:changed`** for quick feedback during development
-2. **Use `npm run test:changed`** when working on specific features
-3. **Avoid coverage collection** during active development
-4. **Use `npm run test:unit`** when working on core functionality
-
-### For CI/CD
-
-1. **Use `npm run test:ci`** for comprehensive CI testing
-2. **Use `npm run test:coverage`** for coverage reports
-3. **Consider parallel test jobs** for different test categories
-
-### For Debugging
-
-1. **Remove `--bail`** flags to see all failures
-2. **Enable `reporter: 'verbose'`** in vitest.config.ts temporarily
-3. **Use specific test patterns**: `vitest tests/unit/specific-test.test.ts`
-
-## Configuration Files
-
-### vitest.config.ts
-
-Optimized Vitest configuration with:
-
-- Native ESM support
-- TypeScript integration
-- V8 coverage provider
-- Environment-specific settings
-
-### tsconfig.test.json
-
-Test-specific TypeScript configuration with:
-
-- Faster compilation targets (ES2022)
-- Relaxed type checking for speed
-- Optimized module resolution
-- Path mapping for fast imports
-
-### tests/setup.ts
-
-Optimized test setup with:
-
-- OS temp directory usage
-- Lazy directory creation
-- Performance monitoring
-- Memory leak prevention
-
-## Environment Variables
-
-```bash
-# Enable coverage collection
-COVERAGE=true npm test
-
-# Set CI mode
-CI=true npm test
-
-# Development mode optimizations
-NODE_ENV=development npm test
-```
-
-## Common Issues and Solutions
-
-### Issue: Tests timing out
-
-**Solution**: Check for hanging async operations, increase timeout, or use
-`--runInBand`
-
-### Issue: Memory issues
-
-**Solution**: Increase `workerIdleMemoryLimit` or reduce `maxWorkers`
-
-### Issue: Module resolution errors
-
-**Solution**: Check path mappings in `tsconfig.test.json` and aliases in
-`vitest.config.ts`
-
-### Issue: Coverage collection too slow
-
-**Solution**: Use `npm test` without coverage, only run `npm run test:coverage`
-when needed
-
-## Benchmarking
-
-To benchmark test performance:
-
-```bash
-# Measure full test suite
-time npm test
-
-# Measure specific categories
-time npm run test:unit
-time npm run test:integration
-time npm run test:e2e
-
-# Compare with coverage
-time npm run test:coverage
-```
-
-## Cache Management
-
-```bash
-# Clear Vitest cache if issues occur
-rm -rf .vitest-cache
-
-# Clear all caches
-npm run clean
-```
-
-The Vitest cache is automatically managed and should not need manual
-intervention under normal circumstances.
-
-## Future Optimizations
-
-Potential future improvements:
-
-1. **Test sharding** for parallel execution across multiple machines
-2. **Incremental testing** based on dependency graphs
-3. **WebAssembly** for intensive parsing operations
-4. **Worker threads** for CPU-intensive test operations
+- `spec/` holds the expected output, written by hand. `UPDATE_GOLDEN` is
+  refused there.
+- `snapshots/` holds what the code produces today. A snapshot can be regenerated
+  with `UPDATE_GOLDEN=1`, and the pull request must show and justify the diff.

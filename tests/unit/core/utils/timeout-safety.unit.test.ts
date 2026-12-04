@@ -6,7 +6,7 @@
  */
 
 import { flattenObject } from '../../../../src/core/utils/object-flattener';
-import { mergeFlattened } from '../../../../src/core/utils/frontmatter-merger';
+import { mergeByLeaf } from '../../../../src/core/utils/frontmatter-merger';
 import { vi } from 'vitest';
 import { logger } from '../../../../src/utils/logger';
 
@@ -76,29 +76,6 @@ describe('Timeout Safety Tests', () => {
   });
 
   describe('Frontmatter Merger Timeout', () => {
-    it('should timeout on complex merge operations', () => {
-      // Mock Date.now to simulate timeout during merge
-      const originalDateNow = Date.now;
-      let callCount = 0;
-      Date.now = vi.fn(() => {
-        callCount++;
-        // Simulate timeout after several calls
-        return originalDateNow() + (callCount > 5 ? 100 : 0);
-      });
-
-      const current = { field1: 'value1', field2: { nested: 'value2' } };
-      const imported = { field3: 'value3', field4: { nested: 'value4' } };
-
-      expect(() => {
-        mergeFlattened(current, imported, { 
-          timeoutMs: 50, // Very short timeout
-          filterReserved: false
-        });
-      }).toThrow(/timed out after 50ms/);
-
-      Date.now = originalDateNow;
-    });
-
     it('should complete normal merge operations within timeout', () => {
       const current = {
         title: 'Current Document',
@@ -111,8 +88,7 @@ describe('Timeout Safety Tests', () => {
       };
 
       expect(() => {
-        const result = mergeFlattened(current, imported, { 
-          timeoutMs: 5000,
+        const result = mergeByLeaf(current, imported, { 
           filterReserved: false
         });
         
@@ -129,7 +105,7 @@ describe('Timeout Safety Tests', () => {
       const current = { field: 'value' };
       const imported = { another: 'value' };
 
-      // Call mergeFlattened with a start time that's already past the timeout
+      // Call mergeByLeaf with a start time that's already past the timeout
       const expiredStartTime = Date.now() - 20; // 20ms ago
       
       expect(() => {
@@ -220,37 +196,14 @@ describe('Timeout Safety Tests', () => {
       };
 
       expect(() => {
-        const result = mergeFlattened(complexLegalDoc, importedClauses, {
-          timeoutMs: 5000, // 5 second timeout should be sufficient
-          filterReserved: true,
-          validateTypes: true
+        const result = mergeByLeaf(complexLegalDoc, importedClauses, {
+          filterReserved: true
         });
 
         // Should successfully merge without timeout
         expect(result.document).toBeDefined();
         expect(result.clauses).toBeDefined();
       }).not.toThrow();
-    });
-
-    it('should timeout gracefully on pathological cases', () => {
-      // Mock Date.now to simulate timeout
-      const originalDateNow = Date.now;
-      let callCount = 0;
-      Date.now = vi.fn(() => {
-        callCount++;
-        return originalDateNow() + (callCount > 2 ? 150 : 0);
-      });
-
-      const pathological1 = { a: { b: { c: 'value1' } } };
-      const pathological2 = { x: { y: { z: 'value2' } } };
-
-      expect(() => {
-        mergeFlattened(pathological1, pathological2, { 
-          timeoutMs: 100 // Short timeout for pathological case
-        });
-      }).toThrow(/timed out after 100ms/);
-
-      Date.now = originalDateNow;
     });
   });
 });

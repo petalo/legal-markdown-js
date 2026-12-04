@@ -7,31 +7,28 @@
  *
  * Key responsibilities:
  * - Parse YAML frontmatter
- * - Resolve force-commands templates (using remark-based processor)
- * - Merge CLI options, force-commands, and metadata
+ * - Resolve the options, with the document's force-commands when honoured
  * - Create ProcessingContext for Phase 2
  *
  * @module core/pipeline/context-builder
  */
 
-import { parseYamlFrontMatter } from '../parsers/yaml-parser';
-import {
-  extractForceCommands,
-  parseForceCommands,
-  applyForceCommands,
-} from '../parsers/force-commands-parser';
-import type { ProcessingContext, ProcessingOptions } from '../../types/pipeline';
-import type { YamlValue } from '../../types';
-import { ValidationError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { CalendarDate } from '../dates/calendar-date.js';
+import { parseYamlFrontMatter } from '../parsers/yaml-parser.js';
+import { describeIgnoredCommands, readForceCommands } from '../parsers/force-commands-parser.js';
+import { resolveOptions } from '../options/resolve-options.js';
+import type { ProcessingContext, ProcessingOptions } from '../../types/pipeline.js';
+import type { YamlValue } from '../../types.js';
+import { ValidationError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Build a processing context from raw content and options
  *
  * This is the entry point for Phase 1. It:
  * 1. Parses YAML frontmatter to extract metadata
- * 2. Extracts and resolves force-commands (if present)
- * 3. Merges all options (CLI + force-commands + defaults)
+ * 2. Resolves the options; `force_commands` count only with `honorForceCommands`
+ * 3. Merges the additional metadata
  * 4. Creates a unified ProcessingContext for Phase 2
  *
  * @param rawContent - Raw markdown content with optional YAML frontmatter
@@ -46,7 +43,7 @@ import { logger } from '../../utils/logger';
  *   { pdf: true, highlight: true },
  *   '/path/to/input/dir'
  * );
- * // context.options contains merged CLI + force-commands options
+ * // context.options contains the resolved options
  * // context.metadata contains parsed YAML + additional metadata
  * ```
  */
@@ -65,7 +62,7 @@ export async function buildProcessingContext(
   }
 
   // Step 1: Parse YAML frontmatter
-  const { content, metadata } = parseYamlFrontMatter(rawContent, false);
+  const { content, metadata } = parseYamlFrontMatter(rawContent, cliOptions.source?.name);
 
   if (cliOptions.debug) {
     logger.debug('Parsed YAML frontmatter', {
@@ -74,53 +71,25 @@ export async function buildProcessingContext(
     });
   }
 
-  // Step 2: Start with CLI options as base
-  let effectiveOptions: Partial<ProcessingOptions> = {
-    ...cliOptions,
-    basePath,
-    // Enable field tracking if highlight is requested
-    enableFieldTracking: cliOptions.enableFieldTracking || cliOptions.highlight,
-  };
-
-  // Step 3: Process force-commands if present
-  if (metadata) {
-    const forceCommandsString = extractForceCommands(metadata);
-
-    if (forceCommandsString) {
-      if (cliOptions.debug) {
-        logger.debug('Found force commands', { forceCommands: forceCommandsString });
-      }
-
-      // Parse force commands (this will use template resolution internally)
-      const parsedForceCommands = parseForceCommands(
-        forceCommandsString,
-        metadata,
-        effectiveOptions
-      );
-
-      if (parsedForceCommands) {
-        // Apply force commands to effective options
-        effectiveOptions = applyForceCommands(effectiveOptions, parsedForceCommands);
-
-        if (cliOptions.debug) {
-          logger.debug('Applied force commands', {
-            commands: Object.keys(parsedForceCommands),
-          });
-        }
-      }
-    }
+  // Step 2: Resolve the options, with the document's own when the caller honours them
+  const forceCommands = cliOptions.honorForceCommands ? readForceCommands(metadata) : null;
+  const {
+    options: effectiveOptions,
+    applied,
+    unused,
+    overridden,
+  } = resolveOptions({
+    given: { ...cliOptions, basePath },
+    commands: forceCommands?.commands,
+  });
+  if (forceCommands) {
+    const ignored = describeIgnoredCommands([...forceCommands.ignored, ...unused]);
+    if (ignored) logger.warn(ignored);
+    for (const message of overridden) logger.warn(message);
+    if (cliOptions.debug) logger.debug('Applied force commands', { commands: applied });
   }
 
-  // Step 3.5: Re-check field tracking after force-commands are applied
-  // If force-commands enabled highlight, make sure field tracking is also enabled
-  if (effectiveOptions.highlight && !effectiveOptions.enableFieldTracking) {
-    effectiveOptions.enableFieldTracking = true;
-    if (cliOptions.debug) {
-      logger.debug('Auto-enabled field tracking due to highlight option');
-    }
-  }
-
-  // Step 4: Merge additional metadata if provided
+  // Step 3: Merge additional metadata if provided
   const finalMetadata = {
     ...(metadata || {}),
     ...(cliOptions.additionalMetadata || {}),
@@ -140,7 +109,8 @@ export async function buildProcessingContext(
     content,
     rawContent,
     metadata: finalMetadata,
-    options: effectiveOptions as ProcessingOptions,
+    // Already applied: Phase 2 must not apply them again
+    options: { ...effectiveOptions, honorForceCommands: false },
     basePath,
   };
 }
@@ -165,7 +135,12 @@ export function mergeMetadata(
   const result = { ...target };
 
   for (const [key, value] of Object.entries(source)) {
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      !(value instanceof CalendarDate)
+    ) {
       // Recursively merge nested objects
       result[key] = mergeMetadata(
         (result[key] || {}) as Record<string, YamlValue>,

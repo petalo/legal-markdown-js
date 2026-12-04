@@ -64,7 +64,6 @@ describe('HtmlGenerator - Contract Tests', () => {
         if (error instanceof Error) {
           expect(error.message).toContain('expects Markdown input');
           expect(error.message).toContain('Content preview:');
-          expect(error.message).toContain('format-generator should pass processedResult.content');
         }
       }
     });
@@ -164,79 +163,78 @@ describe('HtmlGenerator - Contract Tests', () => {
   });
 
   describe('Metadata meta tags', () => {
-    it('should render primitive string values as meta tags', async () => {
+    it('should render closed-list string values as meta tags', async () => {
       const markdown = asMarkdown('# Doc');
 
       const result = await generator.generateHtml(markdown, {
-        metadata: { title: 'My Contract', version: '1.0' },
+        metadata: { author: 'Ana', description: 'My Contract' },
       });
 
-      expect(result).toContain('<meta name="title" content="My Contract">');
-      expect(result).toContain('<meta name="version" content="1.0">');
+      expect(result).toContain('<meta name="author" content="Ana">');
+      expect(result).toContain('<meta name="description" content="My Contract">');
     });
 
-    it('should render number and boolean values as meta tags', async () => {
+    it('should not publish keys outside the closed list, whatever their type', async () => {
       const markdown = asMarkdown('# Doc');
 
       const result = await generator.generateHtml(markdown, {
-        metadata: { pages: 12, signed: true },
+        metadata: { version: '1.0', pages: 12, signed: true, author: 'Ana' },
       });
 
-      expect(result).toContain('<meta name="pages" content="12">');
-      expect(result).toContain('<meta name="signed" content="true">');
+      expect(result).toContain('<meta name="author" content="Ana">');
+      expect(result).not.toContain('name="version"');
+      expect(result).not.toContain('name="pages"');
+      expect(result).not.toContain('name="signed"');
     });
 
     it('should not render [object Object] for nested object values', async () => {
       const markdown = asMarkdown('# Doc');
 
-      // Simulates what the pipeline passes: YAML sections are plain objects
       const result = await generator.generateHtml(markdown, {
         metadata: {
-          title: 'Contract',
+          author: 'Contract',
+          description: { not: 'text' },
           lessor: { company_name: 'Acme', address: '123 Main St' },
-          payment: { monthly_rent: 5000, currency: 'USD' },
         },
       });
 
       expect(result).not.toContain('[object Object]');
-      // The primitive title should still appear
-      expect(result).toContain('<meta name="title" content="Contract">');
-      // The object keys should not produce meta tags at all
+      expect(result).toContain('<meta name="author" content="Contract">');
+      expect(result).not.toContain('name="description"');
       expect(result).not.toContain('name="lessor"');
-      expect(result).not.toContain('name="payment"');
     });
 
     it('should not render [object Map] for Map values', async () => {
       const markdown = asMarkdown('# Doc');
 
       const result = await generator.generateHtml(markdown, {
-        metadata: { _field_mappings: new Map([['key', 'val']]) },
+        metadata: { _field_mappings: new Map([['key', 'val']]), keywords: new Map() },
       });
 
       expect(result).not.toContain('[object Map]');
       expect(result).not.toContain('name="_field_mappings"');
+      expect(result).not.toContain('name="keywords"');
     });
 
-    it('should not render meta tags for array values', async () => {
+    it('should join an array of keywords and ignore other arrays', async () => {
       const markdown = asMarkdown('# Doc');
 
       const result = await generator.generateHtml(markdown, {
-        metadata: { services: ['cleaning', 'security'] },
+        metadata: { keywords: ['lease', 'office'], services: ['cleaning', 'security'] },
       });
 
+      expect(result).toContain('<meta name="keywords" content="lease, office">');
       expect(result).not.toContain('name="services"');
     });
 
-    it('should handle mixed metadata with primitive and object values', async () => {
+    it('should render only closed-list fields from full frontmatter', async () => {
       const markdown = asMarkdown('# Doc');
 
-      // Real-world scenario: full YAML frontmatter passed as metadata
       const result = await generator.generateHtml(markdown, {
         metadata: {
           title: 'Office Lease',
           date: '2024-01-15',
           contract: { signing_date: '2024-01-15', city: 'SF' },
-          lessor: { company_name: 'Prop Mgmt LLC' },
           maintenance_included: true,
           _field_mappings: new Map(),
           _cross_references: '',
@@ -245,11 +243,10 @@ describe('HtmlGenerator - Contract Tests', () => {
 
       expect(result).not.toContain('[object Object]');
       expect(result).not.toContain('[object Map]');
-      expect(result).toContain('<meta name="title" content="Office Lease">');
       expect(result).toContain('<meta name="date" content="2024-01-15">');
-      expect(result).toContain('<meta name="maintenance_included" content="true">');
-      // Empty string is a valid primitive - it produces an empty meta tag
-      expect(result).toContain('<meta name="_cross_references" content="">');
+      expect(result).not.toContain('name="title"');
+      expect(result).not.toContain('name="maintenance_included"');
+      expect(result).not.toContain('name="_cross_references"');
     });
   });
 

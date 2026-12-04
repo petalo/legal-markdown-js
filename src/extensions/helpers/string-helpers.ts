@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { capitalize, titleCase, pluralize } from './string-helpers';
+ * import { capitalize, titleCase, pluralize } from './string-helpers.js';
  *
  * // Case conversion
  * const title = titleCase('legal document processing');  // \"Legal Document Processing\"\n *\n * // Text formatting\n * const name = capitalize('john doe');                   // \"John doe\"\n *\n * // Pluralization\n * const items = pluralize('contract', 5);               // \"contracts\"\n * ```\n */

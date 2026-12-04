@@ -2,30 +2,30 @@ name: CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, integration/5.0]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, integration/5.0]
 
 permissions:
   contents: read
-  pull-requests: write
-  statuses: write
-  checks: write
 
 jobs:
   test:
     name: CI / Test (Node ${{ matrix.node-version }}) (pull_request)
-    runs-on: ubuntu-latest
+    # Pinned to a fixed image: ubuntu-latest moved to Ubuntu 26.04 (Nov 2026),
+    # which is not the environment this workflow was validated on. Bump
+    # deliberately.
+    runs-on: ubuntu-24.04
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [24, 26]
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: ${{ matrix.node-version }}
           cache: 'npm'
@@ -44,11 +44,20 @@ jobs:
           echo "Installing Chrome for Puppeteer..."
           mkdir -p ~/.cache/puppeteer-global
           # Install with timeout and retry
-          timeout 300 bash -c 'PUPPETEER_CACHE_DIR=~/.cache/puppeteer-global npx puppeteer browsers install chrome' || \
-          timeout 300 bash -c 'PUPPETEER_CACHE_DIR=~/.cache/puppeteer-global npx puppeteer browsers install chrome'
+          timeout 300 bash -c 'PUPPETEER_CACHE_DIR=~/.cache/puppeteer-global npx tsx src/cli/main.ts install-browser' || \
+          timeout 300 bash -c 'PUPPETEER_CACHE_DIR=~/.cache/puppeteer-global npx tsx src/cli/main.ts install-browser'
           echo "Checking Chrome installation..."
           ls -la ~/.cache/puppeteer-global/ || echo "Global cache directory not found"
           find ~/.cache -name "*chrome*" -type d | head -5 || echo "No chrome directories found"
+
+      # The PDF tests run with the Chrome that install-browser downloads on Node 24 and
+      # with the one of the system, which comes first when there is one, on Node 26.
+      - name: Remove preinstalled system Chrome/Chromium
+        if: matrix.node-version == 24
+        run: |
+          sudo rm -f /usr/bin/google-chrome /usr/bin/google-chrome-stable \
+            /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium
+          sudo rm -rf /opt/google/chrome
 
       - name: Type check
         run: npm run typecheck
@@ -62,6 +71,25 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Every example runs against the build above (F47). PDF steps use the
+      # Chrome installed earlier.
+      - name: Examples
+        if: matrix.node-version == 24
+        run: examples/run-all.sh
+        env:
+          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          LEGAL_MD_NO_SANDBOX: '1'
+
+      # Every command and example of docs/, README.md and llms.txt runs against
+      # the code, and docs/migration-5.0.md shows what each change does. A
+      # command option that --help does not know, or an example that fails,
+      # fails the job (T55). It also runs in the full suite below.
+      - name: Docs
+        run: npx vitest run tests/unit/docs
+        env:
+          TZ: UTC
+          VITEST_TEST_TIMEOUT: 45000
+
       - name: Validate test settings
         run: npm run test:settings
 
@@ -73,18 +101,136 @@ jobs:
       - name: Test
         run: npm run test:coverage
         env:
+          TZ: UTC
           # Increase timeouts for CI environment
           VITEST_TEST_TIMEOUT: 45000
           # Ensure Chrome is available
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          # Chrome's sandbox is on by default. The runner image restricts
+          # unprivileged user namespaces, so the sandbox cannot start there.
+          LEGAL_MD_NO_SANDBOX: '1'
+
+      # A date of a document never depends on the zone it is processed in (F19). The tests
+      # that start a browser (tag `browser`) and the e2e ones have run above: they do not read
+      # dates. no-browser.mjs makes a browser that starts here fail the step.
+      - name: Test (TZ=America/Los_Angeles)
+        if: matrix.node-version == 24
+        run: |
+          npx vitest run tests/unit tests/integration tests/golden --tags-filter '!browser'
+          test ! -e "$NO_BROWSER_LOG" || { cat "$NO_BROWSER_LOG"; exit 1; }
+        env:
+          NODE_OPTIONS: --import ${{ github.workspace }}/tests/utils/no-browser.mjs
+          NO_BROWSER_LOG: ${{ runner.temp }}/browsers.log
+          TZ: America/Los_Angeles
+          VITEST_TEST_TIMEOUT: 45000
+          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          LEGAL_MD_NO_SANDBOX: '1'
+
+      - name: Test (TZ=Pacific/Auckland)
+        if: matrix.node-version == 24
+        run: |
+          npx vitest run tests/unit tests/integration tests/golden --tags-filter '!browser'
+          test ! -e "$NO_BROWSER_LOG" || { cat "$NO_BROWSER_LOG"; exit 1; }
+        env:
+          NODE_OPTIONS: --import ${{ github.workspace }}/tests/utils/no-browser.mjs
+          NO_BROWSER_LOG: ${{ runner.temp }}/browsers.log
+          TZ: Pacific/Auckland
+          VITEST_TEST_TIMEOUT: 45000
+          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          LEGAL_MD_NO_SANDBOX: '1'
+
+      # Amounts, dates and ordinals never follow the language of the machine.
+      # The first command makes sure that the variable reaches Intl here.
+      - name: Test (LC_ALL=es_ES.UTF-8)
+        if: matrix.node-version == 24
+        run: |
+          test "$(node -p 'new Intl.NumberFormat().resolvedOptions().locale')" = es-ES
+          npx vitest run tests/unit tests/integration tests/golden
+        env:
+          LC_ALL: es_ES.UTF-8
+          TZ: UTC
+          VITEST_TEST_TIMEOUT: 45000
+          PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
+          LEGAL_MD_NO_SANDBOX: '1'
 
       - name: Upload coverage to Codecov
-        if: matrix.node-version == 20
-        uses: codecov/codecov-action@v5
+        if: matrix.node-version == 24
+        uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5
         with:
           files: ./coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
+
+  package:
+    name: CI / Package (installed tarball)
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Build
+        run: npm run build
+
+      # Packs the package, installs the tarball in a directory outside the
+      # repository and checks every public export and its types from there, and
+      # the PDFs it makes with the Chrome of the runner image, sandbox included.
+      - name: Verify installed tarball
+        run: node scripts/verify-tarball.mjs
+
+  binary:
+    # The compiled binary is what Homebrew and install.sh users run. The
+    # Ubuntu test job has no bun, so it skips every [binary] e2e variant
+    # instead of aliasing them to the Node CLI; this job builds the binary
+    # on macOS and runs them, plus a repeated DOCX smoke test (F33, F75).
+    name: CI / Binary (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
+
+      - name: Install WeasyPrint for PDF generation
+        run: |
+          brew install weasyprint
+          weasyprint --version
+
+      - name: Build binaries
+        # The same command, on the same kind of clean install, as the binary
+        # job of release.yml, so the two cannot drift. It builds both targets.
+        run: |
+          npm run build:binaries
+          ls -l dist/bin/legal-md-macos-arm64 dist/bin/legal-md-macos-x64
+
+      - name: DOCX smoke test (20 runs and an unresponsive proxy)
+        run: node scripts/smoke-binary-docx.mjs dist/bin/legal-md-macos-arm64 --runs 20 --timeout 60
+
+      - name: Binary e2e tests
+        run: npx vitest run tests/e2e/cli-params.e2e.test.ts tests/e2e/cli-flag-coverage.e2e.test.ts tests/e2e/docx-remote-assets.e2e.test.ts tests/e2e/package-assets.e2e.test.ts -t binary
+        env:
+          LEGAL_MD_BINARY: dist/bin/legal-md-macos-arm64
 
   security:
     name: CI / Security Audit (pull_request)
@@ -92,19 +238,17 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: 20
+          node-version: 24
           cache: 'npm'
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
+      # Fails the job on any high or critical advisory in production deps.
       - name: Security audit (production deps)
         run: npm audit --audit-level high --omit=dev
-
-      - name: Check for vulnerabilities
-        run: npx audit-ci --config audit-ci.json || echo "Security check completed with warnings"

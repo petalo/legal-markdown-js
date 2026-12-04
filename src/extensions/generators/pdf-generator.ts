@@ -18,7 +18,7 @@
  *
  * @example
  * ```typescript
- * import { pdfGenerator } from './pdf-generator';
+ * import { pdfGenerator } from './pdf-generator.js';
  *
  * const pdf = await pdfGenerator.generatePdf(markdownContent, './output.pdf', {
  *   format: 'A4',
@@ -33,22 +33,27 @@ import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import * as https from 'https';
-import * as http from 'http';
-import { spawn } from 'child_process';
-import { logger } from '../../utils/logger';
-import { getCurrentDir } from '../../utils/esm-utils.js';
-import type { MarkdownString } from '../../types/content-formats';
+import { logger } from '../../utils/logger.js';
+import type { Root } from 'mdast';
+import { addSuffixToFilename } from '../../utils/file-naming.js';
+import type { MarkdownString } from '../../types/content-formats.js';
 
-// ESM/CJS compatible directory resolution
-const currentDir = getCurrentDir();
-import { htmlGenerator, HtmlGeneratorOptions } from './html-generator';
-import { PdfTemplates } from './pdf-templates';
-import { PDF_TEMPLATE_CONSTANTS, RESOLVED_PATHS } from '../../constants/index';
-import { PdfDependencyError } from '../../errors';
-import type * as Puppeteer from 'puppeteer';
+import { htmlGenerator, HtmlGeneratorOptions } from './html-generator.js';
+import { PdfTemplates } from './pdf-templates.js';
+import { createPrivateTempDir, type PrivateTempDir } from '../../utils/private-temp-dir.js';
+import { loadPdfLogo } from './logo.js';
+import {
+  LegalMarkdownError,
+  OutputWriteError,
+  PdfDependencyError,
+  PipelineError,
+} from '../../errors/index.js';
+import { withPageDefaults } from './pdf-connectors/page-footer.js';
+import { NO_BROWSER } from './pdf-connectors/ways-out.js';
+import { resolveNoSandbox, SANDBOX_HINT } from './pdf-connectors/sandbox.js';
+import type * as Puppeteer from 'puppeteer-core';
 
-type PuppeteerModule = typeof import('puppeteer');
+type PuppeteerModule = typeof import('puppeteer-core');
 
 let puppeteerModule: PuppeteerModule | null = null;
 
@@ -58,7 +63,7 @@ async function loadPuppeteer(): Promise<PuppeteerModule> {
   }
 
   try {
-    puppeteerModule = await import('puppeteer');
+    puppeteerModule = await import('puppeteer-core');
     return puppeteerModule;
   } catch (error) {
     throw new PdfDependencyError(undefined, {
@@ -69,7 +74,7 @@ async function loadPuppeteer(): Promise<PuppeteerModule> {
 
 export async function isPdfAvailable(): Promise<boolean> {
   try {
-    await import('puppeteer');
+    await import('puppeteer-core');
     return true;
   } catch {
     return false;
@@ -108,239 +113,69 @@ export interface PdfGeneratorOptions extends HtmlGeneratorOptions {
   printBackground?: boolean;
   /** Whether to prefer CSS page size over format option */
   preferCSSPageSize?: boolean;
-  /** Path to CSS file for automatic logo detection */
+  /** Path to the stylesheet, whose `--logo-filename` is the logo of the automatic header */
   cssPath?: string;
+  /** Logo of the automatic header, as a PNG: instead of the one of `cssPath`, or `null` for none */
+  logo?: Buffer | null;
+  /** Directory of the document, where its logo may be. Default: that of the output */
+  basePath?: string;
+  /** Directories outside `basePath` the logo may also come from */
+  importRoots?: readonly string[];
   /** Document version to display in footer (optional) */
   version?: string;
 }
 
 /**
- * Detects logo filename from CSS file by parsing --logo-filename custom property
+ * Where the Chrome of `install-browser` is inside its cache directory, or null
+ * when it was built for another platform.
  *
- * Searches for CSS custom property `--logo-filename` and extracts the filename value.
- * Handles quoted and unquoted values, removing whitespace and quotes as needed.
- *
- * @param {string} cssPath - Path to the CSS file to parse
- * @returns {Promise<string | null>} Logo filename or null if not found
- * @example
- * ```typescript
- * // CSS contains: --logo-filename: logo.petalo.png;
- * const filename = await detectLogoFromCSS('./styles/contract.css');
- * // Returns: 'logo.petalo.png'
- * ```
+ * @param versionDir - Directory of the cache, such as `mac_arm-158.0.8127.88`
  */
-async function detectLogoFromCSS(cssPath: string): Promise<string | null> {
-  try {
-    logger.debug('Detecting logo from CSS file', { cssPath });
-
-    const cssContent = await fs.readFile(cssPath, 'utf8');
-    const match = cssContent.match(/--logo-filename:\s*([^;]+);/);
-
-    if (!match) {
-      logger.debug('No --logo-filename property found in CSS');
-      return null;
-    }
-
-    const filename = match[1].trim().replace(/['"]/g, '');
-    logger.debug('Logo filename detected from CSS', { filename });
-
-    return filename;
-  } catch (error) {
-    logger.warn('Failed to read --logo-filename from CSS', {
-      cssPath,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    return null;
-  }
+function cachedChromePath(versionDir: string): string | null {
+  const [platform] = versionDir.split('-');
+  const macApp = (folder: string) =>
+    path.join(
+      folder,
+      'Google Chrome for Testing.app',
+      'Contents',
+      'MacOS',
+      'Google Chrome for Testing'
+    );
+  const paths: Record<string, Record<string, string>> = {
+    linux: {
+      linux: path.join('chrome-linux64', 'chrome'),
+      linux_arm: path.join('chrome-linux-arm64', 'chrome'),
+    },
+    darwin: { mac: macApp('chrome-mac-x64'), mac_arm: macApp('chrome-mac-arm64') },
+    win32: {
+      win32: path.join('chrome-win32', 'chrome.exe'),
+      win64: path.join('chrome-win64', 'chrome.exe'),
+    },
+  };
+  return paths[process.platform]?.[platform] ?? null;
 }
 
-/**
- * Loads and validates logo image file, converting to base64
- *
- * Performs comprehensive validation:
- * - File existence and readability
- * - File size limit (500KB max)
- * - PNG format validation using magic numbers
- * - Base64 encoding for embedding
- *
- * @param {string} logoPath - Absolute path to the logo image file
- * @returns {Promise<string>} Base64 encoded image string
- * @throws {Error} When file validation fails
- * @example
- * ```typescript
- * const base64Logo = await loadAndEncodeImage('./assets/images/logo.png');
- * // Returns: 'iVBORw0KGgoAAAANSUhEUgAAA...'
- * ```
- */
-async function loadAndEncodeImage(logoPath: string): Promise<string> {
-  try {
-    logger.debug('Loading and validating logo file', { logoPath });
+/** Template that prints nothing, so the browser does not fall back to its own header or footer. */
+const BLANK_PDF_TEMPLATE = '<div></div>';
 
-    // Check file existence and size
-    const stats = await fs.stat(logoPath);
-    if (stats.size > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-      throw new Error(
-        `Logo file too large: ${stats.size} bytes (max ${PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE})`
-      );
-    }
-
-    // Read file and validate PNG format
-    const logoBuffer = await fs.readFile(logoPath);
-
-    // Validate PNG magic numbers (0x89, 0x50, 0x4E, 0x47)
-    if (
-      logoBuffer.length < 8 ||
-      logoBuffer[0] !== 0x89 ||
-      logoBuffer[1] !== 0x50 ||
-      logoBuffer[2] !== 0x4e ||
-      logoBuffer[3] !== 0x47
-    ) {
-      throw new Error('Invalid logo file format: must be PNG');
-    }
-
-    // Convert to base64
-    const base64Logo = logoBuffer.toString('base64');
-    logger.debug('Logo file loaded and encoded successfully', {
-      size: stats.size,
-      base64Length: base64Logo.length,
-    });
-
-    return base64Logo;
-  } catch (error) {
-    logger.error('Failed to load logo file', {
-      logoPath,
-      error: error instanceof Error ? error.message : String(error),
-    });
-    throw error;
-  }
-}
-
-/**
- * Downloads and validates logo image from external URL, converting to base64
- *
- * Performs comprehensive validation:
- * - URL accessibility and download
- * - File size limit (500KB max)
- * - PNG format validation using magic numbers
- * - Base64 encoding for embedding
- *
- * @param {string} logoUrl - URL to the logo image
- * @returns {Promise<string>} Base64 encoded image string
- * @throws {Error} When download or validation fails
- * @example
- * ```typescript
- * const base64Logo = await downloadAndEncodeImage('https://example.com/logo.png');
- * // Returns: 'iVBORw0KGgoAAAANSUhEUgAAA...'
- * ```
- */
-async function downloadAndEncodeImage(logoUrl: string): Promise<string> {
-  return new Promise((resolve, reject) => {
-    try {
-      logger.debug('Downloading logo from URL', { logoUrl });
-
-      const protocol = logoUrl.startsWith('https://') ? https : http;
-
-      const request = protocol.get(logoUrl, response => {
-        // Check for redirect
-        if (response.statusCode === 301 || response.statusCode === 302) {
-          const redirectUrl = response.headers.location;
-          if (redirectUrl) {
-            logger.debug('Following redirect', { from: logoUrl, to: redirectUrl });
-            downloadAndEncodeImage(redirectUrl).then(resolve).catch(reject);
-            return;
-          }
-        }
-
-        // Check for successful response
-        if (response.statusCode !== 200) {
-          reject(new Error(`Failed to download logo: HTTP ${response.statusCode}`));
-          return;
-        }
-
-        // Check content length
-        const contentLength = parseInt(response.headers['content-length'] || '0', 10);
-        if (contentLength > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-          reject(
-            new Error(
-              `Logo file too large: ${contentLength} bytes ` +
-                `(max ${PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE})`
-            )
-          );
-          return;
-        }
-
-        const chunks: Buffer[] = [];
-        let downloadedBytes = 0;
-
-        response.on('data', (chunk: Buffer) => {
-          downloadedBytes += chunk.length;
-
-          // Check size limit during download
-          if (downloadedBytes > PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE) {
-            reject(
-              new Error(
-                `Logo file too large: ${downloadedBytes} bytes ` +
-                  `(max ${PDF_TEMPLATE_CONSTANTS.MAX_LOGO_SIZE})`
-              )
-            );
-            return;
-          }
-
-          chunks.push(chunk);
-        });
-
-        response.on('end', () => {
-          try {
-            const logoBuffer = Buffer.concat(chunks);
-
-            // Validate PNG magic numbers (0x89, 0x50, 0x4E, 0x47)
-            if (
-              logoBuffer.length < 8 ||
-              logoBuffer[0] !== 0x89 ||
-              logoBuffer[1] !== 0x50 ||
-              logoBuffer[2] !== 0x4e ||
-              logoBuffer[3] !== 0x47
-            ) {
-              reject(new Error('Invalid logo file format: must be PNG'));
-              return;
-            }
-
-            // Convert to base64
-            const base64Logo = logoBuffer.toString('base64');
-            logger.debug('Logo downloaded and encoded successfully', {
-              url: logoUrl,
-              size: logoBuffer.length,
-              base64Length: base64Logo.length,
-            });
-
-            resolve(base64Logo);
-          } catch (error) {
-            reject(error);
-          }
-        });
-
-        response.on('error', error => {
-          reject(new Error(`Failed to download logo: ${error.message}`));
-        });
-      });
-
-      request.on('error', error => {
-        reject(new Error(`Failed to download logo: ${error.message}`));
-      });
-
-      // Set timeout for the request
-      request.setTimeout(10000, () => {
-        request.destroy();
-        reject(new Error('Logo download timeout (10 seconds)'));
-      });
-    } catch (error) {
-      logger.error('Failed to download logo from URL', {
-        logoUrl,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      reject(error);
-    }
+/** The document with the page size and the margins that the options ask for. */
+function withPage(html: string, options: PdfGeneratorOptions, margin: PageMargin): string {
+  // Asked for: the size of the stylesheets is the one of the page
+  if (options.preferCSSPageSize) return html;
+  return withPageDefaults(html, {
+    format: options.format || 'A4',
+    landscape: options.landscape,
+    margin,
   });
+}
+
+type PageMargin = NonNullable<PdfGeneratorOptions['margin']>;
+
+/** The margins of the page; with the automatic header and footer there is room for them. */
+function pageMargin(options: PdfGeneratorOptions, automatic: boolean): PageMargin {
+  if (options.margin) return options.margin;
+  const vertical = automatic ? '3cm' : '1cm';
+  return { top: vertical, right: '1cm', bottom: vertical, left: '1cm' };
 }
 
 /**
@@ -366,19 +201,19 @@ export class PdfGenerator {
   /**
    * Creates a new PDF generator instance
    *
+   * @param settings.noSandbox - Launch Chrome without its sandbox. Defaults to
+   *   the `LEGAL_MD_NO_SANDBOX` environment variable, else the sandbox stays on.
    */
-  constructor() {
+  constructor(settings: { noSandbox?: boolean } = {}) {
+    const noSandbox = resolveNoSandbox(settings.noSandbox);
     // Initialize Puppeteer options with platform-specific settings
     this.puppeteerOptions = {
       headless: true,
       args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
+        ...(noSandbox ? ['--no-sandbox', '--disable-setuid-sandbox'] : []),
         '--disable-dev-shm-usage',
         '--disable-accelerated-2d-canvas',
         '--no-first-run',
-        '--no-zygote',
-        '--single-process',
         '--disable-gpu',
         // Additional args for macOS compatibility
         '--disable-background-timer-throttling',
@@ -387,6 +222,8 @@ export class PdfGenerator {
       ],
       // Increase timeout for slower systems
       timeout: 60000,
+      // Any single DevTools command (page load, print) is cut off too, so a stuck renderer fails
+      protocolTimeout: 60000,
       // Set cache directory for Puppeteer (prefer global cache)
       env: {
         ...process.env,
@@ -402,14 +239,20 @@ export class PdfGenerator {
   }
 
   /**
-   * Attempts to find Chrome executable on different platforms
-   * @private
+   * The Chrome that is used, or null when there is none: the one of the system, the one
+   * of `PUPPETEER_EXECUTABLE_PATH` or one of the cache of `install-browser`.
    */
-  private getChromeExecutable(): string | null {
+  getChromeExecutable(): string | null {
     // First try system Chrome
     const systemChrome = this.getSystemChromeExecutable();
     if (systemChrome) {
       return systemChrome;
+    }
+
+    // Then the one the user names: puppeteer-core reads no configuration of its own
+    const configuredChrome = process.env.PUPPETEER_EXECUTABLE_PATH;
+    if (configuredChrome && fsSync.existsSync(configuredChrome)) {
+      return configuredChrome;
     }
 
     // Then try Puppeteer Chrome
@@ -418,7 +261,7 @@ export class PdfGenerator {
       return puppeteerChrome;
     }
 
-    logger.debug("No Chrome executable found, will use Puppeteer's default");
+    logger.debug('No Chrome executable found');
     return null;
   }
 
@@ -472,8 +315,19 @@ export class PdfGenerator {
    * @private
    */
   private getPuppeteerChromeExecutable(): string | null {
-    const cacheDir = this.getAvailablePuppeteerCache();
+    for (const cacheDir of this.cachePaths()) {
+      const executablePath = this.findChromeIn(cacheDir);
+      if (executablePath) return executablePath;
+    }
+    logger.debug('Puppeteer Chrome not found in cache');
+    return null;
+  }
 
+  /**
+   * Finds the newest Chrome of a cache directory
+   * @private
+   */
+  private findChromeIn(cacheDir: string): string | null {
     try {
       // Check if cache directory exists and has Chrome
       if (fsSync.existsSync(cacheDir)) {
@@ -485,33 +339,18 @@ export class PdfGenerator {
           const chromePath = path.join(cacheDir, chromeDir);
 
           if (fsSync.existsSync(chromePath)) {
-            // Look for Chrome executable in the directory
+            // Look for Chrome executable in the directory, newest version first
             const versionDirs = fsSync
               .readdirSync(chromePath)
-              .filter(
-                dir => dir.startsWith('linux-') || dir.startsWith('mac-') || dir.startsWith('win')
-              );
+              .filter(dir => /^(linux|mac|win)/.test(dir))
+              .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }));
 
             for (const versionDir of versionDirs) {
-              let executablePath: string;
-
-              if (process.platform === 'linux') {
-                executablePath = path.join(chromePath, versionDir, 'chrome-linux64', 'chrome');
-              } else if (process.platform === 'darwin') {
-                executablePath = path.join(
-                  chromePath,
-                  versionDir,
-                  'chrome-mac-x64',
-                  'Google Chrome for Testing.app',
-                  'Contents',
-                  'MacOS',
-                  'Google Chrome for Testing'
-                );
-              } else if (process.platform === 'win32') {
-                executablePath = path.join(chromePath, versionDir, 'chrome-win64', 'chrome.exe');
-              } else {
+              const relativePath = cachedChromePath(versionDir);
+              if (!relativePath) {
                 continue;
               }
+              const executablePath = path.join(chromePath, versionDir, relativePath);
 
               if (fsSync.existsSync(executablePath)) {
                 logger.debug(`Using Puppeteer Chrome at: ${executablePath}`);
@@ -527,98 +366,71 @@ export class PdfGenerator {
       );
     }
 
-    logger.debug('Puppeteer Chrome not found in cache');
     return null;
   }
 
   /**
-   * Ensures Chrome is available for Puppeteer, installing it if necessary
+   * Turns a failed Chrome start into an error that says what to try.
+   * @private
+   */
+  private explainLaunchFailure(launchError: unknown): Error {
+    const original = launchError instanceof Error ? launchError.message : String(launchError);
+
+    if (process.platform === 'darwin') {
+      return new Error(`
+Failed to launch Chrome/Chromium for PDF generation.
+
+Common solutions for macOS:
+1. Run: legal-md install-browser
+2. Install Google Chrome from: https://www.google.com/chrome/
+3. If using M1/M2 Mac, ensure Rosetta 2 is installed: softwareupdate --install-rosetta
+4. ${SANDBOX_HINT}
+
+Original error: ${original}
+`);
+    }
+
+    const error = new Error(
+      `Failed to launch Chrome/Chromium for PDF generation: ${original}\n${SANDBOX_HINT}`
+    );
+    (error as Error & { cause?: unknown }).cause = launchError;
+    return error;
+  }
+
+  /**
+   * Checks that a Chrome is available for Puppeteer.
+   *
+   * Never installs anything: a browser is downloaded only when the user runs
+   * `legal-md install-browser`.
+   *
+   * @throws {PdfDependencyError} When no browser is found, naming the three ways out
    * @private
    */
   private async ensureChrome(): Promise<void> {
-    // Check if we already have Chrome available
-    const systemChrome = this.getSystemChromeExecutable();
-    const puppeteerChrome = this.getPuppeteerChromeExecutable();
-    const hasCache = this.hasChromiumCache();
+    const executable = this.getChromeExecutable();
 
     logger.debug('Chrome availability check:', {
-      systemChrome: systemChrome ? 'Found' : 'Not found',
-      puppeteerChrome: puppeteerChrome ? 'Found' : 'Not found',
-      puppeteerCache: hasCache ? 'Found' : 'Not found',
+      executable: executable ?? 'Not found',
+      puppeteerCache: this.hasChromiumCache() ? 'Found' : 'Not found',
     });
 
-    if (systemChrome || puppeteerChrome || hasCache) {
-      logger.debug('Chrome is available, skipping installation');
+    if (executable) {
       return;
     }
 
-    logger.info('Chrome not found. For PDF generation to work, Chrome must be available.');
-    logger.info('Trying to install Chrome in global cache (this may take a few minutes)...');
+    throw new PdfDependencyError(NO_BROWSER);
+  }
 
-    try {
-      // Use global cache directory to avoid multiple downloads
-      const globalCacheDir = path.join(os.homedir(), '.cache', 'puppeteer-global');
-      await fs.mkdir(globalCacheDir, { recursive: true });
-
-      // Use spawn with explicit arguments to avoid command injection
-      const command = process.platform === 'win32' ? 'npx.cmd' : 'npx';
-      const args = ['puppeteer', 'browsers', 'install', 'chrome'];
-
-      const installSuccess = await new Promise<boolean>(resolve => {
-        const childProcess = spawn(command, args, {
-          stdio: 'inherit',
-          env: {
-            ...process.env,
-            PUPPETEER_SKIP_CHROMIUM_DOWNLOAD: 'false',
-            PUPPETEER_CACHE_DIR: globalCacheDir,
-          },
-        });
-
-        // Set timeout manually since spawn doesn't have built-in timeout
-        const timeout = setTimeout(() => {
-          childProcess.kill('SIGTERM');
-          logger.error('Chrome installation timed out after 5 minutes');
-          resolve(false);
-        }, 300000); // 5 minutes
-
-        childProcess.on('close', code => {
-          clearTimeout(timeout);
-          resolve(code === 0);
-        });
-
-        childProcess.on('error', () => {
-          clearTimeout(timeout);
-          resolve(false);
-        });
-      });
-
-      if (installSuccess) {
-        logger.info('✅ Chrome installed successfully!');
-      } else {
-        throw new Error('Chrome installation failed');
-      }
-    } catch (_npxError) {
-      logger.error('❌ Failed to automatically install Chrome.');
-      logger.error('📋 Chrome Setup Status:');
-
-      const { checkChromeStatus } = await import('../../utils/chrome-setup-helper');
-      const status = checkChromeStatus();
-
-      logger.error(`   System Chrome: ${status.hasSystemChrome ? '✅ Found' : '❌ Not found'}`);
-      logger.error(`   Puppeteer Cache: ${status.hasPuppeteerCache ? '✅ Found' : '❌ Not found'}`);
-
-      logger.error('🔧 To enable PDF generation, run ONE of these commands:');
-      logger.error('   1. npx puppeteer browsers install chrome');
-      logger.error('   2. Download Chrome from: https://www.google.com/chrome/');
-
-      if (process.platform === 'darwin' && os.arch().includes('arm')) {
-        logger.error('   3. For Apple Silicon Mac: softwareupdate --install-rosetta');
-      }
-
-      throw new Error(
-        'Chrome installation failed. Please install Chrome manually to enable PDF generation.'
-      );
-    }
+  /** Where the browsers that Puppeteer downloads may be, in order of preference. */
+  private cachePaths(): string[] {
+    return [
+      ...(process.env.PUPPETEER_CACHE_DIR ? [process.env.PUPPETEER_CACHE_DIR] : []),
+      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
+      path.join(os.homedir(), '.cache', 'puppeteer'),
+      path.join(os.homedir(), '.puppeteer-cache'),
+      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
+      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
+    ];
   }
 
   /**
@@ -626,13 +438,7 @@ export class PdfGenerator {
    * @private
    */
   private getAvailablePuppeteerCache(): string {
-    const cachePaths = [
-      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
-      path.join(os.homedir(), '.cache', 'puppeteer'),
-      path.join(os.homedir(), '.puppeteer-cache'),
-      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
-      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
-    ];
+    const cachePaths = this.cachePaths();
 
     logger.debug('Checking cache paths');
     for (const cachePath of cachePaths) {
@@ -665,13 +471,7 @@ export class PdfGenerator {
    * @private
    */
   private hasChromiumCache(): boolean {
-    const cachePaths = [
-      path.join(os.homedir(), '.cache', 'puppeteer-global'), // Global cache (highest priority)
-      path.join(os.homedir(), '.cache', 'puppeteer'),
-      path.join(os.homedir(), '.puppeteer-cache'),
-      path.join(process.cwd(), 'node_modules', 'puppeteer', '.local-chromium'),
-      path.join(process.cwd(), 'node_modules', '.puppeteer-cache'),
-    ];
+    const cachePaths = this.cachePaths();
 
     return cachePaths.some(cachePath => {
       try {
@@ -687,38 +487,24 @@ export class PdfGenerator {
   }
 
   /**
-   * Generates a PDF document from Legal Markdown content
+   * The logo of the automatic header; with templates of the caller there is none.
    *
-   * This method orchestrates the complete PDF generation process:
-   * 1. Converts markdown to HTML using the HTML generator
-   * 2. Creates a temporary HTML file for Puppeteer
-   * 3. Launches a headless Chrome browser
-   * 4. Loads the HTML and generates PDF with specified options
-   * 5. Cleans up temporary files and browser resources
-   *
-   * @param {string} markdownContent - The processed Legal Markdown content
-   * @param {string} outputPath - Path where the PDF will be saved
-   * @param {PdfGeneratorOptions} [options={}] - Configuration options for PDF generation
-   * @returns {Promise<Buffer>} A promise that resolves to the PDF buffer
-   * @throws {Error} When PDF generation fails due to browser, file system, or processing errors
-   * @example
-   * ```typescript
-   * const pdf = await generator.generatePdf(
-   *   markdownContent,
-   *   './contract.pdf',
-   *   {
-   *     format: 'A4',
-   *     landscape: false,
-   *     includeHighlighting: true,
-   *     margin: { top: '2cm', bottom: '2cm' }
-   *   }
-   * );
-   * ```
+   * @throws {InputReadError} When it is outside the allowed directories
+   * @private
    */
+  private async logoFor(outputPath: string, options: PdfGeneratorOptions): Promise<Buffer | null> {
+    if (options.headerTemplate || options.footerTemplate) return null;
+    if (options.logo !== undefined) return options.logo;
+    return loadPdfLogo(options.cssPath, {
+      dir: options.basePath ?? path.dirname(outputPath),
+      roots: options.importRoots,
+    });
+  }
+
   /**
    * Generates a PDF document from Legal Markdown content
    *
-   * @param {MarkdownString} markdownContent - The processed Legal Markdown content (MUST be Markdown, NOT HTML)
+   * @param {Root | MarkdownString} content - The tree of a processed document, or plain Markdown
    * @param {string} outputPath - Path where the PDF file will be saved
    * @param {PdfGeneratorOptions} [options={}] - Configuration options for PDF generation
    * @returns {Promise<Buffer>} A promise that resolves to the PDF buffer
@@ -726,29 +512,17 @@ export class PdfGenerator {
    *
    * @example
    * ```typescript
-   * import { asMarkdown } from '../../types/content-formats';
-   *
-   * // ✅ CORRECT - Pass Markdown
-   * await pdfGenerator.generatePdf(
-   *   asMarkdown('# Contract\n\nContent...'),
-   *   './output/contract.pdf',
-   *   { format: 'A4' }
-   * );
-   *
-   * // ❌ INCORRECT - Don't pass HTML
-   * await pdfGenerator.generatePdf(
-   *   '<h1>Contract</h1>', // Wrong! This will produce incorrect output
-   *   './output/contract.pdf',
-   *   {}
-   * );
+   * const { ast } = await processLegalMarkdown(content);
+   * await pdfGenerator.generatePdf(ast, './output/contract.pdf', { format: 'A4' });
    * ```
    */
   async generatePdf(
-    markdownContent: MarkdownString,
+    content: Root | MarkdownString,
     outputPath: string,
     options: PdfGeneratorOptions = {}
   ): Promise<Buffer> {
     let browser: Puppeteer.Browser | null = null;
+    let tempDir: PrivateTempDir | null = null;
     let tempHtmlPath: string | null = null;
 
     try {
@@ -758,13 +532,19 @@ export class PdfGenerator {
       });
 
       // Generate HTML content first
-      const htmlContent = await htmlGenerator.generateHtml(markdownContent, options);
+      const htmlContent = await htmlGenerator.generateHtml(content, options);
 
-      // Create temporary HTML file
-      const tempDir = path.join(process.cwd(), '.temp');
-      await fs.mkdir(tempDir, { recursive: true });
-      tempHtmlPath = path.join(tempDir, `temp-${Date.now()}.html`);
-      await fs.writeFile(tempHtmlPath, htmlContent, 'utf-8');
+      const logo = await this.logoFor(outputPath, options);
+
+      // Private per-run directory: the document is not left in the working
+      // directory, nor readable by other users, nor shared with another render
+      tempDir = await createPrivateTempDir();
+      const automatic = !options.headerTemplate && !options.footerTemplate;
+      const margin = pageMargin(options, automatic);
+      tempHtmlPath = await tempDir.writeFile(
+        'document.html',
+        withPage(htmlContent, options, margin)
+      );
 
       const puppeteer = await loadPuppeteer();
 
@@ -780,22 +560,7 @@ export class PdfGenerator {
       try {
         browser = await puppeteer.launch(this.puppeteerOptions);
       } catch (launchError: unknown) {
-        // Provide helpful error message for macOS users
-        if (process.platform === 'darwin') {
-          const errorMessage = `
-Failed to launch Chrome/Chromium for PDF generation.
-
-Common solutions for macOS:
-1. Run: npx puppeteer browsers install chrome
-2. Install Google Chrome from: https://www.google.com/chrome/
-3. If using M1/M2 Mac, ensure Rosetta 2 is installed: softwareupdate --install-rosetta
-4. Try running with sudo if permission issues: sudo npm install
-
-Original error: ${launchError instanceof Error ? launchError.message : String(launchError)}
-`;
-          throw new Error(errorMessage);
-        }
-        throw launchError;
+        throw this.explainLaunchFailure(launchError);
       }
 
       const page = await browser.newPage();
@@ -810,76 +575,27 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       // Configure PDF options
       const pdfOptions: Puppeteer.PDFOptions = {
         path: outputPath,
+        timeout: 60000,
         format: options.format || 'A4',
         landscape: options.landscape || false,
         printBackground: options.printBackground !== false,
         displayHeaderFooter: false, // Will be set based on logo detection
         preferCSSPageSize: options.preferCSSPageSize || false,
-        margin: options.margin || {
-          top: '1cm',
-          right: '1cm',
-          bottom: '1cm',
-          left: '1cm',
-        },
+        margin,
       };
-
-      // Auto-detect logo and generate templates if cssPath provided
-      let logoBase64: string | null = null;
-      if (options.cssPath && !options.headerTemplate && !options.footerTemplate) {
-        try {
-          logger.debug('Auto-detecting logo from CSS', { cssPath: options.cssPath });
-
-          const logoFilename = await detectLogoFromCSS(options.cssPath);
-          if (logoFilename) {
-            // Check if logoFilename is an external URL or local file
-            if (logoFilename.startsWith('http://') || logoFilename.startsWith('https://')) {
-              // Handle external URL
-              logoBase64 = await downloadAndEncodeImage(logoFilename);
-            } else {
-              // Handle local file
-              const logoPath = path.join(RESOLVED_PATHS.IMAGES_DIR, logoFilename);
-              logoBase64 = await loadAndEncodeImage(logoPath);
-            }
-
-            logger.info('Logo detected and loaded successfully', {
-              logoFilename,
-              logoPath: logoFilename.startsWith('http')
-                ? logoFilename
-                : `${currentDir}/../assets/images/${logoFilename}`,
-              cssPath: options.cssPath,
-            });
-          }
-        } catch (error) {
-          logger.warn('Logo detection failed, proceeding without logo', {
-            cssPath: options.cssPath,
-            error: error instanceof Error ? error.message : String(error),
-          });
-          // Continue without logo - graceful fallback
-        }
-      }
 
       // Generate header and footer templates
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
-      if (!headerTemplate && !footerTemplate) {
+      if (automatic) {
         // Auto-generate templates based on logo detection and version
-        headerTemplate = PdfTemplates.generateHeaderTemplate(logoBase64 || undefined);
+        headerTemplate = PdfTemplates.generateHeaderTemplate(logo?.toString('base64'));
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
         pdfOptions.displayHeaderFooter = true;
 
-        // Increase margins to make room for header/footer
-        if (!options.margin) {
-          pdfOptions.margin = {
-            top: '3cm',
-            right: '1cm',
-            bottom: '3cm',
-            left: '1cm',
-          };
-        }
-
         logger.debug('Auto-generated header/footer templates', {
-          hasLogo: !!logoBase64,
+          hasLogo: !!logo,
           hasVersion: !!options.version,
           headerLength: headerTemplate.length,
           footerLength: footerTemplate.length,
@@ -897,16 +613,22 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
         pdfOptions.footerTemplate = footerTemplate;
       }
 
+      // Puppeteer writes the file, and it does not create the directory
+      try {
+        await fs.mkdir(path.dirname(outputPath), { recursive: true });
+      } catch (error) {
+        throw new OutputWriteError(outputPath, error);
+      }
+
       // Generate PDF
       logger.debug('Generating PDF with options', { pdfOptions });
       const pdfBuffer = await page.pdf(pdfOptions);
 
-      // Ensure output directory exists
-      const outputDir = path.dirname(outputPath);
-      await fs.mkdir(outputDir, { recursive: true });
-
-      // Write PDF file
-      await fs.writeFile(outputPath, pdfBuffer);
+      try {
+        await fs.writeFile(outputPath, pdfBuffer);
+      } catch (error) {
+        throw new OutputWriteError(outputPath, error);
+      }
 
       logger.info('PDF generated successfully', {
         outputPath,
@@ -915,20 +637,26 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
 
       return Buffer.from(pdfBuffer);
     } catch (error) {
-      logger.error('Error generating PDF', { error });
-      throw new Error(
-        `Failed to generate PDF: ${error instanceof Error ? error.message : String(error)}`
+      logger.debug('Error generating PDF', { error });
+      if (error instanceof LegalMarkdownError) throw error;
+      throw new PipelineError(
+        `Failed to generate PDF: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        { cause: error }
       );
     } finally {
       // Cleanup
-      if (browser) {
-        await browser.close();
-      }
-      if (tempHtmlPath) {
-        try {
-          await fs.unlink(tempHtmlPath);
-        } catch (error) {
-          logger.warn('Failed to delete temporary HTML file', { error });
+      try {
+        if (browser) {
+          await browser.close();
+        }
+      } finally {
+        if (tempDir) {
+          try {
+            await tempDir.dispose();
+          } catch (error) {
+            logger.warn('Failed to delete temporary directory', { error });
+          }
         }
       }
     }
@@ -949,8 +677,8 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
    *
    * @example
    * ```typescript
-   * import { htmlGenerator } from './html-generator';
-   * import { asMarkdown } from '../../types/content-formats';
+   * import { htmlGenerator } from './html-generator.js';
+   * import { asMarkdown } from '../../types/content-formats.js';
    *
    * // Generate HTML once
    * const html = await htmlGenerator.generateHtml(
@@ -968,6 +696,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
     options: PdfGeneratorOptions = {}
   ): Promise<Buffer> {
     let browser: Puppeteer.Browser | null = null;
+    let tempDir: PrivateTempDir | null = null;
     let tempHtmlPath: string | null = null;
 
     try {
@@ -976,11 +705,18 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
         htmlLength: htmlContent.length,
       });
 
-      // Create temporary HTML file
-      const tempDir = path.join(process.cwd(), '.temp');
-      await fs.mkdir(tempDir, { recursive: true });
-      tempHtmlPath = path.join(tempDir, `temp-${Date.now()}.html`);
-      await fs.writeFile(tempHtmlPath, htmlContent, 'utf-8');
+      const logo = await this.logoFor(outputPath, options);
+
+      // Private per-run directory: the document is not left in the working
+      // directory, nor readable by other users, nor shared with another render
+      tempDir = await createPrivateTempDir();
+      const automatic =
+        !options.headerTemplate && !options.footerTemplate && options.displayHeaderFooter !== false;
+      const margin = pageMargin(options, automatic);
+      tempHtmlPath = await tempDir.writeFile(
+        'document.html',
+        withPage(htmlContent, options, margin)
+      );
 
       const puppeteer = await loadPuppeteer();
 
@@ -996,22 +732,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       try {
         browser = await puppeteer.launch(this.puppeteerOptions);
       } catch (launchError: unknown) {
-        // Provide helpful error message for macOS users
-        if (process.platform === 'darwin') {
-          const errorMessage = `
-Failed to launch Chrome/Chromium for PDF generation.
-
-Common solutions for macOS:
-1. Run: npx puppeteer browsers install chrome
-2. Install Google Chrome from: https://www.google.com/chrome/
-3. If using M1/M2 Mac, ensure Rosetta 2 is installed: softwareupdate --install-rosetta
-4. Try running with sudo if permission issues: sudo npm install
-
-Original error: ${launchError instanceof Error ? launchError.message : String(launchError)}
-`;
-          throw new Error(errorMessage);
-        }
-        throw launchError;
+        throw this.explainLaunchFailure(launchError);
       }
 
       const page = await browser.newPage();
@@ -1030,76 +751,39 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
       // Configure PDF options
       const pdfOptions: Puppeteer.PDFOptions = {
         path: outputPath,
+        timeout: 60000,
         format: options.format || 'A4',
         landscape: options.landscape || false,
         printBackground: options.printBackground !== false,
         displayHeaderFooter: false,
         preferCSSPageSize: options.preferCSSPageSize || false,
-        margin: options.margin || {
-          top: '1cm',
-          right: '1cm',
-          bottom: '1cm',
-          left: '1cm',
-        },
+        margin,
       };
-
-      // Auto-generate header/footer templates if not provided
-      let logoBase64: string | null = null;
-
-      // Detect logo from CSS if cssPath is provided
-      if (options.cssPath) {
-        try {
-          const logoFilename = await detectLogoFromCSS(options.cssPath);
-          if (logoFilename) {
-            if (logoFilename.startsWith('http://') || logoFilename.startsWith('https://')) {
-              logoBase64 = await downloadAndEncodeImage(logoFilename);
-            } else {
-              const logoPath = path.join(RESOLVED_PATHS.IMAGES_DIR, logoFilename);
-              logoBase64 = await loadAndEncodeImage(logoPath);
-            }
-
-            logger.info('Logo detected and loaded successfully', {
-              logoFilename,
-              cssPath: options.cssPath,
-            });
-          }
-        } catch (error) {
-          logger.warn('Logo detection failed, proceeding without logo', {
-            cssPath: options.cssPath,
-            error: error instanceof Error ? error.message : String(error),
-          });
-        }
-      }
 
       // Generate header and footer templates
       let headerTemplate = options.headerTemplate;
       let footerTemplate = options.footerTemplate;
 
-      if (!headerTemplate && !footerTemplate) {
+      if (automatic) {
         // Auto-generate templates based on logo detection and version
-        headerTemplate = PdfTemplates.generateHeaderTemplate(logoBase64 || undefined);
+        headerTemplate = PdfTemplates.generateHeaderTemplate(logo?.toString('base64'));
         footerTemplate = PdfTemplates.generateFooterTemplate(options.version);
         pdfOptions.displayHeaderFooter = true;
 
-        // Increase margins to make room for header/footer
-        if (!options.margin) {
-          pdfOptions.margin = {
-            top: '3cm',
-            right: '1cm',
-            bottom: '3cm',
-            left: '1cm',
-          };
-        }
-
         logger.debug('Auto-generated header/footer templates', {
-          hasLogo: !!logoBase64,
+          hasLogo: !!logo,
           hasVersion: !!options.version,
           headerLength: headerTemplate.length,
           footerLength: footerTemplate.length,
         });
       } else {
-        // Use manually provided templates
+        // Use manually provided templates, or none when the caller turned them off
         pdfOptions.displayHeaderFooter = options.displayHeaderFooter || false;
+        if (pdfOptions.displayHeaderFooter) {
+          // A side left without a template would show the browser default (date, title, URL)
+          headerTemplate ??= BLANK_PDF_TEMPLATE;
+          footerTemplate ??= BLANK_PDF_TEMPLATE;
+        }
       }
 
       // Set header and footer templates
@@ -1121,20 +805,26 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
 
       return Buffer.from(pdfBuffer);
     } catch (error) {
-      logger.error('Error generating PDF from HTML', { error });
-      throw new Error(
-        `Failed to generate PDF from HTML: ${error instanceof Error ? error.message : String(error)}`
+      logger.debug('Error generating PDF from HTML', { error });
+      if (error instanceof LegalMarkdownError) throw error;
+      throw new PipelineError(
+        `Failed to generate PDF from HTML: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        { cause: error }
       );
     } finally {
       // Cleanup
-      if (browser) {
-        await browser.close();
-      }
-      if (tempHtmlPath) {
-        try {
-          await fs.unlink(tempHtmlPath);
-        } catch (error) {
-          logger.warn('Failed to delete temporary HTML file', { error });
+      try {
+        if (browser) {
+          await browser.close();
+        }
+      } finally {
+        if (tempDir) {
+          try {
+            await tempDir.dispose();
+          } catch (error) {
+            logger.warn('Failed to delete temporary directory', { error });
+          }
         }
       }
     }
@@ -1150,7 +840,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
    * This is useful for document review processes where both clean and
    * annotated versions are needed for different purposes.
    *
-   * @param {string} markdownContent - The processed Legal Markdown content
+   * @param {Root | MarkdownString} content - The tree of a processed document, or plain Markdown
    * @param {string} outputPath - Base path for PDF files (will be modified for each version)
    * @param {PdfGeneratorOptions} [options={}] - Configuration options for PDF generation
    * @returns {Promise<Object>} A promise that resolves to both PDF buffers
@@ -1168,7 +858,7 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
    * ```
    */
   async generatePdfVersions(
-    markdownContent: MarkdownString,
+    content: Root | MarkdownString,
     outputPath: string,
     options: PdfGeneratorOptions = {}
   ): Promise<{
@@ -1176,18 +866,14 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
     highlighted: Buffer;
   }> {
     // Generate normal PDF
-    const normalPath = outputPath.replace('.pdf', '.normal.pdf');
+    const normalPath = addSuffixToFilename(outputPath, 'normal');
     const normalOptions = { ...options, includeHighlighting: false };
-    const normalPdf = await this.generatePdf(markdownContent, normalPath, normalOptions);
+    const normalPdf = await this.generatePdf(content, normalPath, normalOptions);
 
     // Generate highlighted PDF
-    const highlightedPath = outputPath.replace('.pdf', '.highlighted.pdf');
+    const highlightedPath = addSuffixToFilename(outputPath, 'highlighted');
     const highlightedOptions = { ...options, includeHighlighting: true };
-    const highlightedPdf = await this.generatePdf(
-      markdownContent,
-      highlightedPath,
-      highlightedOptions
-    );
+    const highlightedPdf = await this.generatePdf(content, highlightedPath, highlightedOptions);
 
     return {
       normal: normalPdf,
@@ -1202,16 +888,11 @@ Original error: ${launchError instanceof Error ? launchError.message : String(la
  * {PdfGenerator} pdfGenerator
  * @example
  * ```typescript
- * import { pdfGenerator } from './pdf-generator';
+ * import { pdfGenerator } from './pdf-generator.js';
  * const pdf = await pdfGenerator.generatePdf(content, './output.pdf');
  * ```
  */
 export const pdfGenerator = new PdfGenerator();
 
 // Exported for testing - not part of public API
-export {
-  loadPuppeteer as _loadPuppeteer,
-  loadAndEncodeImage as _loadAndEncodeImage,
-  downloadAndEncodeImage as _downloadAndEncodeImage,
-  detectLogoFromCSS as _detectLogoFromCSS,
-};
+export { loadPuppeteer as _loadPuppeteer };

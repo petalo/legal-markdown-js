@@ -1,259 +1,49 @@
 /**
- * @fileoverview Integration tests for Interactive CLI
+ * @fileoverview `legal-md ui` as a process, through the router. A spawned test has no
+ * terminal; the questions themselves are covered by `interactive-flow.unit.test.ts`.
  */
-
-import { expect, describe, it, beforeAll, afterAll } from 'vitest';
-import * as fs from 'fs';
-import * as path from 'path';
-import * as os from 'os';
-import { spawn } from 'child_process';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { CLI_PATHS } from '../../utils/cli-paths.js';
 
-describe('Interactive CLI Integration', () => {
-  const testInputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-md-test-input-'));
-  const testOutputDir = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-md-test-output-'));
-  const testWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-md-test-work-'));
-  const cliPath = CLI_PATHS.interactive;
-  const activeProcesses: Set<any> = new Set();
+describe('legal-md ui without a terminal', () => {
+  let dir: string;
 
-  beforeAll(() => {
-    // Test directories already created with mkdtempSync
-
-    // Create test input file
-    const testContent = `---
-title: Integration Test Document
-author: Test Suite
-date: 2024-07-28
----
-
-# {{title}}
-
-By: {{author}}
-Date: {{date}}
-
-This is a test document for integration testing.`;
-
-    fs.writeFileSync(path.join(testInputDir, 'integration-test.md'), testContent);
-
-    const testConfigContent = `paths:
-  input: "${testInputDir}"
-  output: "${testOutputDir}"
-  styles: "./src/styles"
-  archive: "./archive"
-`;
-
-    fs.writeFileSync(path.join(testWorkDir, '.legalmdrc.yaml'), testConfigContent);
+  beforeEach(() => {
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-ui-notty-'));
+    fs.writeFileSync(path.join(dir, 'contract.md'), 'Text.\n');
   });
+  afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 
-  afterAll(async () => {
-    // Kill any remaining processes
-    for (const process of activeProcesses) {
-      if (!process.killed) {
-        process.kill('SIGKILL');
-      }
-    }
-    activeProcesses.clear();
-
-    // Clean up test files
-    try {
-      fs.rmSync(testInputDir, { recursive: true, force: true });
-      fs.rmSync(testOutputDir, { recursive: true, force: true });
-      fs.rmSync(testWorkDir, { recursive: true, force: true });
-    } catch (error) {
-      // Ignore cleanup errors
-    }
-
-    // Give processes time to cleanup
-    await new Promise(resolve => setTimeout(resolve, 100));
-  });
-
-  it('should display file selection prompt when started', async () => {
-    const child = spawn('node', [cliPath], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-      },
-      cwd: testWorkDir,
+  const ui = (...args: string[]) =>
+    spawnSync('node', [CLI_PATHS.router, 'ui', ...args], {
+      cwd: dir,
+      input: 'contract.md\n',
+      encoding: 'utf8',
+      env: { ...process.env, HOME: dir },
     });
 
-    activeProcesses.add(child);
+  it('exits with 2, says what to use and touches nothing', () => {
+    const { status, stdout, stderr } = ui();
 
-    return new Promise((resolve, reject) => {
-      let output = '';
-      let foundExpectedOutput = false;
-
-      child.stdout.on('data', data => {
-        output += data.toString();
-
-        // Check if we see the expected prompts (without emojis to avoid encoding issues)
-        if (
-          output.includes('Legal Markdown Interactive CLI') &&
-          output.includes('Searching for files in:')
-        ) {
-          foundExpectedOutput = true;
-          child.kill('SIGTERM');
-        }
-      });
-
-      child.on('exit', () => {
-        activeProcesses.delete(child);
-        clearTimeout(timeout);
-
-        if (foundExpectedOutput) {
-          expect(output).toContain('Legal Markdown Interactive CLI');
-          expect(output).toContain('Searching for files in:');
-          resolve(void 0);
-        } else {
-          reject(new Error('Expected output not found'));
-        }
-      });
-
-      child.on('error', error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-
-      // Shorter timeout to prevent hanging
-      const timeout = setTimeout(() => {
-        if (!child.killed) {
-          child.kill('SIGTERM');
-        }
-        if (!foundExpectedOutput) {
-          reject(new Error('Test timed out'));
-        }
-      }, 30000);
-    });
+    expect(status).toBe(2);
+    expect(stdout).toBe('');
+    expect(stderr).toContain('ui needs a terminal');
+    expect(stderr).toContain('legal-md <input> [output]');
+    expect(fs.readdirSync(dir)).toEqual(['contract.md']);
   }, 40000);
 
-  it.skip('should handle graceful exit when user cancels', async () => {
-    const child = spawn('node', [cliPath], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-      },
-      cwd: testWorkDir,
-    });
+  it('answers --help and --version', () => {
+    const help = ui('--help');
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain('Usage: legal-md ui');
+    expect(help.stdout).toContain('experimental');
 
-    activeProcesses.add(child);
-
-    return new Promise((resolve, reject) => {
-      let output = '';
-      let cancelled = false;
-
-      child.stdout.on('data', data => {
-        output += data.toString();
-
-        // Wait for the file selection prompt, then simulate cancellation
-        if (output.includes('Select an input file:') && !cancelled) {
-          cancelled = true;
-          child.kill('SIGINT');
-        }
-      });
-
-      child.on('exit', (code, signal) => {
-        activeProcesses.delete(child);
-        clearTimeout(timeout);
-
-        if ((signal === 'SIGINT' || code === 0) && cancelled) {
-          resolve(void 0);
-        } else if (!cancelled) {
-          reject(new Error('Process exited before cancellation could be tested'));
-        } else {
-          reject(new Error(`Unexpected exit: code=${code}, signal=${signal}`));
-        }
-      });
-
-      child.on('error', error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-
-      // Shorter timeout
-      const timeout = setTimeout(() => {
-        if (!child.killed) {
-          child.kill('SIGTERM');
-        }
-        reject(new Error('Test timed out'));
-      }, 30000);
-    });
-  }, 40000);
-
-  it.skip('should handle empty input directory gracefully', async () => {
-    const emptyDir = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-md-test-empty-'));
-    const emptyWorkDir = fs.mkdtempSync(path.join(os.tmpdir(), 'legal-md-test-empty-work-'));
-
-    const tempConfigContent = `paths:
-  input: "${emptyDir}"
-  output: "${testOutputDir}"
-  styles: "./src/styles"
-  archive: "./archive"
-`;
-    fs.writeFileSync(path.join(emptyWorkDir, '.legalmdrc.yaml'), tempConfigContent);
-
-    const child = spawn('node', [cliPath], {
-      stdio: ['pipe', 'pipe', 'pipe'],
-      env: {
-        ...process.env,
-      },
-      cwd: emptyWorkDir,
-    });
-
-    activeProcesses.add(child);
-
-    return new Promise((resolve, reject) => {
-      let output = '';
-      let foundWarning = false;
-
-      child.stdout.on('data', data => {
-        output += data.toString();
-
-        // Should show warning about no files found
-        if (output.includes('No supported files found')) {
-          foundWarning = true;
-          child.kill('SIGTERM');
-        }
-      });
-
-      child.on('exit', () => {
-        activeProcesses.delete(child);
-        clearTimeout(timeout);
-
-        // Clean up empty directories
-        try {
-          fs.rmSync(emptyDir, { recursive: true, force: true });
-          fs.rmSync(emptyWorkDir, { recursive: true, force: true });
-        } catch (error) {
-          // Ignore cleanup errors
-        }
-
-        if (foundWarning) {
-          expect(output).toContain('No supported files found');
-          resolve(void 0);
-        } else {
-          reject(new Error('Expected warning message not found'));
-        }
-      });
-
-      child.on('error', error => {
-        clearTimeout(timeout);
-        reject(error);
-      });
-
-      // Shorter timeout
-      const timeout = setTimeout(() => {
-        if (!child.killed) {
-          child.kill('SIGTERM');
-        }
-        try {
-          fs.rmSync(emptyDir, { recursive: true, force: true });
-          fs.rmSync(emptyWorkDir, { recursive: true, force: true });
-        } catch (error) {
-          // Ignore cleanup errors
-        }
-        if (!foundWarning) {
-          reject(new Error('Test timed out'));
-        }
-      }, 30000);
-    });
+    const version = ui('--version');
+    expect(version.status).toBe(0);
+    expect(version.stdout).toMatch(/^\d+\.\d+\.\d+/);
   }, 40000);
 });

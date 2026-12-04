@@ -1,687 +1,215 @@
 /**
- * Remark plugin to parse legal header syntax (l., ll., lll., etc.)
+ * Remark plugin that recognises the legal headers: `l. Title`, `ll. Title`...
  *
- * This plugin converts paragraphs that start with legal header patterns
- * into proper heading nodes in the AST, which can then be processed
- * by the headers plugin for numbering.
+ * A line of a paragraph that starts with one to nine `l`, a point and a blank is a
+ * header. Its level is how many `l` it has and its title is the rest of the line,
+ * with the nodes it already has: links, emphasis, code, images, escapes. The lines
+ * around it stay in paragraphs of their own, with their nodes too.
  *
- * @example
- * Input:
- * ```
- * l. First Level Header
- * ll. Second Level Header
- * lll. Third Level Header
- * ```
+ * Levels 1 to 6 become headings. Markdown and HTML have no more, so levels 7 to 9
+ * become paragraphs. Both carry `data.legalHeader`, see {@link LegalHeader}, which
+ * is what tells them from any other heading or paragraph.
  *
- * Converts to:
- * ```
- * # First Level Header
- * ## Second Level Header
- * ### Third Level Header
- * ```
- *
- * @module
+ * @module plugins/remark/legal-headers-parser
  */
 
-import { Plugin } from 'unified';
-import { Root, Paragraph, Heading } from 'mdast';
-import { visit } from 'unist-util-visit';
-import { logger } from '../../utils/logger';
+import type { Heading, Paragraph, PhrasingContent, Root } from 'mdast';
+import type { Plugin } from 'unified';
+import { SKIP, visit } from 'unist-util-visit';
+import {
+  appendText,
+  keepText,
+  MAX_HEADING_LEVEL,
+  sliceText,
+  trimTexts,
+  type EscapedText,
+  type LegalHeaderNode,
+  type TrackedHtml,
+} from './nodes.js';
 
-interface LegalHeadersParserOptions {
-  debug?: boolean;
+const MARKER = /^(l{1,9})\.[^\S\n]+/;
+const NEXT_LINE_MARKER = /\nl{1,9}\.[^\S\n]/;
+
+/** Some inline nodes cut in two. Without `after`, there was no place to cut them. */
+interface Cut {
+  before: PhrasingContent[];
+  after?: PhrasingContent[];
+  /** The place was inside a node, such as emphasis: `after` starts with the rest of it */
+  isInside?: boolean;
 }
 
-/**
- * Pattern to match legal header syntax at the beginning of a line
- * Matches: l., ll., lll., ... up to lllllllll. followed by space and text
- */
-const LEGAL_HEADER_PATTERN = /^(l{1,9})\.\s+(.+)$/;
-
-/**
- * Convert legal header syntax to heading level
- */
-function getHeadingLevel(pattern: string): number {
-  return pattern.length; // 'l' = 1, 'll' = 2, etc.
-}
-
-/**
- * Check if a paragraph node contains legal header syntax
- */
-function isLegalHeader(node: Paragraph): { level: number; text: string } | null {
-  // A paragraph with legal header syntax should have a single text child
-  if (node.children.length === 1 && node.children[0].type === 'text') {
-    const textNode = node.children[0];
-    const match = textNode.value.match(LEGAL_HEADER_PATTERN);
-
-    if (match) {
-      const [, levelPattern, headerText] = match;
-      return {
-        level: getHeadingLevel(levelPattern),
-        text: headerText.trim(),
-      };
-    }
-  }
-
-  // Also check for multiple children where the first is the pattern
-  if (node.children.length > 0 && node.children[0].type === 'text') {
-    const firstChild = node.children[0];
-    const match = firstChild.value.match(/^(l{1,5})\.\s*/);
-
-    if (match) {
-      const [fullMatch, levelPattern] = match;
-      // Get the rest of the text from all children
-      const remainingText = firstChild.value.slice(fullMatch.length);
-      const otherText = node.children
-        .slice(1)
-        .map(child => {
-          if (child.type === 'text') return child.value;
-          if (child.type === 'html') return (child as { value: string }).value || '';
-          // For other types, we'll need to preserve them as children
-          return '';
-        })
-        .join('');
-
-      return {
-        level: getHeadingLevel(levelPattern),
-        text: (remainingText + otherText).trim(),
-      };
-    }
-  }
-
-  return null;
-}
-
-/**
- * Convert a paragraph node to a heading node
- */
-function convertToHeading(node: Paragraph, level: number, text: string): Heading {
-  // Create a new heading node without the l. prefix
-  // The headers plugin will add the proper numbering
-  const heading: Heading = {
-    type: 'heading',
-    depth: level as 1 | 2 | 3 | 4 | 5 | 6,
-    children: parseMarkdownInlineFormatting(text),
-  };
-
-  // Mark this as a legal header and initialize hProperties for CSS classes
-  (heading as unknown as { data: Record<string, unknown> }).data = {
-    isLegalHeader: true,
-    hProperties: {}, // Initialize for remarkHeaders to add CSS classes
-  };
-
-  // If the original paragraph had HTML children (like field tracking spans),
-  // we need to preserve them
-  if (
-    node.children.length > 1 ||
-    (node.children[0].type === 'text' && node.children[0].value.includes('<span'))
-  ) {
-    // Complex case: rebuild children preserving HTML
-    const firstChild = node.children[0];
-    if (firstChild.type === 'text') {
-      const match = firstChild.value.match(/^(l{1,5})\.\s*/);
-      if (match) {
-        const [fullMatch] = match;
-        firstChild.value = firstChild.value.slice(fullMatch.length);
-
-        // Use the original children minus the pattern
-        heading.children = node.children.filter(child => {
-          // Skip empty text nodes
-          if (child.type === 'text' && child.value.trim() === '') {
-            return false;
-          }
-          return true;
-        });
-      }
-    }
-  }
-
-  return heading;
-}
-
-/**
- * Remark plugin to parse legal header syntax
- */
-const remarkLegalHeadersParser: Plugin<[LegalHeadersParserOptions?], Root> = (options = {}) => {
-  const { debug = false } = options;
-
-  return (tree: Root) => {
-    if (debug) {
-      logger.debug('Parsing legal header syntax');
-    }
-
-    let convertedCount = 0;
-    const nodesToReplace: Array<{
-      parent: { children: unknown[] };
-      index: number;
-      newNodes: Array<Heading | Paragraph>;
-    }> = [];
-
-    // Visit all paragraph nodes
-    visit(tree, 'paragraph', (node: Paragraph, index, parent) => {
-      // Check if this paragraph contains legal headers (simple or complex)
-      if (parent && typeof index === 'number') {
-        // Handle HTML nodes that might contain legal header patterns
-        if (node.children.length === 1 && node.children[0].type === 'html') {
-          const htmlNode = node.children[0] as { value: string };
-          const htmlValue = htmlNode.value || '';
-
-          // Check if HTML contains newlines - if so, split and process each line
-          if (htmlValue.includes('\n')) {
-            const lines = htmlValue.split('\n');
-            const hasLegalHeaders = lines.some((line: string) => /^(l{1,9})\.\s+/.test(line));
-
-            if (hasLegalHeaders) {
-              const newNodes: Array<Heading | Paragraph> = [];
-              const nonHeaderLines: string[] = [];
-
-              for (const line of lines) {
-                const match = line.match(/^(l{1,9})\.\s+(.*)$/);
-
-                if (match) {
-                  // If we have accumulated non-header lines, create a paragraph for them
-                  if (nonHeaderLines.length > 0) {
-                    newNodes.push({
-                      type: 'paragraph',
-                      children: [
-                        {
-                          type: 'html',
-                          value: nonHeaderLines.join('\n'),
-                        } as unknown as import('mdast').PhrasingContent,
-                      ],
-                    });
-                    nonHeaderLines.length = 0;
-                  }
-
-                  const [, levelPattern, remainingHtml] = match;
-                  const level = getHeadingLevel(levelPattern);
-
-                  if (debug) {
-                    logger.debug(
-                      `Converting HTML legal header (multiline) to level ${level} heading`
-                    );
-                  }
-
-                  // Create heading node
-                  const headingNode: Heading = {
-                    type: 'heading',
-                    depth: level as 1 | 2 | 3 | 4 | 5 | 6,
-                    children: [
-                      {
-                        type: 'html',
-                        value: remainingHtml.trim(),
-                      } as unknown as import('mdast').PhrasingContent,
-                    ],
-                  };
-                  // Mark this as a legal header
-                  (headingNode as unknown as { data: Record<string, unknown> }).data = {
-                    isLegalHeader: true,
-                  };
-                  newNodes.push(headingNode);
-
-                  convertedCount++;
-                } else {
-                  // Not a legal header, accumulate for paragraph
-                  nonHeaderLines.push(line);
-                }
-              }
-
-              // Handle any remaining non-header lines
-              if (nonHeaderLines.length > 0) {
-                newNodes.push({
-                  type: 'paragraph',
-                  children: [
-                    {
-                      type: 'html',
-                      value: nonHeaderLines.join('\n'),
-                    } as unknown as import('mdast').PhrasingContent,
-                  ],
-                });
-              }
-
-              // Store replacement info
-              if (newNodes.length > 0) {
-                nodesToReplace.push({ parent, index, newNodes });
-              }
-            }
-          } else {
-            // Single line HTML - simple case
-            const match = htmlValue.match(/^(l{1,9})\.\s+(.*)$/);
-            if (match) {
-              const [, levelPattern, remainingHtml] = match;
-              const level = getHeadingLevel(levelPattern);
-
-              if (debug) {
-                logger.debug(`Converting HTML legal header to level ${level} heading`);
-              }
-
-              // Create a heading with the HTML content (minus the l. prefix)
-              const heading: Heading = {
-                type: 'heading',
-                depth: level as 1 | 2 | 3 | 4 | 5 | 6,
-                children: [
-                  {
-                    type: 'html',
-                    value: remainingHtml.trim(),
-                  } as unknown as import('mdast').PhrasingContent,
-                ],
-              };
-
-              // Mark this as a legal header
-              (heading as unknown as { data: Record<string, unknown> }).data = {
-                isLegalHeader: true,
-                hProperties: {},
-              };
-
-              nodesToReplace.push({ parent, index, newNodes: [heading] });
-              convertedCount++;
-            }
-          }
-        }
-        // First, try simple case: single text node with newlines
-        else if (node.children.length === 1 && node.children[0].type === 'text') {
-          const textNode = node.children[0];
-          const lines = textNode.value.split('\n');
-
-          // Check if any line starts with legal header pattern
-          const hasLegalHeaders = lines.some(line => LEGAL_HEADER_PATTERN.test(line));
-
-          if (hasLegalHeaders) {
-            const newNodes: Array<Heading | Paragraph> = [];
-            const nonHeaderLines: string[] = [];
-
-            // Process each line
-            for (const line of lines) {
-              const match = line.match(LEGAL_HEADER_PATTERN);
-
-              if (match) {
-                // If we have accumulated non-header lines, create a paragraph for them
-                if (nonHeaderLines.length > 0) {
-                  newNodes.push({
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        value: nonHeaderLines.join('\n'),
-                      },
-                    ],
-                  });
-                  nonHeaderLines.length = 0;
-                }
-
-                const [, levelPattern, headerText] = match;
-                const level = getHeadingLevel(levelPattern);
-
-                if (debug) {
-                  logger.debug(
-                    `Converting "${line.substring(0, 50)}..." to level ${level} heading`
-                  );
-                }
-
-                // Create heading node with markdown formatting preserved
-                const headingNode: Heading = {
-                  type: 'heading',
-                  depth: level as 1 | 2 | 3 | 4 | 5 | 6,
-                  children: parseMarkdownInlineFormatting(headerText.trim()),
-                };
-                // Mark this as a legal header using data attribute
-                (headingNode as unknown as { data: Record<string, unknown> }).data = {
-                  isLegalHeader: true,
-                };
-                newNodes.push(headingNode);
-
-                convertedCount++;
-              } else {
-                // Not a legal header, accumulate for paragraph
-                nonHeaderLines.push(line);
-              }
-            }
-
-            // Handle any remaining non-header lines
-            if (nonHeaderLines.length > 0) {
-              newNodes.push({
-                type: 'paragraph',
-                children: [
-                  {
-                    type: 'text',
-                    value: nonHeaderLines.join('\n'),
-                  },
-                ],
-              });
-            }
-
-            // Store replacement info
-            if (newNodes.length > 0) {
-              nodesToReplace.push({ parent, index, newNodes });
-            }
-          }
-        }
-        // Complex case: paragraph with multiple children (text, emphasis, strong, etc.)
-        else if (node.children.length > 1) {
-          // Reconstruct the full text content to check for legal headers
-          let fullText = '';
-          const childrenMap: Map<number, { start: number; end: number; child: unknown }> =
-            new Map();
-
-          for (let i = 0; i < node.children.length; i++) {
-            const child = node.children[i];
-            const start = fullText.length;
-
-            if (child.type === 'text') {
-              fullText += child.value;
-            } else if (child.type === 'emphasis') {
-              const emphasisText = child.children
-                .map((c: unknown) => (c as { value?: string }).value || '')
-                .join('');
-              fullText += `_${emphasisText}_`;
-            } else if (child.type === 'strong') {
-              const strongText = child.children
-                .map((c: unknown) => (c as { value?: string }).value || '')
-                .join('');
-              fullText += `__${strongText}__`;
-            } else if (child.type === 'link') {
-              // Handle links - reconstruct markdown syntax [text](url)
-              const linkText = child.children
-                .map((c: unknown) => (c as { value?: string }).value || '')
-                .join('');
-              const url = child.url || '';
-              fullText += `[${linkText}](${url})`;
-            } else if (child.type === 'inlineCode') {
-              // Handle inline code - reconstruct markdown syntax `code`
-              fullText += `\`${child.value || ''}\``;
-            } else {
-              // For other node types, try to extract text or use placeholder
-              fullText += (child as { value?: string }).value || '';
-            }
-
-            const end = fullText.length;
-            childrenMap.set(i, { start, end, child });
-          }
-
-          const lines = fullText.split('\n');
-          const hasLegalHeaders = lines.some(line => LEGAL_HEADER_PATTERN.test(line));
-
-          if (hasLegalHeaders) {
-            const newNodes: Array<Heading | Paragraph> = [];
-            const nonHeaderLines: string[] = [];
-
-            // Process each line
-            for (const line of lines) {
-              const match = line.match(LEGAL_HEADER_PATTERN);
-
-              if (match) {
-                // If we have accumulated non-header lines, create a paragraph for them
-                if (nonHeaderLines.length > 0) {
-                  newNodes.push({
-                    type: 'paragraph',
-                    children: [
-                      {
-                        type: 'text',
-                        value: nonHeaderLines.join('\n'),
-                      },
-                    ],
-                  });
-                  nonHeaderLines.length = 0;
-                }
-
-                const [, levelPattern, headerText] = match;
-                const level = getHeadingLevel(levelPattern);
-
-                if (debug) {
-                  logger.debug(
-                    `Converting complex "${line.substring(0, 50)}..." to level ${level} heading`
-                  );
-                }
-
-                // For complex headers, we already have the formatted text with markdown syntax
-                // Parse it again to get proper AST nodes
-                const headingNode: Heading = {
-                  type: 'heading',
-                  depth: level as 1 | 2 | 3 | 4 | 5 | 6,
-                  children: parseMarkdownInlineFormatting(headerText.trim()),
-                };
-                // Mark this as a legal header using data attribute
-                (headingNode as unknown as { data: Record<string, unknown> }).data = {
-                  isLegalHeader: true,
-                };
-                newNodes.push(headingNode);
-
-                convertedCount++;
-              } else {
-                // Not a legal header, accumulate for paragraph
-                nonHeaderLines.push(line);
-              }
-            }
-
-            // Handle any remaining non-header lines
-            if (nonHeaderLines.length > 0) {
-              newNodes.push({
-                type: 'paragraph',
-                children: [
-                  {
-                    type: 'text',
-                    value: nonHeaderLines.join('\n'),
-                  },
-                ],
-              });
-            }
-
-            // Store replacement info
-            if (newNodes.length > 0) {
-              nodesToReplace.push({ parent, index, newNodes });
-            }
-          }
-        }
-      } else {
-        // Handle regular single-line legal headers
-        if (debug) {
-          const firstChildText =
-            node.children[0]?.type === 'text' ? node.children[0].value : '<non-text>';
-          logger.debug(`Single-line paragraph: "${firstChildText}"`);
-        }
-        const headerInfo = isLegalHeader(node);
-
-        if (headerInfo && parent && typeof index === 'number') {
-          if (debug) {
-            const firstChildText = node.children[0].type === 'text' ? node.children[0].value : '';
-            logger.debug(
-              `Converting "${firstChildText.substring(0, 50)}..." to level ${headerInfo.level} heading`
-            );
-          }
-
-          // Replace the paragraph with a heading
-          const heading = convertToHeading(node, headerInfo.level, headerInfo.text);
-          nodesToReplace.push({ parent, index, newNodes: [heading] });
-
-          convertedCount++;
-        }
-      }
-    });
-
-    // Apply replacements in reverse order to maintain correct indices
-    for (let i = nodesToReplace.length - 1; i >= 0; i--) {
-      const { parent, index, newNodes } = nodesToReplace[i];
-      parent.children.splice(index, 1, ...newNodes);
-    }
-
-    if (debug) {
-      logger.debug(`Converted ${convertedCount} legal headers`);
-    }
-  };
+/** Recognises the legal headers of a document. */
+const remarkLegalHeadersParser: Plugin<[], Root> = () => tree => {
+  visit(tree, 'paragraph', (node: Paragraph, index, parent) => {
+    const blocks = splitParagraph(node);
+    if (!blocks) return;
+    parent!.children.splice(index!, 1, ...blocks);
+    return [SKIP, index! + blocks.length];
+  });
 };
 
-/**
- * Parse inline markdown formatting (bold, italic) within text
- *
- * Converts markdown syntax to AST nodes:
- * - `_text_` → emphasis
- * - `__text__` → strong
- * - `*text*` → emphasis
- * - `**text**` → strong
- *
- * **Issue #139 Fix**: Excludes template fields `{{...}}` from formatting.
- *
- * **Problem**: When legal headers contain template fields with underscores
- * (e.g., `ll. Party {{counterparty.legal_name}}`), the underscore would be
- * interpreted as an emphasis delimiter, resulting in incorrect AST nodes.
- *
- * **Solution**: Detect all `{{...}}` regions and skip emphasis/strong parsing
- * within those regions. Template fields are expanded later by remarkTemplateFields.
- *
- * @see https://github.com/petalo/legal-markdown-js/issues/139
- * @see src/plugins/remark/template-fields.ts - Handles template field expansion
- * @see src/extensions/remark/legal-markdown-processor.ts - escapeTemplateUnderscores()
- *
- * @param text - Header text that may contain markdown formatting and template fields
- * @returns Array of AST nodes (text, emphasis, strong, inlineCode)
- */
-function parseMarkdownInlineFormatting(text: string): import('mdast').PhrasingContent[] {
-  const children: import('mdast').PhrasingContent[] = [];
+/** The headers of a paragraph and what is around them, or undefined without headers. */
+function splitParagraph({ children }: Paragraph): (Heading | Paragraph)[] | undefined {
+  if (headerLevel(children) === 0 && !hasNextHeader(children)) return undefined;
 
-  // Find all template field regions {{...}} to exclude from formatting
-  // These will be processed later by remarkTemplateFields
-  const templateFieldRanges: Array<{ start: number; end: number }> = [];
-  const templateFieldRegex = /\{\{[^}]+\}\}/g;
-  let templateMatch;
-  while ((templateMatch = templateFieldRegex.exec(text)) !== null) {
-    templateFieldRanges.push({
-      start: templateMatch.index,
-      end: templateMatch.index + templateMatch[0].length,
-    });
-  }
-
-  // Helper function to check if a position overlaps with any template field
-  const isInsideTemplateField = (start: number, end: number): boolean => {
-    return templateFieldRanges.some(
-      range =>
-        // Match starts inside range
-        (start >= range.start && start < range.end) ||
-        // Match ends inside range
-        (end > range.start && end <= range.end) ||
-        // Match completely encompasses range
-        (start <= range.start && end >= range.end)
-    );
+  const blocks: (Heading | Paragraph)[] = [];
+  let hasHeaders = false;
+  let pending: PhrasingContent[] = [];
+  const endParagraph = (): void => {
+    const nodes = trimLine(pending);
+    if (nodes.length > 0) blocks.push({ type: 'paragraph', children: nodes });
+    pending = [];
   };
 
-  // Patterns for markdown formatting (order matters - longer patterns first)
-  const patterns = [
-    { regex: /\[([^\]]+)\]\([^)]+\)/g, type: 'link' }, // [text](url) - extract just the text
-    { regex: /`([^`]+)`/g, type: 'inlineCode' }, // `code`
-    { regex: /\*\*(.+?)\*\*/g, type: 'strong' }, // **bold**
-    { regex: /__(.+?)__/g, type: 'strong' }, // __bold__
-    { regex: /\*(.+?)\*/g, type: 'emphasis' }, // *italic*
-    { regex: /_(.+?)_/g, type: 'emphasis' }, // _italic_
-  ];
-
-  // Find all matches for all patterns
-  const allMatches: Array<{ start: number; end: number; type: string; content: string }> = [];
-
-  for (const pattern of patterns) {
-    let match;
-    while ((match = pattern.regex.exec(text)) !== null) {
-      const matchStart = match.index;
-      const matchEnd = match.index + match[0].length;
-
-      // Skip matches that are inside template fields {{...}}
-      if (isInsideTemplateField(matchStart, matchEnd)) {
-        continue;
-      }
-
-      allMatches.push({
-        start: matchStart,
-        end: matchEnd,
-        type: pattern.type,
-        content: match[1],
-      });
-    }
-  }
-
-  // Sort matches by position
-  allMatches.sort((a, b) => a.start - b.start);
-
-  // Remove overlapping matches (keep the first one)
-  const validMatches = [];
-  let lastEnd = 0;
-  for (const match of allMatches) {
-    if (match.start >= lastEnd) {
-      validMatches.push(match);
-      lastEnd = match.end;
-    }
-  }
-
-  // Build the children array
-  let pos = 0;
-  for (const match of validMatches) {
-    // Add text before the match
-    if (pos < match.start) {
-      const beforeText = text.slice(pos, match.start);
-      if (beforeText) {
-        children.push({
-          type: 'text',
-          value: beforeText,
-        });
-      }
-    }
-
-    // Add the formatted node
-    if (match.type === 'inlineCode') {
-      // Inline code nodes have a value property, not children
-      children.push({
-        type: 'inlineCode',
-        value: match.content,
-      });
-    } else if (match.type === 'link') {
-      // For links, we only want the text content in headers (no actual link)
-      children.push({
-        type: 'text',
-        value: match.content,
-      });
+  let cut: Cut = { before: [], after: children };
+  while (cut.after) {
+    const level = headerLevel(cut.after, cut.isInside);
+    cut = cutLine(cut.after, level > 0);
+    if (level === 0) {
+      cut.before.forEach(node => addNode(pending, node));
     } else {
-      // For emphasis and strong, use children structure
-      children.push({
-        type: match.type,
-        children: [
-          {
-            type: 'text',
-            value: match.content,
-          },
-        ],
-      } as unknown as import('mdast').PhrasingContent);
-    }
-
-    pos = match.end;
-  }
-
-  // Add remaining text
-  if (pos < text.length) {
-    const remainingText = text.slice(pos);
-    if (remainingText) {
-      children.push({
-        type: 'text',
-        value: remainingText,
-      });
+      endParagraph();
+      blocks.push(header(level, cut.before));
+      hasHeaders = true;
     }
   }
+  endParagraph();
+  return hasHeaders ? blocks : undefined;
+}
 
-  // If no formatting was found, return simple text node
-  if (children.length === 0) {
-    return [
-      {
-        type: 'text',
-        value: text,
-      },
-    ];
+/** The content of a node that can be cut in two, such as emphasis or a link. */
+function contentOf(node: PhrasingContent | undefined): PhrasingContent[] | undefined {
+  return node && 'children' in node ? node.children : undefined;
+}
+
+/** Whether there may be a header after the first line of some nodes. */
+function hasNextHeader(nodes: PhrasingContent[]): boolean {
+  return nodes.some((node, index) => {
+    if (node.type === 'text') {
+      return (
+        NEXT_LINE_MARKER.test(node.value) ||
+        (nodes[index - 1]?.type === 'break' && MARKER.test(node.value))
+      );
+    }
+    return hasNextHeader(contentOf(node) ?? []);
+  });
+}
+
+/**
+ * The level of the header that some nodes start with, or 0. Its marker is not inside
+ * emphasis or a link, unless they come from the line before (`isInside`).
+ */
+function headerLevel(nodes: PhrasingContent[], isInside = false): number {
+  const [first, second] = nodes;
+  const inside = isInside && contentOf(first);
+  if (inside) return headerLevel(inside, true);
+  if (first?.type !== 'text') return 0;
+  const match = MARKER.exec(first.value);
+  if (!match) return 0;
+  const [title] = first.value.slice(match[0].length).split('\n', 1);
+  const isOnlyMarker = first.value.length === match[0].length;
+  const hasTitle = title.trim() !== '' || (isOnlyMarker && second && second.type !== 'break');
+  return hasTitle ? match[1].length : 0;
+}
+
+function header(level: number, line: PhrasingContent[]): Heading | Paragraph {
+  const children = trimLine(withoutMarker(line)).map(inOneLine);
+  const data: LegalHeaderNode['data'] = {
+    legalHeader: { level, prefix: '' },
+    hProperties: { className: [`legal-header-level-${level}`] },
+  };
+  return level <= MAX_HEADING_LEVEL
+    ? { type: 'heading', depth: level as Heading['depth'], children, data }
+    : { type: 'paragraph', children, data };
+}
+
+function withoutMarker([first, ...others]: PhrasingContent[]): PhrasingContent[] {
+  const content = contentOf(first);
+  if (content) return [withContent(first, withoutMarker(content)), ...others];
+  const text = first as EscapedText;
+  return [keepText(text, MARKER.exec(text.value)![0].length), ...others];
+}
+
+function withContent(node: PhrasingContent, children: PhrasingContent[]): PhrasingContent {
+  return { ...node, children } as PhrasingContent;
+}
+
+/**
+ * Cuts some nodes where a line ends.
+ *
+ * The end of a header is wherever its line ends, also inside emphasis or a link, and
+ * it goes away. Any other line keeps its end, and a node of it that goes on in the
+ * next one is cut only if that one is a header: the rest of the text stays as it was.
+ */
+function cutLine(nodes: PhrasingContent[], isHeader: boolean): Cut {
+  for (const [index, node] of nodes.entries()) {
+    const before = nodes.slice(0, index);
+    const after = nodes.slice(index + 1);
+    if (node.type === 'break') return { before: isHeader ? before : [...before, node], after };
+    if (node.type === 'text') {
+      const end = node.value.indexOf('\n');
+      if (end < 0) continue;
+      const line = sliceText(node, 0, isHeader ? end : end + 1);
+      return { before: [...before, line], after: [sliceText(node, end + 1), ...after] };
+    }
+    const content = contentOf(node);
+    if (!content || !(isHeader || hasNextHeader(content))) continue;
+    const inside = isHeader ? cutLine(content, true) : cutBeforeHeader(content);
+    if (!inside.after) continue;
+    // A tracked stretch that starts before the node, or ends after it, does so once
+    const part = (children: PhrasingContent[], limit: 'spanBefore' | 'spanAfter') =>
+      children.length > 0
+        ? [{ ...withContent(node, children), data: { ...node.data, [limit]: undefined } }]
+        : [];
+    return {
+      before: [...before, ...part(inside.before, 'spanAfter')] as PhrasingContent[],
+      after: [...part(inside.after, 'spanBefore'), ...after] as PhrasingContent[],
+      isInside: inside.after.length > 0,
+    };
   }
+  return { before: nodes };
+}
 
-  return children;
+/** Cuts the content of a node where the first header of it starts, if there is one. */
+function cutBeforeHeader(nodes: PhrasingContent[]): Cut {
+  const before: PhrasingContent[] = [];
+  let cut: Cut = { before: [], after: nodes };
+  while (cut.after) {
+    cut = cutLine(cut.after, false);
+    cut.before.forEach(node => addNode(before, node));
+    if (cut.after && headerLevel(cut.after, cut.isInside) > 0) {
+      return { before: trimLine(before), after: cut.after };
+    }
+  }
+  return { before: nodes };
+}
+
+/** A tag of the document may have line breaks, and a header may not. */
+function inOneLine(node: PhrasingContent): PhrasingContent {
+  if (node.type === 'html') {
+    const fold = (text: string): string => text.replace(/\s*\n\s*/g, ' ');
+    const { marks } = (node as TrackedHtml).data ?? {};
+    const folded = marks?.map(mark => ({ ...mark, at: fold(node.value.slice(0, mark.at)).length }));
+    return { ...node, value: fold(node.value), data: { ...node.data, marks: folded } as never };
+  }
+  const content = contentOf(node);
+  return content ? withContent(node, content.map(inOneLine)) : node;
+}
+
+/** Adds a node to others, and a text to the one before it. */
+function addNode(nodes: PhrasingContent[], node: PhrasingContent): void {
+  const last = nodes[nodes.length - 1];
+  if (node.type !== 'text') nodes.push(node);
+  else if (last?.type === 'text') appendText(last, node);
+  else nodes.push(sliceText(node, 0));
+}
+
+/** Nodes without the blanks and line breaks at their ends. */
+function trimLine(nodes: PhrasingContent[]): PhrasingContent[] {
+  const trimmed = [...nodes];
+  if (trimmed[trimmed.length - 1]?.type === 'break') trimmed.pop();
+  return trimTexts(trimmed);
 }
 
 export default remarkLegalHeadersParser;
 export { remarkLegalHeadersParser };
-
-// Exported for testing - not part of public API
-export {
-  isLegalHeader as _isLegalHeader,
-  convertToHeading as _convertToHeading,
-  parseMarkdownInlineFormatting as _parseMarkdownInlineFormatting,
-};

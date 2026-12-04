@@ -36,17 +36,17 @@ signature_required: true
 witnesses_required: true
 notarization_required: true
 level-one: 'ARTICLE %n.'
-level-two: 'Section %n.%s'
-level-three: 'Subsection %n.%s.%t'
+level-two: 'Section %l1.%l2'
+level-three: 'Subsection %l1.%l2.%l3'
 level-four: 'Paragraph (%n)'
-level-five: 'Subparagraph (%n.%s)'
+level-five: 'Subparagraph (%l4.%l5)'
 meta-json-output: 'output/enterprise-contract-metadata.json'
 meta-yaml-output: 'output/enterprise-contract-metadata.yaml'
 ---
 
 l. {{title}}
 
-**Contract Number:** ENT-{{version}}-{{@year}}  
+**Contract Number:** ENT-{{version}}  
 **Document Type:** {{document_type}}  
 **Contract Value:** {{formatCurrency contract_value project.currency}}  
 **Effective:** {{effective_date}} - {{expiration_date}}
@@ -56,8 +56,9 @@ l. {{title}}
 ## Executive Summary
 
 This {{document_type}} establishes the framework for {{project.name}}, a
-{{project.duration}} engagement valued at **{{formatCurrency project.budget project.currency}}**
-between {{parties.provider.name}} and {{parties.client.name}}.
+{{project.duration}} engagement valued at
+**{{formatCurrency project.budget project.currency}}** between
+{{parties.provider.name}} and {{parties.client.name}}.
 
 ### Key Contract Parameters
 
@@ -74,14 +75,17 @@ between {{parties.provider.name}} and {{parties.client.name}}.
 
 l. Engagement Overview
 
-ll. Project Scope The **{{project.name}}** encompasses {{project.description}}
-to be delivered over {{project.phases}} phases from {{project.start_date}} to
+ll. Project Scope
+
+The **{{project.name}}** encompasses {{project.description}} to be delivered
+over {{project.phases}} phases from {{project.start_date}} to
 {{project.end_date}}.
 
 ll. Financial Framework
 
 - **Total Contract Value:** {{formatCurrency contract_value project.currency}}
-- **Project Budget:** {{formatCurrency project.budget project.currency}} {{project.currency}}
+- **Project Budget:** {{formatCurrency project.budget project.currency}}
+  {{project.currency}}
 - **Payment Schedule:** Milestone-based with {{payment_terms}} terms
 
 ---
@@ -119,8 +123,7 @@ The service provider must maintain:
 - **Availability:** {{service_levels.availability.uptime_guarantee}}% uptime
 - **Response Time:** {{service_levels.performance.response_time_target}} average
   API response
-- **Support:** {{support.hours}} coverage in
-  {{support.languages}}
+- **Support:** {{support.hours}} coverage in {{support.languages}}
 
 ll. Enterprise Governance
 
@@ -133,13 +136,19 @@ ll. Enterprise Governance
 
 l. Financial Terms and Conditions
 
-ll. Contract Value Structure The total contract value of
+ll. Contract Value Structure
+
+The total contract value of
 **{{formatCurrency contract_value project.currency}}** is allocated as follows:
 
-- **Development:** {{formatCurrency (multiply project.budget 0.7) project.currency}} (70%)
-- **Testing & QA:** {{formatCurrency (multiply project.budget 0.15) project.currency}} (15%)
-- **Project Management:** {{formatCurrency (multiply project.budget 0.10) project.currency}} (10%)
-- **Risk Contingency:** {{formatCurrency (multiply project.budget 0.05) project.currency}} (5%)
+- **Development:**
+  {{formatCurrency (multiply project.budget 0.7) project.currency}} (70%)
+- **Testing & QA:**
+  {{formatCurrency (multiply project.budget 0.15) project.currency}} (15%)
+- **Project Management:**
+  {{formatCurrency (multiply project.budget 0.10) project.currency}} (10%)
+- **Risk Contingency:**
+  {{formatCurrency (multiply project.budget 0.05) project.currency}} (5%)
 
 ll. Payment Terms
 
@@ -157,10 +166,14 @@ ll. Liability and Insurance
 
 l. Legal Framework
 
-ll. Governing Law and Jurisdiction This agreement is governed by
-**{{governing_law}}** and subject to exclusive jurisdiction of New York courts.
+ll. Governing Law and Jurisdiction
 
-ll. Dispute Resolution Progressive dispute resolution:
+This agreement is governed by **{{governing_law}}** and subject to exclusive
+jurisdiction of New York courts.
+
+ll. Dispute Resolution
+
+Progressive dispute resolution:
 
 1. Direct negotiation (30 days)
 2. Mediation (60 days)
@@ -180,36 +193,36 @@ l. Contract Execution
 
 **PROVIDER:** {{parties.provider.name}} {{parties.provider.address}}
 
-By: ****************\_****************  
+By: **\*\***\*\*\*\***\*\***\_**\*\***\*\*\*\***\*\***  
 Name: [Name]  
 Title: Chief Executive Officer  
-Date: ******\_\_\_******
+Date: **\*\***\_\_\_**\*\***
 
 {{#if witnesses_required}} **WITNESS:** Signature:
-****************\_****************  
+**\*\***\*\*\*\***\*\***\_**\*\***\*\*\*\***\*\***  
 Name: [Witness Name]  
-Date: ******\_\_\_****** {{/if}}
+Date: **\*\***\_\_\_**\*\*** {{/if}}
 
 **CLIENT:** {{parties.client.name}} {{address.headquarters.street}}
 {{address.headquarters.city}}, {{address.headquarters.state}}
 {{address.headquarters.zip}}
 
-By: ****************\_****************  
+By: **\*\***\*\*\*\***\*\***\_**\*\***\*\*\*\***\*\***  
 Name: {{contact.legal.name}}  
 Title: {{contact.legal.title}}  
-Date: ******\_\_\_******
+Date: **\*\***\_\_\_**\*\***
 
 {{#if witnesses_required}} **WITNESS:** Signature:
-****************\_****************  
+**\*\***\*\*\*\***\*\***\_**\*\***\*\*\*\***\*\***  
 Name: [Witness Name]  
-Date: ******\_\_\_****** {{/if}}
+Date: **\*\***\_\_\_**\*\*** {{/if}}
 
 {{#if notarization_required}} ll. Notarization
 
 **State of New York**  
 **County of New York**
 
-On this **\_** day of ****\_****, 2024, before me personally appeared the
+On this **\_** day of \***\*\_\*\***, 2024, before me personally appeared the
 above-named individuals who proved to me on the basis of satisfactory evidence
 to be the persons whose names are subscribed to the within instrument and
 acknowledged to me that they executed the same in their authorized capacities.
@@ -217,7 +230,7 @@ acknowledged to me that they executed the same in their authorized capacities.
 ---
 
 Notary Public  
-My Commission Expires: ****\_\_\_**** {{/if}}
+My Commission Expires: \***\*\_\_\_\*\*** {{/if}}
 
 {{/if}}
 
@@ -244,15 +257,15 @@ _(See imported standard-terms.md component)_
 ---
 
 _This {{document_type}} demonstrates advanced frontmatter merging with
-enterprise-grade complexity. Generated on {{@today}} with {{@word_count}} words.
-Security classification: {{security_classification}}._
+enterprise-grade complexity. Generated on {{@today}}. Security classification:
+{{security_classification}}._
 
 **Merged Metadata Summary:**
 
 - **Governing Law:** {{governing_law}} _(enterprise preference overrides
   standard)_
-- **Liability Cap:** {{formatCurrency liability_cap project.currency}} _(enterprise-level
-  protection)_
+- **Liability Cap:** {{formatCurrency liability_cap project.currency}}
+  _(enterprise-level protection)_
 - **Payment Terms:** {{payment_terms}} _(accelerated for enterprise)_
 - **Service Level:** {{service_levels.availability.uptime_guarantee}}%
   availability guarantee

@@ -1,120 +1,90 @@
 # Core System Architecture
 
-- [High-Level System View](#high-level-system-view)
-- [Pipeline Modules](#pipeline-modules)
-- [Remark Plugin Layer](#remark-plugin-layer)
-- [Helper & Legacy Processors](#helper--legacy-processors)
-- [Shared Utilities](#shared-utilities)
-
 ## High-Level System View
 
-The core system orchestrates input sources (CLI, web, API) through the shared
-three-phase pipeline and remark stack.
-
 ```mermaid
-graph LR
-    subgraph Inputs
-        CLI[CLI]
-        INTERACTIVE[Interactive CLI]
-        WEB[Web Interface]
-        API[Programmatic API]
-    end
-
-    subgraph Core
-        P1[Phase 1\nContext Builder]
-        P2[Phase 2\nRemark Processor]
-        P3[Phase 3\nFormat Generator]
-    end
-
-    subgraph Outputs
-        MD[Processed Markdown]
-        HTML[HTML]
-        PDF[PDF]
-        META[Metadata Exports]
-    end
-
-    CLI --> P1
-    INTERACTIVE --> P1
-    WEB --> P1
-    API --> P1
-
-    P1 --> P2 --> P3
-
-    P3 --> MD
-    P3 --> HTML
-    P3 --> PDF
-    P3 --> META
+flowchart LR
+    CLI[CLI and interactive UI] --> RO[resolveOptions]
+    LIB[Library wrappers: generateHtml, generatePdf, generateDocx] --> RO
+    RO --> PROC[processLegalMarkdown]
+    PROC --> RES[LegalMarkdownProcessorResult]
+    RES --> FG[generateAllFormats]
+    FG --> HTML[html-body: HTML from the tree]
+    HTML --> PDF[PDF connectors]
+    HTML --> DOCX[DOCX generator]
+    RES --> MD[Markdown]
+    RES --> META[Metadata export]
+    WEB[Browser bundle] --> PROC
+    WEB --> HTML
 ```
 
-Each entry point builds a `ProcessingContext`, executes the remark pipeline
-once, then hands the cached AST to format generators. This design keeps
-behaviour consistent and avoids repeated AST work.
+`processLegalMarkdown` is the one entry to the pipeline. The CLI (file and stdin), the interactive UI, the library wrappers and the browser bundle all call it, after deciding their options in `resolveOptions`.
 
-## Pipeline Modules
+## Module Map
 
-Located in `src/core/pipeline/`:
+| Directory                | Holds                                                                                    |
+| ------------------------ | ---------------------------------------------------------------------------------------- |
+| `src/core/imports/`      | `assembleDocument`: imports, front matter merge, source map                              |
+| `src/core/parsers/`      | The YAML parser (`yaml-parser.ts`) and the `force_commands` parser                       |
+| `src/core/options/`      | `resolveOptions`, the one place where the options of a run are decided                   |
+| `src/core/pipeline/`     | Masking, clause scanner, value table, `renderValue`, Markdown syntax, HTML body, formats |
+| `src/core/dates/`        | `CalendarDate`: a day with no time zone, used for every date of a document               |
+| `src/core/utils/`        | Front matter merge, Markdown scan, object flattening, reserved fields                    |
+| `src/core/exporters/`    | Metadata export (YAML, JSON)                                                             |
+| `src/extensions/remark/` | `processLegalMarkdown`, the function that runs the nine steps                            |
+| `src/extensions/`        | Handlebars engine and template renderer, helpers, tracking, generators                   |
+| `src/plugins/remark/`    | The remark plugins and the nodes they add to the tree                                    |
+| `src/cli/`               | Commander entry, `CliService`, interactive UI, playground server                         |
+| `src/config/`            | Configuration schema, loading and runtime copy                                           |
+| `src/utils/`             | Path confinement, output guard, private temporary directories, package resources, logger |
+| `src/errors/`            | The typed errors; each has a `code`                                                      |
+| `src/web/`               | The React playground that uses the browser bundle                                        |
 
-- `context-builder.ts` - Phase 1 implementation (`buildProcessingContext`,
-  `mergeMetadata`, `validateProcessingContext`)
-- `format-generator.ts` - Phase 3 helpers (`generateAllFormats`,
-  `processAndGenerateFormats`) plus HTML/PDF/Markdown/metadata orchestration
-- `index.ts` - Re-exports pipeline primitives for `src/cli`, integrations and
-  future API wrappers
+The package entry is `src/index.ts`. It re-exports the modules above and adds `generateHtml`, `generatePdf`, `generateDocx` and their `*Versions` variants.
 
-The pipeline depends on:
+## The Options Resolver
 
-- `src/core/parsers/*` for YAML and force-command parsing
-- `src/extensions/remark/legal-markdown-processor.ts` for Phase 2 execution
-- `src/extensions/generators/*` for HTML/PDF rendering
-- `src/utils/*` for file operations, logging and archive helpers
+`src/core/options/resolve-options.ts` decides the options of a run. The command line, the interactive UI, the library wrappers and `processLegalMarkdown` itself all call `resolveOptions`; nobody merges options by hand. Precedence, highest first:
 
-## Remark Plugin Layer
+1. `force_commands` of the document, where they are honoured
+2. what the caller gives: command-line flags, UI answers, library options
+3. the configuration: global file, then project file, then environment
+4. the built-in defaults
 
-Remark functionality resides under `src/plugins/remark/` and is documented in
-`docs/architecture/04_remark_integration.md`. Key elements:
+Two exceptions favour the command line: an output path given there wins over the `--output-name` of `force_commands`, and a document cannot turn on the export of its metadata. When a document replaces an option the caller gave, `resolveOptions` returns one message for it, and the caller logs it as a warning.
 
-- Plugin implementations (`imports.ts`, `mixins.ts`, `template-fields.ts`,
-  `headers.ts`, `legal-headers-parser.ts`, `field-tracking.ts`, `clauses.ts`,
-  `dates.ts`, etc.) operate on the mdast tree
-- `plugin-metadata-registry.ts` and `plugin-order-validator.ts` define and
-  enforce execution order constraints
-- `types.ts` exposes metadata and validator interfaces used by both the remark
-  processor and tests
-
-Phase 2 (`processLegalMarkdownWithRemark`) wires these pieces together and emits
-`LegalMarkdownProcessorResult` objects consumed by Phase 3.
-
-## Helper & Legacy Processors
-
-The repo still ships helper modules originally designed for Ruby parity:
-
-- `src/core/helpers/*` - Date, number and string helpers accessible from
-  template fields
-- `src/core/processors/*` - Legacy processors kept for migration compatibility;
-  the three-phase pipeline now supersedes them but selected utilities remain
-  reusable (e.g. clause evaluation logic shared by the remark plugin)
-- `src/core/exporters/metadata-exporter.ts` - Utility for metadata serialization
-
-A full inventory and retirement plan lives in
-`plans/2026-03-03-phase2-phase3-span-refactor-plan.md`.
+The CLI and the UI honour `force_commands`. The library does it only when the caller passes `honorForceCommands`; the wrappers never let the document choose the format.
 
 ## Shared Utilities
 
-Supporting modules include:
+### Path confinement
 
-- `src/utils/logger.ts`, `src/utils/archive-manager.ts`, `src/utils/index.ts`
-  for logging, archiving and file helpers
-- `src/core/utils/template-variable-replacer.ts` - resolves
-  `{{ variable.path }}` placeholders against metadata objects (simple dot-path
-  traversal)
-- `src/constants/index.ts` for resolved paths shared by CLI/web builds
-- `src/types/index.ts` defining `LegalMarkdownOptions`, `ProcessingResult` and
-  related interfaces consumed across the stack
-- `src/config/index.ts` - cosmiconfig-based project config loader; merges
-  `.legalmdrc` / `legal-markdown.config.*` with env-var overrides
-- `src/extensions/tracking/field-span.ts` - `fieldSpan(name, content, kind)`
-  helper that produces compound CSS class spans used by the field-tracking
-  plugin
+`src/utils/path-confinement.ts` is the one module that decides whether a path named by a document may be reached. A document may reach files under its own directory and under the roots in `paths.imports` (or `--import-root`). `assembleDocument`, the stylesheet of `force_commands`, local DOCX images and `meta-*-output` files all go through `resolveWithinRoots`. Paths are compared by what they resolve to: symbolic links are followed, also for a file that does not exist yet. Paths the user types on the command line, or that the caller of the library passes, are not document paths and are not confined. See `13_security.md`.
 
-These utilities are imported by both CLI services and the pipeline to keep
-behaviour uniform regardless of hosting environment.
+### Output guard
+
+`src/utils/output-guard.ts` stops a run from writing over its own input. `assertOutputsAreNotInput` compares by file identity, so a symbolic link or a hard link to the input counts as the input. It runs before any file is written or directory created.
+
+### Package resources
+
+`src/utils/package-resources.ts` gives the default and highlight stylesheets and the package version. They are embedded at build time into `src/generated/package-assets.ts` by `scripts/generate-package-assets.cjs`, so the lookup is the same in the npm package, in the sources and in the compiled binary, and never depends on the current working directory.
+
+### Private temporary directories
+
+`src/utils/private-temp-dir.ts` gives a PDF render a directory of its own. See `13_security.md`.
+
+### Errors and logging
+
+`src/errors/index.ts` defines `LegalMarkdownError` and its subclasses; `processLegalMarkdown` throws only these (an unknown error is wrapped in `ProcessingError`). `src/utils/logger.ts` is the logger; `debug` turns on its debug level.
+
+## Where Each Concern Lives
+
+| Concern                         | One owner                                            |
+| ------------------------------- | ---------------------------------------------------- |
+| Options of a run                | `resolveOptions`                                     |
+| Paths a document may reach      | `resolveWithinRoots` in `path-confinement.ts`        |
+| How a value is printed          | `renderValue` in `src/core/pipeline/render-value.ts` |
+| The numbering of a legal header | `remarkHeaderNumbers`, in `data.legalHeader.prefix`  |
+| HTML of a document              | `renderHtmlBody` in `src/core/pipeline/html-body.ts` |
+| Stylesheets and package version | `package-resources.ts`                               |
+| Temporary files of a render     | `private-temp-dir.ts`                                |

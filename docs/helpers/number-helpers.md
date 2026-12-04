@@ -2,451 +2,257 @@
 
 Helpers for formatting currency, percentages, and numbers in legal documents.
 
-## Table of Contents
+Every example on this page is run by the test suite
+(`tests/integration/docs-number-helpers.integration.test.ts`): each line in an
+`Examples` block must print the matching line of the `Output` block below it.
 
-- [`formatCurrency`](#formatcurrency) - Format with currency symbol
-- [`formatDollar`](#formatdollar) - Format as US dollars
-- [`formatEuro`](#formateuro) - Format as Euros
-- [`formatPound`](#formatpound) - Format as British Pounds
-- [`formatInteger`](#formatinteger) - Format with thousand separators
-- [`formatPercent`](#formatpercent) - Format as percentage
-- [`numberToWords`](#numbertowords) - Convert numbers to words
-- [`round`](#round) - Round to decimal places
-- [`ordinal`](#ordinal) - Ordinal suffix (1st, 2nd, 3rd...)
+## Decimals
+
+Helpers that take a `decimals` argument round to that many places. Without the
+argument they use their documented default (2 for currency and percent;
+`round` defaults to 0). Nothing rounds beyond what you ask for
+or what the default says.
+
+All helpers share one rounding rule: a half rounds away from zero on the
+value as written, so `26250.105` gives `26250.11`, `-26250.105` gives
+`-26250.11` and `1.005` at 2 decimals gives `1.01`. `formatInteger` does not
+round: it drops the decimal part.
+
+## Numbers written as text
+
+A number can arrive as text (`"1,234.56"`). The helpers do not guess:
+
+- `"1,234.56"`, `"1.234,56"`, `"1,234,567"` and `"1234.5"` have one reading and
+  are accepted.
+- `"1.500"` and `"1,500"` could be 1500 or 1.5. Without a declared format they
+  are a template error (exit code 6), and the message names the value.
+- Declare the format with `inputFormat="en"` (`1,234.56`) or `inputFormat="eu"`
+  (`1.234,56`). `inputFormat` works on every helper on this page that reads a
+  number.
 
 ---
 
 ## `formatCurrency`
 
-Formats a number as currency with symbol and proper decimal places.
-
-### Syntax
+Formats a number as currency.
 
 ```handlebars
-{{formatCurrency amount currency decimals}}
+{{formatCurrency amount currency decimals locale inputFormat="eu"}}
 ```
 
-### Parameters
+- **`amount`** - number or text
+- **`currency`** - `"USD"`, `"EUR"` or `"GBP"` (default `"EUR"`)
+- **`decimals`** - optional, default 2
+- **`locale`** - optional, after `decimals`: the language to write the amount in
+  (`"es"`, `"de"`...)
 
-- **`amount`** (number) - Amount to format
-- **`currency`** (string) - Currency code ("USD", "EUR", "GBP")
-- **`decimals`** (number, optional) - Decimal places (default: 2)
+The amount is written as in the `locale` argument, or else the `locale` of the
+document, or in English.
 
 ### Examples
 
 ```handlebars
-{{formatCurrency price 'USD'}}
-{{formatCurrency total 'EUR'}}
-{{formatCurrency amount 'GBP' 2}}
-{{formatCurrency (multiply price quantity) 'USD'}}
+{{formatCurrency 1234.56 "USD"}}
+{{formatCurrency 1234.56 "EUR"}}
+{{formatCurrency 1234.56 "GBP"}}
+{{formatCurrency 1234.567 "USD" 0}}
+{{formatCurrency 1234.5 "USD" 3}}
+{{formatCurrency "1,234.56" "USD"}}
+{{formatCurrency "1.234,56" "USD"}}
+{{formatCurrency "1.500,00" "USD" 0 inputFormat="eu"}}
 ```
 
 ### Output
 
-```
+```text
 $1,234.56
-€1.234,56
+1,234.56 €
 £1,234.56
-$3,703.68
+$1,235
+$1,234.500
+$1,234.56
+$1,234.56
+$1,500
 ```
 
-### Notes
-
-- Uses locale-appropriate formatting (periods vs commas)
-- Handles negative numbers with proper placement of currency symbol
-- For convenience, use `formatDollar`, `formatEuro`, or `formatPound` shortcuts
+`formatCurrency "1.500" "USD"` is an error: declare `inputFormat`.
 
 ---
 
-## `formatDollar`
+## `formatDollar`, `formatEuro`, `formatPound`
 
-Formats a number as US dollars (shorthand for `formatCurrency` with USD).
-
-### Syntax
-
-```handlebars
-{{formatDollar amount decimals}}
-```
-
-### Parameters
-
-- **`amount`** (number) - Amount to format
-- **`decimals`** (number, optional) - Decimal places (default: 2)
+Shorthands for `formatCurrency` with `USD`, `EUR` and `GBP`, in the same locale
+and with the same rounding. They take the amount, optional `decimals` and
+`inputFormat`.
 
 ### Examples
 
 ```handlebars
-Total:
 {{formatDollar 1234.56}}
-Payment:
-{{formatDollar amount}}
-Subtotal:
-{{formatDollar (multiply price quantity) 2}}
-```
-
-### Output
-
-```
-Total: $1,234.56
-Payment: $5,000.00
-Subtotal: $3,703.68
-```
-
----
-
-## `formatEuro`
-
-Formats a number as Euros.
-
-### Syntax
-
-```handlebars
-{{formatEuro amount decimals}}
-```
-
-### Parameters
-
-- **`amount`** (number) - Amount to format
-- **`decimals`** (number, optional) - Decimal places (default: 2)
-
-### Examples
-
-```handlebars
-Total:
+{{formatDollar 1234.567 0}}
 {{formatEuro 1234.56}}
-VAT:
-{{formatEuro (multiply subtotal 0.21) 2}}
-```
-
-### Output
-
-```
-Total: €1.234,56
-VAT: €259.27
-```
-
-### Notes
-
-- Uses European number formatting (period for thousands, comma for decimals)
-- Symbol placement follows European conventions
-
----
-
-## `formatPound`
-
-Formats a number as British Pounds.
-
-### Syntax
-
-```handlebars
-{{formatPound amount decimals}}
-```
-
-### Parameters
-
-- **`amount`** (number) - Amount to format
-- **`decimals`** (number, optional) - Decimal places (default: 2)
-
-### Examples
-
-```handlebars
-Total:
+{{formatEuro 1234.567 1}}
 {{formatPound 1234.56}}
-Fee:
-{{formatPound legalFee 2}}
+{{formatPound 1234.567 3}}
 ```
 
 ### Output
 
-```
-Total: £1,234.56
-Fee: £500.00
+```text
+$1,234.56
+$1,235
+1,234.56 €
+1,234.6 €
+£1,234.56
+£1,234.567
 ```
 
 ---
 
 ## `formatInteger`
 
-Formats a number as an integer with thousand separators.
-
-### Syntax
+Formats a number as an integer with thousands separators. The decimal part is
+dropped (truncated, not rounded).
 
 ```handlebars
-{{formatInteger number separator}}
+{{formatInteger number separator inputFormat="eu"}}
 ```
-
-### Parameters
-
-- **`number`** (number) - Number to format
-- **`separator`** (string, optional) - Thousands separator (default: ",")
 
 ### Examples
 
 ```handlebars
-Population:
 {{formatInteger 1234567}}
-Count:
-{{formatInteger totalItems}}
-ID:
-{{formatInteger contractId ','}}
+{{formatInteger 1234.99}}
+{{formatInteger 1234567 "."}}
+{{formatInteger 1234567 " "}}
+{{formatInteger "1.500" inputFormat="eu"}}
 ```
 
 ### Output
 
+```text
+1,234,567
+1,234
+1.234.567
+1 234 567
+1,500
 ```
-Population: 1,234,567
-Count: 42,000
-ID: 123,456
-```
-
-### Notes
-
-- Rounds decimals using `Math.round` (1234.56 → 1,235)
-- Use custom separator for different locales
 
 ---
 
 ## `formatPercent`
 
-Formats a number as a percentage.
-
-### Syntax
+Formats a decimal as a percentage (0.15 is 15%).
 
 ```handlebars
 {{formatPercent value decimals}}
 ```
 
-### Parameters
-
-- **`value`** (number) - Value to format (0.15 = 15%)
-- **`decimals`** (number, optional) - Decimal places (default: 2)
-
 ### Examples
 
 ```handlebars
-{{formatPercent 0.15 2}}
+{{formatPercent 0.15}}
 {{formatPercent 0.085 1}}
-{{formatPercent taxRate 2}}
-Tax:
-{{formatPercent vatRate 0}}
+{{formatPercent 0.2149 0}}
+{{formatPercent 1.5}}
 ```
 
 ### Output
 
-```
+```text
 15.00%
 8.5%
-7.50%
-Tax: 21%
+21%
+150.00%
 ```
-
-### Notes
-
-- Input is decimal (0.15 = 15%, not 15 = 15%)
-- Automatically multiplies by 100 and adds % symbol
 
 ---
 
 ## `numberToWords`
 
-Converts a number to its word representation.
-
-### Syntax
-
-```handlebars
-{{numberToWords number}}
-```
-
-### Parameters
-
-- **`number`** (number) - Number to convert
+Converts a number to English words. Decimals read as cents. Supports numbers up
+to 999,999,999,999; larger values print as digits.
 
 ### Examples
 
 ```handlebars
-{{numberToWords 1234}}
-dollars Amount:
-{{titleCase (numberToWords amount)}}
+{{numberToWords 0}}
 {{numberToWords 42}}
-days notice
+{{numberToWords 1500}}
+{{numberToWords 125000.5}}
+{{numberToWords -100}}
 ```
 
 ### Output
 
-```
-One thousand two hundred thirty-four dollars
-Amount: Five Thousand
-Forty-two days notice
+```text
+zero
+forty two
+one thousand five hundred
+one hundred twenty five thousand and fifty cents
+negative one hundred
 ```
 
-### Notes
-
-- Returns lowercase text (use with `titleCase` or `capitalize` for proper
-  casing)
-- Supports numbers up to 999,999,999,999
-- Handles zero, negative numbers
+The result is lowercase; wrap it in `titleCase` or `capitalize` if needed.
 
 ---
 
 ## `round`
 
-Rounds a number to a specified number of decimal places.
-
-### Syntax
-
-```handlebars
-{{round number decimals}}
-```
-
-### Parameters
-
-- **`number`** (number) - Number to round
-- **`decimals`** (number, optional) - Decimal places (default: 0)
+Rounds a number to `decimals` places (default 0).
 
 ### Examples
 
 ```handlebars
 {{round 3.14159 2}}
-{{round price 0}}
-{{round (divide total count) 2}}
+{{round 1234.56}}
+{{round 12.5}}
+{{round (divide 85 2) 1}}
+{{round 26250.105 2}}
+{{round -26250.105 2}}
+{{round 1.005 2}}
 ```
 
 ### Output
 
-```
+```text
 3.14
 1235
-42.33
+13
+42.5
+26250.11
+-26250.11
+1.01
 ```
-
-### Notes
-
-- Uses standard rounding (0.5 rounds up)
-- Decimal places default to 0 (whole number)
 
 ---
 
 ## `ordinal`
 
-Converts a number to its ordinal form. Supports English, Spanish, French,
-German, Portuguese, and Italian locales via the `_XX` suffix convention.
-
-### Syntax
-
-```handlebars
-{{ordinal number}}
-```
+Converts a number to its ordinal form. English by default; Spanish, French,
+German, Portuguese and Italian through the document `locale`, or through a
+`locale` argument: `{{ordinal 1 "fr"}}` prints `1er`.
 
 ### Examples
 
 ```handlebars
-Payment due on the
-{{ordinal payment_day}}
-of each month. # 15 -> "15th" This is the
-{{ordinal edition}}
-edition of the agreement. # 3 -> "3rd"
+{{ordinal 1}}
+{{ordinal 2}}
+{{ordinal 3}}
+{{ordinal 11}}
+{{ordinal 15}}
+{{ordinal 22}}
+{{ordinal 1 "fr"}}
 ```
 
-### Locale support
+### Output
 
-Use the `_XX` locale suffix in format strings for localized ordinals:
-
-```handlebars
-El {{ordinal dia}}º dia del mes. # Spanish: 15 -> "15º"
+```text
+1st
+2nd
+3rd
+11th
+15th
+22nd
+1er
 ```
-
-### Notes
-
-- English: 1st, 2nd, 3rd, 4th, 11th, 12th, 13th, 21st...
-- Spanish: 1º, 2º, 3º...
-- French: 1er, 2e, 3e...
-
----
-
-## Complex Number Examples
-
-### Invoice with Tax Calculation
-
-```handlebars
---- subtotal: 1000 taxRate: 0.21 --- **Subtotal:**
-{{formatDollar subtotal}}
-**Tax ({{formatPercent taxRate 0}}):**
-{{formatDollar (multiply subtotal taxRate)}}
-**Total:**
-{{formatDollar (add subtotal (multiply subtotal taxRate))}}
-**Amount in words:**
-{{titleCase
-  (numberToWords (round (add subtotal (multiply subtotal taxRate)) 0))
-}}
-dollars
-```
-
-**Output:**
-
-```
-Subtotal: $1,000.00
-Tax (21%): $210.00
-Total: $1,210.00
-Amount in words: One Thousand Two Hundred Ten dollars
-```
-
-### Multi-Currency Contract
-
-```handlebars
---- amountUSD: 5000 amountEUR: 4200 amountGBP: 3800 --- Payment may be made in
-any of the following currencies: -
-{{formatDollar amountUSD}}
-(United States Dollars) -
-{{formatEuro amountEUR}}
-(Euros) -
-{{formatPound amountGBP}}
-(British Pounds)
-```
-
-**Output:**
-
-```
-Payment may be made in any of the following currencies:
-- $5,000.00 (United States Dollars)
-- €4.200,00 (Euros)
-- £3,800.00 (British Pounds)
-```
-
-### Pricing Table with Calculations
-
-```handlebars
---- items: - name: "Consulting" rate: 150 hours: 40 - name: "Development" rate:
-120 hours: 80 ---
-
-{{#each items}}
-  - **{{name}}:**
-  {{hours}}
-  hours @
-  {{formatDollar rate}}/hour =
-  {{formatDollar (multiply rate hours)}}
-{{/each}}
-
-**Grand Total:**
-{{formatDollar (add (multiply 150 40) (multiply 120 80))}}
-```
-
-**Output:**
-
-```
-- Consulting: 40 hours @ $150.00/hour = $6,000.00
-- Development: 80 hours @ $120.00/hour = $9,600.00
-
-Grand Total: $15,600.00
-```
-
----
-
-## See Also
-
-- [Mathematical Helpers](math-helpers.md) - For arithmetic operations
-- [Date Helpers](date-helpers.md) - For date formatting
-- [String Helpers](string-helpers.md) - For text manipulation
-
----
-
-[← Back to Helpers](README.md)

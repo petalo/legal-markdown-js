@@ -1,62 +1,30 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+. "$SCRIPT_DIR/../../lib.sh"
+cd "$SCRIPT_DIR"
 
-echo "🚀 Processing Office Lease Agreement example..."
+example_start "Office Lease Agreement"
 
-# Detectar CLI disponible
-detect_cli() {
-    if command -v legal-md &> /dev/null; then
-        echo "legal-md"
-    elif [ -f "$PROJECT_ROOT/bin/cli.js" ]; then
-        echo "$PROJECT_ROOT/bin/cli.js"
-    elif [ -f "$PROJECT_ROOT/dist/cli/index.js" ]; then
-        echo "node $PROJECT_ROOT/dist/cli/index.js"
-    elif [ -f "$PROJECT_ROOT/src/cli/index.ts" ]; then
-        echo "npx tsx $PROJECT_ROOT/src/cli/index.ts"
-    else
-        echo "❌ Error: Legal Markdown CLI not found"
-        echo "Options:"
-        echo "  1. Install globally: npm install -g legal-markdown-js"
-        echo "  2. Run from project root: npm run build"
-        echo "  3. Use: npm run examples"
-        exit 1
-    fi
-}
+echo "  Processing lease-agreement.md (a template: its fields stay unresolved)..."
+legal_md lease-agreement.md lease-agreement.output.md
+legal_md lease-agreement.md lease-agreement.output.html --html
+legal_md lease-agreement.md lease-agreement.output.pdf --pdf
 
-CLI=$(detect_cli)
-echo "📄 Using CLI: $CLI"
+echo "  Processing lease-agreement.md with the data of lease-data.json..."
+merged="lease-with-data.merged.output.md"
+merge_data lease-data.json lease-agreement.md "$merged"
+legal_md "$merged" lease-with-data.output.md
+legal_md "$merged" lease-with-data.output.html --html
+# --highlight writes the PDF as it is sent and, next to it, the review PDF
+legal_md "$merged" lease-with-data.output.pdf --pdf --highlight
+rm -f "$merged"
 
-# Process complex office lease with rich data
-echo "  Processing lease-agreement.md..."
-$CLI "$SCRIPT_DIR/lease-agreement.md" "$SCRIPT_DIR/lease-agreement.output.md"
-$CLI "$SCRIPT_DIR/lease-agreement.md" --html -o "$SCRIPT_DIR/lease-agreement.output.html"
-$CLI "$SCRIPT_DIR/lease-agreement.md" --pdf -o "$SCRIPT_DIR/lease-agreement.output.pdf"
+echo "  Processing lease-with-data.md (the data is in its front matter)..."
+legal_md lease-with-data.md lease-with-data-frontmatter.output.md
 
-if [ -f "lease-data.json" ]; then
-    echo "  Processing lease-with-data.md with external data..."
-    # Process with external data
-    echo "---" > temp.md
-    node -e "
-    const data = require('./lease-data.json');
-    for (const [key, value] of Object.entries(data)) {
-        console.log(key + ': ' + JSON.stringify(value));
-    }" >> temp.md
-    echo "---" >> temp.md
-    tail -n +2 lease-with-data.md >> temp.md
-    $CLI "$SCRIPT_DIR/temp.md" "$SCRIPT_DIR/lease-with-data.output.md"
-    $CLI "$SCRIPT_DIR/temp.md" --html -o "$SCRIPT_DIR/lease-with-data.output.html"
-    $CLI "$SCRIPT_DIR/temp.md" --pdf --highlight -o "$SCRIPT_DIR/lease-with-data.HIGHLIGHT.output.pdf"
-    rm temp.md
-fi
-
-echo "✅ Example completed successfully!"
-echo "📁 Generated files:"
-echo "  - lease-agreement.output.md"
-echo "  - lease-agreement.output.html"
-echo "  - lease-agreement.output.pdf"
-echo "  - lease-with-data.output.md (with external data)"
-echo "  - lease-with-data.output.html"
-echo "  - lease-with-data.HIGHLIGHT.output.pdf"
+example_done lease-agreement.output.md lease-agreement.output.html lease-agreement.output.pdf \
+    lease-with-data.output.md lease-with-data.output.html lease-with-data.output.pdf \
+    lease-with-data.output.HIGHLIGHT.pdf \
+    lease-with-data-frontmatter.output.md

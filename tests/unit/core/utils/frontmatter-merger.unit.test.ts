@@ -2,29 +2,19 @@
  * @fileoverview Unit tests for Frontmatter Merger
  *
  * This test suite validates the frontmatter merging functionality with
- * "source always wins" strategy and flattened granular merging.
+ * "source always wins" strategy and granular merging by leaf.
  */
 
 import { vi } from 'vitest';
 import { logger } from '../../../../src/utils/logger';
 
-// Import fail function from vitest
-const fail = (message: string) => {
-  throw new Error(message);
-};
 import {
-  mergeFlattened,
-  validateMergeCompatibility,
-  previewMerge,
-  mergeSequentially,
-  MergeValidationError,
-  MergeOptions,
-  MergeResult,
-  _checkNestedConflicts
+  mergeByLeaf,
+  mergeSequentially
 } from '../../../../src/core/utils/frontmatter-merger';
 
 describe('Frontmatter Merger', () => {
-  describe('mergeFlattened', () => {
+  describe('mergeByLeaf', () => {
     it('should merge simple objects with source wins strategy', () => {
       const current = {
         title: 'Main Document',
@@ -37,7 +27,7 @@ describe('Frontmatter Merger', () => {
         date: '@today'               // New field - should be added
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result).toEqual({
         title: 'Main Document',    // Current value preserved
@@ -70,7 +60,7 @@ describe('Frontmatter Merger', () => {
         effective_date: '2024-01-01'    // New field - added
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result).toEqual({
         client: {
@@ -100,7 +90,7 @@ describe('Frontmatter Merger', () => {
         'meta-yaml-output': 'hack.yml' // Reserved field
       };
 
-      const result = mergeFlattened(current, imported, { 
+      const result = mergeByLeaf(current, imported, { 
         filterReserved: true 
       });
 
@@ -124,10 +114,7 @@ describe('Frontmatter Merger', () => {
         'level-one': 'ARTICLE %n.'  // Reserved field
       };
 
-      const result = mergeFlattened(current, imported, { 
-        includeStats: true,
-        filterReserved: true
-      }) as MergeResult;
+      const result = mergeSequentially(current, [imported], { filterReserved: true });
 
       expect(result.metadata).toEqual({
         title: 'Current Title',
@@ -137,18 +124,18 @@ describe('Frontmatter Merger', () => {
       });
 
       expect(result.stats).toBeDefined();
-      expect(result.stats!.propertiesAdded).toBe(2);
-      expect(result.stats!.conflictsResolved).toBe(1);
-      expect(result.stats!.reservedFieldsFiltered).toBe(1);
-      expect(result.stats!.addedFields).toEqual(['author', 'date']);
-      expect(result.stats!.conflictedFields).toEqual(['title']);
-      expect(result.stats!.filteredFields).toEqual(['level-one']);
+      expect(result.stats.propertiesAdded).toBe(2);
+      expect(result.stats.conflictsResolved).toBe(1);
+      expect(result.stats.reservedFieldsFiltered).toBe(1);
+      expect(result.stats.addedFields).toEqual(['author', 'date']);
+      expect(result.stats.conflictedFields).toEqual(['title']);
+      expect(result.stats.filteredFields).toEqual(['level-one']);
     });
 
     it('should handle null and undefined inputs gracefully', () => {
-      expect(mergeFlattened(null as any, { key: 'value' })).toEqual({ key: 'value' });
-      expect(mergeFlattened({ key: 'value' }, null as any)).toEqual({ key: 'value' });
-      expect(mergeFlattened(undefined as any, undefined as any)).toEqual({});
+      expect(mergeByLeaf(null as any, { key: 'value' })).toEqual({ key: 'value' });
+      expect(mergeByLeaf({ key: 'value' }, null as any)).toEqual({ key: 'value' });
+      expect(mergeByLeaf(undefined as any, undefined as any)).toEqual({});
     });
 
     it('should validate types when enabled', () => {
@@ -164,8 +151,7 @@ describe('Frontmatter Merger', () => {
         config: 'not an object' // Type conflict: object vs string
       };
 
-      const result = mergeFlattened(current, imported, {
-        validateTypes: true,
+      const result = mergeByLeaf(current, imported, {
         logOperations: true
       });
 
@@ -195,7 +181,7 @@ describe('Frontmatter Merger', () => {
         categories: ['new', 'category']   // New field - added
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result).toEqual({
         tags: ['legal', 'contract'],     // Current wins
@@ -210,11 +196,8 @@ describe('Frontmatter Merger', () => {
       const current = { title: 'Current' };
       const imported = { title: 'Imported', author: 'John' };
 
-      mergeFlattened(current, imported, { logOperations: true });
+      mergeByLeaf(current, imported, { logOperations: true });
 
-      expect(loggerSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Merging frontmatter')
-      );
       expect(loggerSpy).toHaveBeenCalledWith(
         expect.stringContaining("Conflict for 'title': current value kept")
       );
@@ -223,82 +206,6 @@ describe('Frontmatter Merger', () => {
       );
 
       loggerSpy.mockRestore();
-    });
-  });
-
-  describe('validateMergeCompatibility', () => {
-    it('should allow compatible types', () => {
-      expect(() => validateMergeCompatibility('string', 'another string', 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility(42, 100, 'number_field')).not.toThrow();
-      expect(() => validateMergeCompatibility(true, false, 'bool_field')).not.toThrow();
-      expect(() => validateMergeCompatibility([1, 2], [3, 4], 'array_field')).not.toThrow();
-    });
-
-    it('should allow null/undefined compatibility', () => {
-      expect(() => validateMergeCompatibility(null, 'string', 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility('string', null, 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility(undefined, 42, 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility(42, undefined, 'field')).not.toThrow();
-    });
-
-    it('should allow compatible cross-type combinations', () => {
-      expect(() => validateMergeCompatibility('123', 456, 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility(789, '456', 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility(true, 'true', 'field')).not.toThrow();
-      expect(() => validateMergeCompatibility('false', false, 'field')).not.toThrow();
-    });
-
-    it('should throw for incompatible types', () => {
-      expect(() => validateMergeCompatibility('string', { object: true }, 'field'))
-        .toThrow(MergeValidationError);
-      
-      expect(() => validateMergeCompatibility([1, 2], { not: 'array' }, 'field'))
-        .toThrow(MergeValidationError);
-      
-      expect(() => validateMergeCompatibility({ object: true }, [1, 2], 'field'))
-        .toThrow(MergeValidationError);
-    });
-
-    it('should provide detailed error information', () => {
-      try {
-        validateMergeCompatibility('string', { object: true }, 'test_field');
-        fail('Should have thrown error');
-      } catch (error) {
-        expect(error).toBeInstanceOf(MergeValidationError);
-        expect((error as Error).message).toContain('Type conflict for \'test_field\'');
-        expect((error as Error).message).toContain('current=string');
-        expect((error as Error).message).toContain('imported=object');
-        expect((error as MergeValidationError).field).toBe('test_field');
-        expect((error as MergeValidationError).currentType).toBe('string');
-        expect((error as MergeValidationError).importedType).toBe('object');
-      }
-    });
-  });
-
-  describe('previewMerge', () => {
-    it('should preview merge results without modifying inputs', () => {
-      const current = { title: 'Current', client: 'Client A' };
-      const imported = { title: 'Imported', author: 'John Doe' };
-
-      const originalCurrent = { ...current };
-      const originalImported = { ...imported };
-
-      const preview = previewMerge(current, imported, { filterReserved: true });
-
-      // Inputs should be unchanged
-      expect(current).toEqual(originalCurrent);
-      expect(imported).toEqual(originalImported);
-
-      // Preview should show expected results
-      expect(preview.metadata).toEqual({
-        title: 'Current',
-        client: 'Client A',
-        author: 'John Doe'
-      });
-
-      expect(preview.stats).toBeDefined();
-      expect(preview.stats!.propertiesAdded).toBe(1);
-      expect(preview.stats!.conflictsResolved).toBe(1);
     });
   });
 
@@ -338,8 +245,8 @@ describe('Frontmatter Merger', () => {
       });
 
       expect(result.stats).toBeDefined();
-      expect(result.stats!.propertiesAdded).toBe(5); // Total new fields added
-      expect(result.stats!.conflictsResolved).toBe(2); // author and version conflicts
+      expect(result.stats.propertiesAdded).toBe(5); // Total new fields added
+      expect(result.stats.conflictsResolved).toBe(2); // author and version conflicts
     });
 
     it('should accumulate statistics across all merges', () => {
@@ -350,12 +257,12 @@ describe('Frontmatter Merger', () => {
         { field3: 'value3' }                      // 0 conflicts, 1 addition
       ];
 
-      const result = mergeSequentially(initial, imports, { includeStats: true });
+      const result = mergeSequentially(initial, imports);
 
-      expect(result.stats!.conflictsResolved).toBe(2); // title conflicts in imports 1 and 2
-      expect(result.stats!.propertiesAdded).toBe(3);   // field1, field2, field3
-      expect(result.stats!.addedFields).toEqual(['field1', 'field2', 'field3']);
-      expect(result.stats!.conflictedFields).toEqual(['title', 'title']);
+      expect(result.stats.conflictsResolved).toBe(2); // title conflicts in imports 1 and 2
+      expect(result.stats.propertiesAdded).toBe(3);   // field1, field2, field3
+      expect(result.stats.addedFields).toEqual(['field1', 'field2', 'field3']);
+      expect(result.stats.conflictedFields).toEqual(['title', 'title']);
     });
 
     it('should handle empty imports array', () => {
@@ -363,8 +270,8 @@ describe('Frontmatter Merger', () => {
       const result = mergeSequentially(initial, []);
 
       expect(result.metadata).toEqual(initial);
-      expect(result.stats!.propertiesAdded).toBe(0);
-      expect(result.stats!.conflictsResolved).toBe(0);
+      expect(result.stats.propertiesAdded).toBe(0);
+      expect(result.stats.conflictsResolved).toBe(0);
     });
 
     it('should log sequential operations when enabled', () => {
@@ -450,7 +357,7 @@ describe('Frontmatter Merger', () => {
         account_manager: 'John Doe'           // New field
       };
 
-      const result = mergeFlattened(mainDocument, importedClientDetails);
+      const result = mergeByLeaf(mainDocument, importedClientDetails);
 
       expect(result).toEqual({
         contract_type: 'service_agreement',
@@ -485,7 +392,7 @@ describe('Frontmatter Merger', () => {
         currency: 'USD'
       };
 
-      const result = mergeFlattened(mainDocument, maliciousImport, {
+      const result = mergeByLeaf(mainDocument, maliciousImport, {
         filterReserved: true
       });
 
@@ -499,64 +406,39 @@ describe('Frontmatter Merger', () => {
     });
   });
 
-  describe('checkNestedConflicts', () => {
-    it('should detect conflict when import primitive collides with current nested keys', () => {
-      // current has 'config.debug', import tries to set 'config' as a primitive
-      const currentFlat: Record<string, unknown> = {
-        'config.debug': true,
-        'config.level': 'high',
-      };
-
-      const result = _checkNestedConflicts('config', 'some-string', currentFlat, false);
-
-      expect(result.hasConflict).toBe(true);
-      expect(result.conflictedField).toBe('config');
+  describe('by leaf', () => {
+    it('a mapping and anything else are a conflict, whichever side has it', () => {
+      expect(mergeByLeaf({ a: { b: 1 } }, { a: 'x' })).toEqual({ a: { b: 1 } });
+      expect(mergeByLeaf({ a: 'x' }, { a: { b: 1 } })).toEqual({ a: 'x' });
+      expect(mergeByLeaf({ a: null }, { a: { b: 1 } })).toEqual({ a: null });
     });
 
-    it('should detect conflict when import nested key collides with current primitive', () => {
-      // current has 'enabled' as primitive, import tries to set 'enabled.verbose'
-      const currentFlat: Record<string, unknown> = {
-        enabled: true,
-      };
-
-      const result = _checkNestedConflicts('enabled.verbose', 'yes', currentFlat, false);
-
-      expect(result.hasConflict).toBe(true);
-      expect(result.conflictedField).toBe('enabled');
+    it('keeps keys with a dot and empty mappings as they are', () => {
+      expect(mergeByLeaf({ 'a.b': 1, e: {} }, { a: { b: 2 }, 'c.d': 3 })).toEqual({
+        'a.b': 1,
+        e: {},
+        a: { b: 2 },
+        'c.d': 3,
+      });
     });
 
-    it('should report no conflict for compatible values', () => {
-      // current has 'config.debug', import adds 'theme' (no overlap)
-      const currentFlat: Record<string, unknown> = {
-        'config.debug': true,
-        title: 'Doc',
-      };
-
-      const result = _checkNestedConflicts('theme', 'dark', currentFlat, false);
-
-      expect(result.hasConflict).toBe(false);
-      expect(result.conflictedField).toBe('');
+    it('does not modify its inputs', () => {
+      const current = { a: { b: 1 } };
+      const imported = { a: { c: 2 } };
+      expect(mergeByLeaf(current, imported)).toEqual({ a: { b: 1, c: 2 } });
+      expect([current, imported]).toEqual([{ a: { b: 1 } }, { a: { c: 2 } }]);
     });
 
-    it('should detect deep nesting conflicts', () => {
-      // current has 'a.b.c.d' as a leaf, import tries to set 'a' as primitive
-      const currentFlat: Record<string, unknown> = {
-        'a.b.c.d': 42,
+    it('merges values shared by many paths in no time', () => {
+      const shared = (leaf: Record<string, unknown>) => {
+        let value = leaf;
+        for (let level = 0; level < 40; level++) value = { x: value, y: value };
+        return value as Record<string, any>;
       };
-
-      const result = _checkNestedConflicts('a', 'primitive-value', currentFlat, false);
-
-      expect(result.hasConflict).toBe(true);
-      expect(result.conflictedField).toBe('a');
-    });
-
-    it('should report no conflict for empty current flat object', () => {
-      const currentFlat: Record<string, unknown> = {};
-
-      const result = _checkNestedConflicts('anything', 'value', currentFlat, false);
-
-      expect(result.hasConflict).toBe(false);
-      expect(result.conflictedField).toBe('');
+      const merged = mergeByLeaf(shared({ ours: 1 }), shared({ theirs: 2 }));
+      let leaf = merged;
+      for (let level = 0; level < 40; level++) leaf = level % 2 ? leaf.x : leaf.y;
+      expect(leaf).toEqual({ ours: 1, theirs: 2 });
     });
   });
 
@@ -568,7 +450,7 @@ describe('Frontmatter Merger', () => {
       const current = { title: 'Current' };
 
       // Should not throw, but may not preserve circular structure
-      expect(() => mergeFlattened(current, circular)).not.toThrow();
+      expect(() => mergeByLeaf(current, circular)).not.toThrow();
     });
 
     it('should handle very deep nesting', () => {
@@ -598,7 +480,7 @@ describe('Frontmatter Merger', () => {
         }
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result.level1.level2.level3.level4.value).toBe('current');
       expect(result.level1.level2.level3.level4.newField).toBe('added');
@@ -615,7 +497,7 @@ describe('Frontmatter Merger', () => {
         new_array: [null, undefined, 'value'] // New field - added
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result.mixed_array).toEqual(['string', 123, true, { nested: 'object' }]);
       expect(result.new_array).toEqual([null, undefined, 'value']);

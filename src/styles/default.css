@@ -29,8 +29,7 @@
   --font-primary: -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   --font-mono: 'Monaco', 'Menlo', 'Ubuntu Mono', 'Consolas', 'Courier New', monospace;
 
-  /* Assets - Default logo placeholder */
-  --logo-filename: https://placehold.co/120x40/2563eb/ffffff.png?text=LOGO;
+  /* Assets: no default logo. A stylesheet can define one. */
 
   /* Spacing */
   --spacing-xsmall: 4px;
@@ -224,17 +223,6 @@ hr {
   page-break-before: always;
 }
 
-/* Empty fields and missing values */
-.missing-value {
-  background-color: #fef2f2;
-  color: var(--color-error);
-  padding: var(--spacing-xsmall) var(--spacing-small);
-  border-radius: 4px;
-  border: var(--border-width) dashed var(--color-error);
-  font-style: italic;
-}
-
-
 /* Tables
    ========================================================================== */
 .table-responsive {
@@ -273,10 +261,6 @@ th {
   border: none;
 }
 
-.signatures th {
-  display: none; /* Hide headers while maintaining structure */
-}
-
 .signatures th,
 .signatures td {
   padding: var(--spacing-medium);
@@ -302,6 +286,27 @@ th {
   height: 6em;
   vertical-align: bottom;
   font-weight: normal;
+}
+
+/* The alignment that the document gives to a cell or a column */
+th[align='left'],
+td[align='left'] {
+  text-align: left;
+}
+
+th[align='center'],
+td[align='center'] {
+  text-align: center;
+}
+
+th[align='right'],
+td[align='right'] {
+  text-align: right;
+}
+
+th[align='justify'],
+td[align='justify'] {
+  text-align: justify;
 }
 
 /* Table of contents
@@ -403,12 +408,6 @@ th {
 /* Print optimizations
    ========================================================================== */
 @media print {
-  /* Page setup */
-  @page {
-    size: A4;
-    margin: 20mm 15mm 15mm 15mm;
-  }
-
   body {
     font-size: 11pt;
     color: black;
@@ -432,13 +431,6 @@ th {
   a[data-internal-link='true'] {
     color: var(--color-link) !important;
     text-decoration: none !important;
-  }
-
-  /* Show URLs after external links */
-  a[href^='http']:after {
-    content: ' (' attr(href) ')';
-    font-size: 90%;
-    color: var(--color-muted);
   }
 
   /* Page break control */

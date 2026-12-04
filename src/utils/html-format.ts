@@ -2,7 +2,7 @@
  * Shared HTML Formatting Utilities
  *
  * Browser-compatible module that provides the single source of truth for:
- * - Markdown → HTML conversion (marked.js configuration)
+ * - Stylesheets inside a page
  * - HTML beautification (js-beautify configuration)
  * - Full HTML document wrapper
  *
@@ -13,35 +13,9 @@
  * @module utils/html-format
  */
 
-import { marked } from 'marked';
 import beautify from 'js-beautify';
 
 const { html: beautifyHtml } = beautify;
-
-// ============================================================================
-// MARKED CONFIGURATION
-// ============================================================================
-
-let markedConfigured = false;
-
-/**
- * Configure marked.js for legal document rendering.
- *
- * Call once at startup. Idempotent - safe to call multiple times.
- * Applies the same settings used by the Node HTML generator so that
- * browser and server produce identical HTML from the same markdown.
- */
-export function configureMarkedForLegal(): void {
-  if (markedConfigured) return;
-
-  marked.use({
-    gfm: true, // GitHub Flavored Markdown (tables, strikethrough, etc.)
-    breaks: false, // Soft line breaks are spaces; use \ or two trailing spaces for hard breaks
-    silent: true, // Don't throw on edge-case markdown
-  });
-
-  markedConfigured = true;
-}
 
 // ============================================================================
 // JS-BEAUTIFY CONFIGURATION
@@ -76,17 +50,13 @@ const BEAUTIFY_OPTIONS: beautify.HTMLBeautifyOptions = {
 // ============================================================================
 
 /**
- * Convert a markdown string to an HTML body fragment.
+ * Adapt a stylesheet to a `<style>` element, which it must not close.
  *
- * Uses the shared marked configuration (GFM, breaks, legal renderer).
- * The output is a raw HTML string - call {@link formatHtml} to prettify.
- *
- * @param markdown - Processed legal markdown (after template substitution)
- * @returns HTML body fragment (no `<html>`/`<head>` wrapper)
+ * @param css - The stylesheet
+ * @returns The same rules: `\/` is a slash in CSS
  */
-export function markdownToHtmlBody(markdown: string): string {
-  configureMarkedForLegal();
-  return marked.parse(markdown) as string;
+export function embedCss(css: string): string {
+  return css.replace(/<\/(?=style)/gi, '<\\/');
 }
 
 /**
@@ -120,7 +90,7 @@ export function wrapHtmlDocument(body: string, css: string, title: string): stri
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtmlText(title)}</title>
   <style>
-${css}
+${embedCss(css)}
   </style>
 </head>
 <body>

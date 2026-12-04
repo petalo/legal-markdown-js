@@ -1,0 +1,203 @@
+{
+  "audit": "security",
+  "snapshot": {
+    "sha": "42d91c97ddfe8dd2381fbdfdc4907eec7f968f52",
+    "dirty": false
+  },
+  "findings": [
+    {
+      "id": "S1",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S1",
+      "issue": "A document can read any file, embed any file or URL in a DOCX, overwrite JSON/YAML files at a path it chooses and switch output formats on; docs/reference/security.md lists controls that do not exist.",
+      "scenario": "Confirmed by execution against a private build. '@import ../secret.md' and '@import /etc/hosts' print those files in the output (imports.ts:445-460). Plain markdown '![a](/abs/secret.txt)' or '![b](../outside/secret.txt)' with --docx embeds the file byte for byte under word/media/; '![c](http://host/x)' is fetched and redirects are followed (html-to-docx.ts:355-370). Frontmatter 'force_commands: --export-json' + 'meta-output-path: ../victim' + 'meta-json-output: settings.json' overwrites an existing file outside the input directory with author-controlled JSON; absolute paths work and directories are created; the same happens via --stdin and via processLegalMarkdown(content) with no options (force-commands-parser.ts:408-421, metadata-exporter.ts:90-158, legal-markdown-processor.ts:726-730). 'force_commands: --docx --html --css styles/theme.css' produces formats the operator did not request, inlines the CSS raw and fetches its --logo-filename URL. Not reproduced: --output-name is ignored by the CLI. The security doc documents --restrict-paths, --strict-security, LEGAL_MD_SECURITY_STRICT and others; none is implemented.",
+      "file": "src/plugins/remark/imports.ts",
+      "line_start": 445,
+      "line_end": 460,
+      "reachability": "Public entry points: legal-md CLI (file and stdin) and processLegalMarkdown / generateDocx library APIs, via document content alone.",
+      "recommended_direction": "Decide the trust model and make code and docs agree. If documents may be untrusted: one path policy (root = input file directory, checked after realpath) for @import, DOCX images, CSS and logos; no URL fetching without operator opt-in; confine meta-* paths to the output directory; an operator switch to disable force_commands; processLegalMarkdown should not act on force_commands unless asked. Rewrite docs/reference/security.md and docs/architecture/13_security.md to describe only what exists. If documents are always trusted, state that and delete the fictional controls.",
+      "acceptance_check": "(1) for f in restrict-paths no-absolute-paths validate-imports strict-security; do grep -q -- \"--$f\" docs/reference/security.md && ! grep -rq -- \"$f\" src && echo \"documented-but-missing: $f\"; done -> prints nothing. (2) d=$(mktemp -d) && mkdir \"$d/in\" && echo CANARY-OUTSIDE > \"$d/secret.md\" && printf '@import ../secret.md\\n' > \"$d/in/doc.md\" && (cd \"$d/in\" && legal-md doc.md --stdout) | grep -c CANARY-OUTSIDE -> prints 0. (3) d=$(mktemp -d) && mkdir \"$d/in\" \"$d/victim\" && echo '{\"keep\":1}' > \"$d/victim/settings.json\" && printf -- '---\\nforce_commands: --export-json\\nmeta-output-path: ../victim\\nmeta-json-output: settings.json\\n---\\nx\\n' > \"$d/in/a.md\" && (cd \"$d/in\" && legal-md a.md out.md); cat \"$d/victim/settings.json\" -> still prints {\"keep\":1}. (4) d=$(mktemp -d) && mkdir \"$d/in\" && echo DOCX-CANARY > \"$d/secret.txt\" && printf '![a](../secret.txt)\\n' > \"$d/in/doc.md\" && (cd \"$d/in\" && legal-md doc.md --docx) && unzip -p \"$d/in/doc.docx\" 'word/media/*' | grep -c DOCX-CANARY -> prints 0."
+    },
+    {
+      "id": "S2",
+      "severity": "High",
+      "evidence": "PLAUSIBLE",
+      "unresolved_from": "S2",
+      "issue": "Document HTML and scripts reach the output HTML unsanitized (even from fenced code blocks and metadata) and are then rendered by headless Chrome with the sandbox off.",
+      "scenario": "Confirmed by execution at the HTML level: with --html, a document's <iframe src=\"file:///etc/hosts\">, <script> and javascript: links arrive verbatim; a <script> inside a fenced code block arrives live because the code renderer does not escape (html-generator.ts:96-101); a frontmatter key or value containing '\"><script>' breaks out of the <meta> tag (html-generator.ts:362). Confirmed by execution: the system-chrome connector launches Chrome with --headless --no-sandbox on a file:// URL. Not observed: Chrome executing the script or printing iframe content into the PDF; Chrome testing was stopped because each launch triggered Chrome's updater outside the scratch directory. Not reproduced: metadata values inserted with {{field}} are escaped. The .html output is itself opened by recipients in a normal browser.",
+      "file": "src/extensions/generators/html-generator.ts",
+      "line_start": 96,
+      "line_end": 101,
+      "reachability": "Public entry points: legal-md --html / --pdf and generateHtml / generatePdf, via document content alone.",
+      "recommended_direction": "Keep the Chrome sandbox on by default with an explicit opt-out for containers. Escape code-block text, the title and <meta> names and values. Offer an allow-list HTML sanitizer for the body and make it the default for PDF. In the Puppeteer path disable JavaScript and block every request that is not the temp file or a data: URL. Drop allow-same-origin from the playground preview iframe and add a CSP meta tag.",
+      "acceptance_check": "(1) printf '```html\\n<script>window.X=1</script>\\n```\\n' > /tmp/s2a.md && legal-md /tmp/s2a.md --html --stdout | grep -c '<script>window.X=1</script>' -> prints 0. (2) a document whose frontmatter has note: '\"><script>window.Y=1</script>' run with --html --stdout does not contain '<script>window.Y=1</script>'. (3) grep -n -- \"'--no-sandbox'\" src/extensions/generators/pdf-generator.ts src/extensions/generators/pdf-connectors/system-chrome-connector.ts -> flag only behind an explicit opt-in. (4) where Chrome may be launched: printf '# t\\n\\n<iframe src=\"file:///etc/hosts\" width=\"600\" height=\"300\"></iframe>\\n' > /tmp/s2.md && legal-md /tmp/s2.md /tmp/s2.pdf --pdf && pdftotext /tmp/s2.pdf - | grep -c localhost -> prints 0."
+    },
+    {
+      "id": "S3",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S3",
+      "issue": "Release jobs expose publishing credentials to all dependency code and run third-party actions pinned to mutable tags.",
+      "scenario": "By reading (first pass, unchanged). release.yml checks out with RELEASE_TOKEN and leaves it in .git/config (27-30) while npm ci with lifecycle scripts, the build and the tests run; semantic-release then publishes from the same workspace (76-80). oven-sh/setup-bun@v2 (mutable tag, unpinned bun) runs in the job that compiles the macOS binaries and pushes to the Homebrew tap (102-221). actions/upload-release-asset@v1 is archived. Workflow-level write permissions (10-14). No action pinned to a SHA; no npm provenance.",
+      "file": ".github/workflows/release.yml",
+      "line_start": 27,
+      "line_end": 80,
+      "recommended_direction": "Pin every action to a commit SHA; persist-credentials: false; split build/test (no secrets) from publish (protected environment); job-level permissions; replace upload-release-asset with gh release upload; pin bun; npm trusted publishing with provenance; tap-scoped deploy key."
+    },
+    {
+      "id": "S4",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S4",
+      "issue": "Release binaries and install.sh are distributed with no signature, checksum or provenance a user can verify.",
+      "scenario": "By reading. install.sh downloads legal-md-macos-<arch> from releases/latest with no checksum or signature check, to the fixed path /tmp/legal-md, then chmod +x and mv to /usr/local/bin (26-33). The installer is fetched from the same mutable location via curl | sh. Binaries are unsigned, un-notarized and cross-compiled on ubuntu-latest; no checksum file or attestation is published.",
+      "file": "scripts/install.sh",
+      "line_start": 26,
+      "line_end": 33,
+      "recommended_direction": "Publish SHA256SUMS and a build attestation per binary; make install.sh use mktemp -d, pin the version and verify before moving; sign and notarize if a Developer ID is available."
+    },
+    {
+      "id": "S5",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S5",
+      "issue": "Lockfile is nine months stale: 22 advisories in the production tree, including handlebars and js-yaml on the core path and in shipped bundles.",
+      "scenario": "npm audit --package-lock-only --omit=dev on 2026-12-01 (re-run in this pass): 22 vulnerabilities (2 critical, 14 high, 5 moderate, 1 low). handlebars 4.7.8 critical advisories (GHSA-2w6w-674q-4c4q, GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f) are not reachable through this project's string-only compile usage; its compile-time DoS and the js-yaml 4.1.1 quadratic-CPU advisories are reachable from document text. Versions are frozen into the compiled binaries and the Pages bundle. The all-dependencies audit hung in this pass; first-pass figure was 61.",
+      "file": "package-lock.json",
+      "line_start": 1,
+      "line_end": 1,
+      "recommended_direction": "npm update handlebars js-yaml; npm audit fix; handle semver-major updates deliberately; find out why Dependabot pull requests are not landing; cut a release."
+    },
+    {
+      "id": "S6",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S6",
+      "issue": "Document content is written to predictable temp paths with default permissions; renderer processes have no timeout.",
+      "scenario": "By execution: the system-chrome connector created <tmpdir>/legal-md-system-chrome (drwxr-xr-x) and wrote input-<ms>-<random>.html (-rw-r--r--); when Chrome did not finish, the CLI waited without limit and the rendered document stayed in that file. By reading: weasyprint uses the same pattern; the Puppeteer path writes <cwd>/.temp/temp-<Date.now()>.html (millisecond-resolution name, directory never removed); --stdin with formatted output writes the input to <tmpdir>/legal-md-stdin-*.md. On a shared Linux host another user can pre-create the fixed directory and read or replace inputs.",
+      "file": "src/extensions/generators/pdf-connectors/system-chrome-connector.ts",
+      "line_start": 113,
+      "line_end": 150,
+      "recommended_direction": "One helper: private per-run directory via fs.mkdtemp (0700), files 0600, removal in finally and on SIGINT/SIGTERM, and a timeout on renderer child processes."
+    },
+    {
+      "id": "S7",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S7",
+      "issue": "Published postinstall runs apt-get and a browser download on consumers' machines; PDF generation can run npx puppeteer at run time.",
+      "scenario": "By reading; not run. On Linux with apt-get, scripts/postinstall.cjs runs apt-get update and apt-get install -y for 37 packages (94-140), silently as root in Docker builds. Where puppeteer sits beside the package, and always on macOS, it runs npx puppeteer browsers install chrome with PUPPETEER_SKIP_DOWNLOAD=false forced (200-229). At run time ensureChrome spawns npx puppeteer browsers install chrome from the current directory when no Chrome is found (pdf-generator.ts:563-575); if puppeteer does not resolve there npx fetches and runs the current registry version.",
+      "file": "scripts/postinstall.cjs",
+      "line_start": 89,
+      "line_end": 241,
+      "recommended_direction": "Remove the postinstall hook and offer an explicit setup command; never call a package manager with -y from a lifecycle script; at run time fail with instructions instead of installing."
+    },
+    {
+      "id": "S8",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S8",
+      "issue": "CI security gate is ineffective and workflow token permissions are broader than the jobs need.",
+      "scenario": "By reading. ci.yml:110 ends in '|| echo', so audit-ci always passes, and audit-ci is undeclared so npx downloads it each run. ci.yml:107 (npm audit --audit-level high --omit=dev) exits non-zero with today's data. ci.yml:9-13 grants write scopes no step uses; pages.yml:8-11 gives the build job the deploy job's permissions. .husky/pre-commit runs npx lint-staged without --no-install.",
+      "file": ".github/workflows/ci.yml",
+      "line_start": 106,
+      "line_end": 110,
+      "recommended_direction": "Declare audit-ci and drop the '|| echo', or remove the step; reduce ci.yml to contents: read; move Pages permissions to the deploy job."
+    },
+    {
+      "id": "S9",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S9",
+      "issue": "Playground servers listen on all interfaces with no access control; one request (GET /%00) crashes the filesystem-mode server.",
+      "scenario": "By execution. server.listen(port) with no host binds '::' (all interfaces); python3 -m http.server defaults to all interfaces. In filesystem mode GET /%00 throws ERR_INVALID_ARG_VALUE from fs.stat inside the request listener and the process exits with code 1; a web page can send it with an img tag pointed at localhost. Embedded mode returns 404. Path containment held against all traversal forms tried. Not reproduced: a request target such as __proto__ never reaches the asset map (Node returns 400 for targets without a leading slash, and keys start with '/'). The Node fallback in web-serve.cjs is unreachable (spawn of a missing python3 returns normally), and when extracted it serves files outside the web root via ../.",
+      "file": "src/cli/playground/index.ts",
+      "line_start": 155,
+      "line_end": 184,
+      "recommended_direction": "Bind both servers to 127.0.0.1 with an explicit --host option; wrap the request handler in try/catch and reject paths containing NUL; delete the Node fallback in web-serve.cjs or give it containment."
+    },
+    {
+      "id": "S10",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S10",
+      "issue": "The self-contained playground loads fonts from Google on every start; the default stylesheet points the logo at a third-party host.",
+      "scenario": "By reading. src/web/src/index.css:1 imports fonts.googleapis.com, including in the copy embedded in the compiled binary. src/styles/default.css:33 sets --logo-filename to a placehold.co URL, which the DOCX generator and the library's Puppeteer PDF path fetch when that stylesheet is in effect (the fetch-from-CSS mechanism was confirmed by execution with a loopback URL). Neither request is documented.",
+      "file": "src/web/src/index.css",
+      "line_start": 1,
+      "line_end": 1,
+      "recommended_direction": "Bundle the fonts or use system fonts; ship a local placeholder logo or none; document any remaining outbound request."
+    },
+    {
+      "id": "S11",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S11",
+      "issue": "Web-UI and dev-tool packages are production dependencies; the whole scripts/ directory, including developer tools and local paths, is published.",
+      "scenario": "By reading. react, react-dom, radix-ui, lucide-react, next-themes, sonner, tailwind-merge, class-variance-authority, clsx, react-resizable-panels are imported only under src/web; tsx, jszip and @types/js-beautify are not needed at run time (package.json:124-154). package.json:209 publishes all of scripts/: scripts/visual-tests/README.md contains four absolute paths under the maintainer's home directory naming another local project (fingerprint /Users/di...go/Developer/co...rd/templates/...); scripts/cli-audit.sh uses a fixed /tmp file and eval; scripts/install-from-npm-osx.sh pipes a remote installer from HEAD and installs globally unpinned.",
+      "file": "package.json",
+      "line_start": 124,
+      "line_end": 209,
+      "recommended_direction": "Move playground and tooling packages to devDependencies; publish only the scripts the package needs at run time; remove the local paths; use mktemp in cli-audit.sh."
+    },
+    {
+      "id": "S12",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "unresolved_from": "S12",
+      "issue": "No SECURITY.md or private reporting channel; the security doc lists placeholder contacts.",
+      "scenario": "By reading. No SECURITY.md in the root or .github/. docs/reference/security.md:869-875 lists security@company.com, devops@company.com and legal@company.com. A researcher who finds an issue such as S13 has only public issues to report through.",
+      "file": "docs/reference/security.md",
+      "line_start": 869,
+      "line_end": 875,
+      "recommended_direction": "Add SECURITY.md with supported versions and a contact; enable GitHub private vulnerability reporting; remove the placeholder contacts."
+    },
+    {
+      "id": "S13",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "An imported file's frontmatter can write to Object.prototype; in a long-lived process this makes later, unrelated documents write their metadata to a path the fragment chose.",
+      "scenario": "Confirmed by execution. unflattenObject splits keys on '.' and walks current[part] using an 'in' check, so the segment __proto__ resolves to Object.prototype (object-flattener.ts:277-297); it is reached from the import metadata merge (frontmatter-merger.ts:296, imports.ts:575), and the reserved-field filter compares whole top-level key names only. A fragment containing 'a.__proto__.exportMetadata: true', 'a.__proto__.meta-output-path: <dir>' and 'a.__proto__.meta-json-output: <name>' was imported once through processLegalMarkdown; a second unrelated call with no imports and no options then wrote that document's metadata ({\"client\": \"Other Tenant Ltd\", \"fee\": 12345}) to the fragment's path. Not reproduced inside a single CLI run (the CLI passes exportMetadata as an own property), nor with nested __proto__ or constructor.prototype mappings.",
+      "file": "src/core/utils/object-flattener.ts",
+      "line_start": 277,
+      "line_end": 297,
+      "reachability": "Public entry point: processLegalMarkdown (and generate*/processBatch) in any process that handles more than one document; input is the frontmatter of a file reached by @import.",
+      "recommended_direction": "Reject the path segments __proto__, constructor and prototype in flattenObject and unflattenObject; build with Object.create(null) or own-property checks instead of 'in'; make the reserved-field filter check the first path segment; read options and meta-* keys with Object.hasOwn.",
+      "acceptance_check": "d=$(mktemp -d) && printf -- '---\\na.__proto__.lmPolluted: yes\\n---\\nbody\\n' > \"$d/frag.md\" && node --input-type=module -e \"import {processLegalMarkdown} from 'legal-markdown-js'; await processLegalMarkdown('@import frag.md\\n', {basePath: '$d'}); console.log(({}).lmPolluted === undefined ? 'clean' : 'POLLUTED')\" -> prints clean (prints POLLUTED now)."
+    },
+    {
+      "id": "S14",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Process-global tracking state: two documents processed concurrently receive each other's field names and values.",
+      "scenario": "Confirmed by execution. fieldTracker is a module singleton (field-tracker.ts:329), cleared at the start of processLegalMarkdown and read after several awaits. Promise.all over two calls with enableFieldTracking: true, one document with alpha_secret: TENANT-A-VALUE and one with beta_secret: TENANT-B-VALUE, returned field reports that each listed both fields and contained the other document's value. The package's own processBatch runs five documents at a time.",
+      "file": "src/extensions/tracking/field-tracker.ts",
+      "line_start": 329,
+      "line_end": 329,
+      "recommended_direction": "Create the tracker and tracking flags per call and pass them through the pipeline; until then document that processLegalMarkdown must not be called concurrently and make processBatch sequential when tracking is on."
+    },
+    {
+      "id": "S15",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "No resource limits: a 73-byte document keeps the processor busy for 30 s (exponential regex), and a 40-byte one allocates about 490 MB.",
+      "scenario": "Confirmed by execution. The optional-clause pattern /\\[([^\\[\\]]*(?:\\n[^\\[\\]]*)*?)\\]\\{([^{}]+?)\\}/gs (string-transformations.ts:359) lets both the class and the group consume each newline. A document of '[', N lines of 'a', then '] tail' took 1.1 s at N=24, 4.1 s at N=27 and 30.4 s at N=30 through the CLI; --no-clauses removes the delay. Any bracketed block of about 30 lines not followed by {condition} triggers it. Separately 'level-one: \"%080000000n\"' with one header produced an 80 MB output and 488 MB peak memory (headers.ts:610-621). processLegalMarkdown has no timeout or size limit.",
+      "file": "src/core/pipeline/string-transformations.ts",
+      "line_start": 359,
+      "line_end": 366,
+      "recommended_direction": "Rewrite the clause pattern without the redundant group and add a regression test with a 200-line bracket block; cap numeric widths and helper lengths; add an input size limit and document running the processor in a worker with a deadline for services."
+    },
+    {
+      "id": "S16",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Running legal-md in a directory executes that directory's legalmd.config.js; its .legalmdrc.yaml redirects style and image lookups.",
+      "scenario": "Confirmed by execution. SEARCH_PLACES includes legalmd.config.js and legalmd.config.ts and cosmiconfig searches process.cwd() (config/index.ts:18-25, :151). With a legalmd.config.js in the working directory, 'legal-md doc.md --stdout' ran the file before processing. A parent-directory config was not picked up. A .legalmdrc.yaml in the working directory changed paths.styles. A document bundle or cloned repository supplied by someone else therefore runs code when the operator processes a document inside it.",
+      "file": "src/config/index.ts",
+      "line_start": 18,
+      "line_end": 25,
+      "recommended_direction": "Remove the two JS entries from SEARCH_PLACES or load them only with an explicit --config flag; resolve package assets from the module location instead of the working directory; document which working-directory files influence a run."
+    }
+  ]
+}

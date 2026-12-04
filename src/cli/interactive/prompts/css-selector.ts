@@ -5,10 +5,10 @@
  */
 
 import { select } from '@inquirer/prompts';
-import { RESOLVED_PATHS } from '../../../constants/index';
-import { scanCssFiles } from '../utils/file-scanner';
-import { formatWarningMessage } from '../utils/format-helpers';
-import { OutputFormat } from '../types';
+import chalk from 'chalk';
+import { RESOLVED_PATHS } from '../../../constants/index.js';
+import { scanCssFiles } from '../utils/file-scanner.js';
+import { OutputFormat } from '../types.js';
 
 const NO_CSS_OPTION = 'No custom CSS';
 
@@ -26,7 +26,7 @@ export async function selectCssFile(outputFormats: OutputFormat): Promise<string
   const cssFiles = scanCssFiles(RESOLVED_PATHS.STYLES_DIR);
 
   if (cssFiles.length === 0) {
-    console.log(formatWarningMessage(`No CSS files found in ${RESOLVED_PATHS.STYLES_DIR}`));
+    console.log(chalk.gray('No custom CSS files found; the default styles are used.'));
     return undefined;
   }
 

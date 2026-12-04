@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { flattenObject, unflattenObject } from './object-flattener';
+ * import { flattenObject, unflattenObject } from './object-flattener.js';
  *
  * const nested = {
  *   config: {
@@ -38,14 +38,22 @@
  * ```
  */
 
-import { ProcessingError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { CalendarDate } from '../dates/calendar-date.js';
+import { ProcessingError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
+
+/** Path segments that would address the prototype chain. */
+export const UNSAFE_KEY_SEGMENTS: ReadonlySet<string> = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+]);
 
 /**
  * Numeric typed array constructors (Issue #141)
  * These types should be treated as atomic values during flattening/merging
  */
-export const NUMERIC_TYPED_ARRAY_TYPES = [
+const NUMERIC_TYPED_ARRAY_TYPES = [
   Int8Array,
   Uint8Array,
   Uint8ClampedArray,
@@ -64,7 +72,7 @@ export const NUMERIC_TYPED_ARRAY_TYPES = [
  * @param value - Value to check
  * @returns True if value is a Buffer instance
  */
-export function isBuffer(value: unknown): boolean {
+function isBuffer(value: unknown): boolean {
   return typeof Buffer !== 'undefined' && value instanceof Buffer;
 }
 
@@ -75,7 +83,7 @@ export function isBuffer(value: unknown): boolean {
  * @param value - Value to check
  * @returns True if value is a BigInt typed array
  */
-export function isBigIntTypedArray(value: unknown): boolean {
+function isBigIntTypedArray(value: unknown): boolean {
   if (typeof BigInt64Array !== 'undefined' && value instanceof BigInt64Array) {
     return true;
   }
@@ -113,7 +121,7 @@ function isTypedArray(value: unknown): boolean {
  * isAtomicValue({ a: 1 });       // false (plain object - should flatten)
  * ```
  */
-function isAtomicValue(value: unknown): boolean {
+export function isAtomicValue(value: unknown): boolean {
   // Primitives and null/undefined
   if (value === null || value === undefined) return true;
   if (typeof value !== 'object') return true; // string, number, boolean, etc.
@@ -122,7 +130,7 @@ function isAtomicValue(value: unknown): boolean {
   if (Array.isArray(value)) return true;
 
   // Special object types that should be treated as atomic (Issue #141)
-  if (value instanceof Date) return true;
+  if (value instanceof Date || value instanceof CalendarDate) return true;
   if (value instanceof RegExp) return true;
   if (value instanceof Error) return true;
 
@@ -272,21 +280,31 @@ export function unflattenObject(flattened: Record<string, unknown>): unknown {
     return flattened;
   }
 
-  const result: Record<string, unknown> = {};
+  // Null-prototype containers: a key such as `a.__proto__.x` can never reach
+  // Object.prototype through them.
+  const result: Record<string, unknown> = Object.create(null);
 
   for (const [key, value] of Object.entries(flattened)) {
     const parts = key.split('.');
+
+    // Keys that name the prototype chain are dropped in any segment.
+    if (parts.some(part => UNSAFE_KEY_SEGMENTS.has(part))) {
+      logger.warn(`Ignoring frontmatter key with a reserved segment: ${key}`);
+      continue;
+    }
+
     let current: Record<string, unknown> = result;
 
     // Navigate/create the nested structure
     for (let i = 0; i < parts.length - 1; i++) {
       const part = parts[i];
+      const existing = current[part];
 
-      if (!(part in current)) {
-        current[part] = {};
-      } else if (typeof current[part] !== 'object' || Array.isArray(current[part])) {
+      if (existing === undefined) {
+        current[part] = Object.create(null);
+      } else if (typeof existing !== 'object' || existing === null || Array.isArray(existing)) {
         // If there's a conflict (primitive/array vs object), object wins
-        current[part] = {};
+        current[part] = Object.create(null);
       }
 
       current = current[part] as Record<string, unknown>;
