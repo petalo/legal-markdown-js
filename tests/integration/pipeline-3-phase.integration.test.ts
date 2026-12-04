@@ -34,7 +34,7 @@ describePdf('3-Phase Pipeline Integration', () => {
     rmSync(testDir, { recursive: true, force: true });
   });
 
-  it('should process content once and generate multiple formats', async () => {
+  it('should process content once and generate multiple formats', { tags: ['browser'], timeout: 30000 }, async () => {
     // Create a test document with YAML frontmatter and force-commands
     const testContent = `---
 title: Test Agreement
@@ -150,7 +150,7 @@ Final content.`;
     // We can verify this by checking that processedResult was reused
     expect(processedResult.ast).toBeDefined();
     expect(formatResult.stats.totalFiles).toBeGreaterThan(0);
-  }, 30000); // 30s timeout for PDF generation
+  });
 
   it('should handle content without YAML frontmatter', async () => {
     const simpleContent = `# Simple Document
@@ -192,7 +192,7 @@ Content here.`;
     expect(formatResult.results.html?.normal).toBeDefined();
   });
 
-  it('should respect force-commands over CLI options', async () => {
+  it('should respect force-commands over CLI options', { tags: ['browser'] }, async () => {
     const contentWithForceCommands = `---
 force_commands: '--pdf --html'
 ---

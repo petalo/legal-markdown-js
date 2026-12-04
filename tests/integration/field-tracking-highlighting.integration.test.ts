@@ -132,7 +132,7 @@ lll. First Subsection
   });
 
   describePdf('PDF Generation', () => {
-    it('should always include field tracking classes for both normal and highlight versions', async () => {
+    it('should always include field tracking classes for both normal and highlight versions', { tags: ['browser'], timeout: 60000 }, async () => {
       // Use unique file names to avoid conflicts between parallel tests
       const testId = Math.random().toString(36).substr(2, 9);
       const normalPdfPath = path.join(outputDir, `field-tracking-test-normal-${testId}.pdf`);
@@ -179,11 +179,11 @@ lll. First Subsection
 
         throw error;
       }
-    }, 60000); // Increase timeout to 60 seconds for PDF generation
+    });
   });
 
   describePdf('CLI Service Dual Generation', () => {
-    it('should generate separate normal and highlight versions when highlight flag is used', async () => {
+    it('should generate separate normal and highlight versions when highlight flag is used', { tags: ['browser'], timeout: CLI_TEST_TIMEOUT }, async () => {
       const cliService = new CliService({
         html: true,
         pdf: true,
@@ -266,9 +266,9 @@ lll. First Subsection
       } catch (error) {
         // Ignore if file doesn't exist (already cleaned up)
       }
-    }, CLI_TEST_TIMEOUT);
+    });
 
-    it('should generate only normal versions when highlight flag is not used', async () => {
+    it('should generate only normal versions when highlight flag is not used', { tags: ['browser'], timeout: CLI_TEST_TIMEOUT }, async () => {
       const cliService = new CliService({
         html: true,
         pdf: true,
@@ -353,7 +353,7 @@ lll. First Subsection
       } catch (error) {
         // Ignore if file doesn't exist (already cleaned up)
       }
-    }, CLI_TEST_TIMEOUT);
+    });
   });
 
   describe('Content Verification', () => {

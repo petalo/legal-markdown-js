@@ -52,6 +52,9 @@ The playground has its own Playwright suite in `tests/playground/`, run with
   and keep the file small.
 - A date in a test must not depend on the time zone the suite runs in. The
   golden harness fixes the clock at `2026-03-04T12:00:00Z`.
+- A test that starts a Chrome has the tag `browser`
+  (`it('...', { tags: ['browser'] }, ...)`). The time zone runs of CI leave these
+  tests out and fail when another test starts a browser.
 
 ## Docs tests
 

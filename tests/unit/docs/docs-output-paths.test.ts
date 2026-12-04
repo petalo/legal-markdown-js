@@ -41,7 +41,8 @@ describe('docs T69, point 12: the lists of generated files print full paths', ()
   });
 
   for (const c of cases) {
-    it(`${c.file}:${c.line}: \`${c.command}\` prints what the page shows`, () => {
+    const tags = /--pdf\b/.test(c.command) ? ['browser'] : [];
+    it(`${c.file}:${c.line}: \`${c.command}\` prints what the page shows`, { tags }, () => {
       const dir = tempDir();
       try {
         writeFileSync(

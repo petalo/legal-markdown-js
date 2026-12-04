@@ -147,6 +147,7 @@ This clause is included conditionally.
      */
     it(
       'should generate a basic PDF',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const pdfPath = path.join(outputDir, 'test-basic.pdf');
 
@@ -160,8 +161,7 @@ This clause is included conditionally.
         // Verify file was written
         const stats = await fs.stat(pdfPath);
         expect(stats.size).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
 
     /**
@@ -171,6 +171,7 @@ This clause is included conditionally.
      */
     it(
       'should generate PDF with highlighting',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const pdfPath = path.join(outputDir, 'test-highlighted.pdf');
 
@@ -181,8 +182,7 @@ This clause is included conditionally.
 
         expect(buffer).toBeInstanceOf(Buffer);
         expect(buffer.length).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
 
     /**
@@ -192,6 +192,7 @@ This clause is included conditionally.
      */
     it(
       'should generate both normal and highlighted PDF versions',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const basePath = path.join(outputDir, 'test-versions.pdf');
 
@@ -225,8 +226,7 @@ This clause is included conditionally.
 
         expect(normalStats!.size).toBeGreaterThan(1000);
         expect(highlightedStats!.size).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
 
     /**
@@ -236,6 +236,7 @@ This clause is included conditionally.
      */
     it(
       'should handle different page formats',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const pdfPath = path.join(outputDir, 'test-letter.pdf');
 
@@ -246,8 +247,7 @@ This clause is included conditionally.
 
         expect(buffer).toBeInstanceOf(Buffer);
         expect(buffer.length).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
   });
 });

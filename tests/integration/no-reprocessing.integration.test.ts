@@ -45,6 +45,7 @@ describePdf('3-Phase Pipeline: No Reprocessing', () => {
 
   it(
     'should generate HTML exactly once per variant (reuse for PDF)',
+    { tags: ['browser'], timeout: LONG_TIMEOUT },
     async () => {
       const t0 = performance.now();
 
@@ -97,12 +98,12 @@ This is a test with {{field1}} and {{field2}}.`;
       });
 
       generateHtmlSpy.mockRestore();
-    },
-    LONG_TIMEOUT
+    }
   );
 
   it(
     'should use generatePdfFromHtml() not generatePdf() to avoid reprocessing',
+    { tags: ['browser'], timeout: LONG_TIMEOUT },
     async () => {
       const content = `# Test Document
 
@@ -141,12 +142,12 @@ Content here.`;
 
       generatePdfSpy.mockRestore();
       generatePdfFromHtmlSpy.mockRestore();
-    },
-    LONG_TIMEOUT
+    }
   );
 
   it(
     'should process markdown exactly once regardless of output formats',
+    { tags: ['browser'], timeout: LONG_TIMEOUT },
     async () => {
       const content = `# Test
 
@@ -187,12 +188,12 @@ ll. Header Two
       expect(processLegalMarkdownSpy).toHaveBeenCalledTimes(1);
 
       processLegalMarkdownSpy.mockRestore();
-    },
-    LONG_TIMEOUT
+    }
   );
 
   it(
     'should reuse the same AST for all format generations',
+    { tags: ['browser'], timeout: LONG_TIMEOUT },
     async () => {
       const content = `# Document
 
@@ -227,7 +228,6 @@ Content with {{var}}.`;
 
       // ASSERTION: All outputs should be generated
       expect(result.generatedFiles.length).toBeGreaterThan(0);
-    },
-    LONG_TIMEOUT
+    }
   );
 });

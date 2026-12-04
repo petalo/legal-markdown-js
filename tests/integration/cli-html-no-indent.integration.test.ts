@@ -124,7 +124,7 @@ Final content.`;
     });
   }, 30000);
 
-  it('should generate PDF without issues using same pipeline', async () => {
+  it('should generate PDF without issues using same pipeline', { tags: ['browser'], timeout: 30000 }, async () => {
     return new Promise((resolve, reject) => {
       const child = spawn('node', [cliPath, 'test-headers.md', '--pdf'], {
         cwd: __dirname,
@@ -174,7 +174,7 @@ Final content.`;
         reject(error);
       });
     });
-  }, 30000);
+  });
 
   it('should still preserve indentation in markdown output when --to-markdown is used', async () => {
     return new Promise((resolve, reject) => {

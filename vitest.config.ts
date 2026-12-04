@@ -6,6 +6,10 @@ export default defineConfig({
     // Test environment
     environment: 'node',
 
+    // `browser`: starts a Chrome. The time zone runs of CI leave these tests out, and fail
+    // when another one starts a browser (tests/utils/no-browser.mjs).
+    tags: [{ name: 'browser' }],
+
     // Global test APIs (no import needed)
     globals: true,
 
