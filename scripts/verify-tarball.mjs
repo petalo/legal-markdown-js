@@ -8,10 +8,19 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import http from 'node:http';
 import net from 'node:net';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { extractPdfPages } from '../tests/utils/pdf-text.ts';
 
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(join(repoRoot, 'package.json'), 'utf8'));
@@ -298,6 +307,86 @@ console.log(JSON.stringify(problems));
       problems.length === 0,
       `${name} of docx ${docxVersion} has the built-in headings, one style for each paragraph${problems.length ? `: ${problems.join('; ')}` : ''}`
     );
+  }
+
+  // 3e. A PDF with the Chrome of the system, which is the one the installed package uses,
+  // with its sandbox (the default) and without (T76).
+  const chrome = [
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/usr/bin/google-chrome',
+    '/usr/bin/google-chrome-stable',
+  ].find(path => existsSync(path));
+  if (!chrome && !process.env.CI) {
+    console.log('skip PDF with the Chrome of the system: there is none on this machine');
+  } else {
+    check(Boolean(chrome), 'there is a Chrome on the system');
+    const pdfDir = join(workDir, 'pdf');
+    const tmp = join(workDir, 't');
+    mkdirSync(pdfDir);
+    mkdirSync(tmp);
+    writeFileSync(join(pdfDir, 'c.md'), '---\nparty: Acme\n---\nl. Sale\n\nSold to {{party}}.\n');
+    const pdfProblem = async file => {
+      if (!existsSync(file)) return 'it was not written';
+      const [page] = await extractPdfPages(file);
+      return /Sold to Acme ?\./.test(page ?? '') ? '' : `its text is ${JSON.stringify(page)}`;
+    };
+    // The profile of every Chrome is under TMPDIR, so its command line names it
+    const running = () =>
+      execFileSync('ps', ['-axww', '-o', 'args='], { encoding: 'utf8' })
+        .split('\n')
+        .filter(line => line.includes(`--user-data-dir=${tmp}`));
+    const left = async () => {
+      for (let i = 0; i < 20 && running().length > 0; i++) {
+        await new Promise(resolvePromise => setTimeout(resolvePromise, 100));
+      }
+      return running().length;
+    };
+    for (const sandbox of ['with its sandbox', 'without its sandbox']) {
+      const pdfEnv = { ...env, TMPDIR: tmp };
+      delete pdfEnv.LEGAL_MD_NO_SANDBOX;
+      if (sandbox.startsWith('without')) pdfEnv.LEGAL_MD_NO_SANDBOX = '1';
+      for (const connector of ['puppeteer', 'auto', 'system-chrome']) {
+        const out = join(pdfDir, `${connector}.pdf`);
+        rmSync(out, { force: true });
+        const { status, stderr } = spawnSync(
+          process.execPath,
+          [bin, 'c.md', out, '--pdf', '--pdf-connector', connector],
+          { cwd: pdfDir, env: pdfEnv, encoding: 'utf8', timeout: 120000 }
+        );
+        const problem = status === 0 ? await pdfProblem(out) : `exit ${status}: ${stderr}`;
+        check(
+          problem === '',
+          `--pdf --pdf-connector ${connector} with the Chrome of the system ${sandbox}${problem && `: ${problem}`}`
+        );
+      }
+      const api = join(consumer, 'pdf.mjs');
+      writeFileSync(
+        api,
+        `import { generatePdfVersions } from ${JSON.stringify(pkg.name)};
+await Promise.all([1, 2, 3].map(n => generatePdfVersions('---\\nparty: Acme\\n---\\nSold to {{party}}.', process.argv[2] + '/v' + n + '.pdf')));`
+      );
+      const versions = spawnSync(process.execPath, [api, pdfDir], {
+        cwd: consumer,
+        env: pdfEnv,
+        encoding: 'utf8',
+        timeout: 120000,
+      });
+      const problems = [];
+      if (versions.status !== 0) problems.push(`exit ${versions.status}: ${versions.stderr}`);
+      for (const n of [1, 2, 3]) {
+        for (const name of [`v${n}.pdf`, `v${n}.HIGHLIGHT.pdf`]) {
+          const problem = await pdfProblem(join(pdfDir, name));
+          if (problem) problems.push(`${name}: ${problem}`);
+          rmSync(join(pdfDir, name), { force: true });
+        }
+      }
+      check(
+        problems.length === 0,
+        `three generatePdfVersions at once with the Chrome of the system ${sandbox}${problems.length ? `: ${problems.join('; ')}` : ''}`
+      );
+      const processes = await left();
+      check(processes === 0, `no Chrome is left running ${sandbox} (${processes} found)`);
+    }
   }
 
   // 4. Types: a consumer importing public names typechecks under NodeNext.

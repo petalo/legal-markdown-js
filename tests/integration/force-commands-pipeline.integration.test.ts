@@ -39,7 +39,7 @@ describe('Force-Commands with 3-Phase Pipeline', () => {
   });
 
   describe('Force-Commands Option Propagation', () => {
-    it('should apply force-commands highlight option in Phase 3', async () => {
+    it('should apply force-commands highlight option in Phase 3', { tags: ['browser'], timeout: LONG_TIMEOUT }, async () => {
       const content = `---
 title: "Test Contract"
 force_commands: >
@@ -81,9 +81,9 @@ This is {{field1}}.`;
       expect(result.results.html?.highlight).toBeDefined();
       expect(result.results.pdf?.normal).toBeDefined();
       expect(result.results.pdf?.highlight).toBeDefined();
-    }, LONG_TIMEOUT);
+    });
 
-    it('should apply force-commands pdf/html options in Phase 3', async () => {
+    it('should apply force-commands pdf/html options in Phase 3', { tags: ['browser'], timeout: LONG_TIMEOUT }, async () => {
       const content = `---
 title: "Test"
 force_commands: >
@@ -114,7 +114,7 @@ force_commands: >
       // ASSERTION: Both formats should be generated
       expect(result.results.pdf?.normal).toBeDefined();
       expect(result.results.html?.normal).toBeDefined();
-    }, LONG_TIMEOUT);
+    });
 
     it('should prioritize force-commands over CLI options', async () => {
       const content = `---
@@ -136,7 +136,7 @@ force_commands: >
   });
 
   describe('PDF HIGHLIGHT with Force-Commands', () => {
-    it('should generate correct PDF HIGHLIGHT when force-commands enables it', async () => {
+    it('should generate correct PDF HIGHLIGHT when force-commands enables it', { tags: ['browser'], timeout: LONG_TIMEOUT }, async () => {
       const content = `---
 force_commands: >
   --pdf --highlight
@@ -193,9 +193,9 @@ Missing: {{field2}}`;
 
       generateHtmlSpy.mockRestore();
       generatePdfFromHtmlSpy.mockRestore();
-    }, LONG_TIMEOUT);
+    });
 
-    it('should include highlightCssPath in HTML generation for PDF', async () => {
+    it('should include highlightCssPath in HTML generation for PDF', { tags: ['browser'], timeout: LONG_TIMEOUT }, async () => {
       const content = `---
 force_commands: >
   --pdf --highlight
@@ -232,11 +232,11 @@ force_commands: >
       });
 
       generateHtmlSpy.mockRestore();
-    }, LONG_TIMEOUT);
+    });
   });
 
   describe('No Reprocessing with Force-Commands', () => {
-    it('should process markdown exactly once regardless of force-commands', async () => {
+    it('should process markdown exactly once regardless of force-commands', { tags: ['browser'], timeout: LONG_TIMEOUT }, async () => {
       const content = `---
 force_commands: >
   --pdf --html --highlight
@@ -274,9 +274,9 @@ force_commands: >
       expect(processLegalMarkdownSpy).toHaveBeenCalledTimes(1);
 
       processLegalMarkdownSpy.mockRestore();
-    }, LONG_TIMEOUT);
+    });
 
-    it('should generate HTML from same markdown source for both PDF variants', async () => {
+    it('should generate HTML from same markdown source for both PDF variants', { tags: ['browser'] }, async () => {
       const content = `---
 force_commands: >
   --pdf --highlight
@@ -327,7 +327,7 @@ force_commands: >
       expect(context.options.documentCss).toContain('custom.css');
     });
 
-    it('should use highlightCssPath for PDF HIGHLIGHT regardless of custom CSS', async () => {
+    it('should use highlightCssPath for PDF HIGHLIGHT regardless of custom CSS', { tags: ['browser'] }, async () => {
       const content = `---
 force_commands: >
   --css custom.css --pdf --highlight
@@ -397,7 +397,7 @@ force_commands: ""
       expect(result.generatedFiles.length).toBeGreaterThan(0);
     });
 
-    it('should handle missing force_commands field', async () => {
+    it('should handle missing force_commands field', { tags: ['browser'] }, async () => {
       const content = `---
 title: "Test"
 ---

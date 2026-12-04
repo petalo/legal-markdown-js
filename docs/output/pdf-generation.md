@@ -125,8 +125,9 @@ a PDF. Pick one:
 ### Chrome does not start
 
 In a container that runs as root, or on a kernel without unprivileged user
-namespaces, Chrome cannot start its sandbox. Chrome's sandbox is on by default;
-turn it off for the run:
+namespaces, Chrome cannot start its sandbox. Ubuntu 24.04 restricts them, so the
+Chrome of `install-browser` cannot start it there and an installed Google Chrome
+can. Chrome's sandbox is on by default; turn it off for the run:
 
 ```bash
 legal-md contract.md --pdf --no-sandbox

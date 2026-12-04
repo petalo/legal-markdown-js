@@ -50,15 +50,10 @@ jobs:
           ls -la ~/.cache/puppeteer-global/ || echo "Global cache directory not found"
           find ~/.cache -name "*chrome*" -type d | head -5 || echo "No chrome directories found"
 
+      # The PDF tests run with the Chrome that install-browser downloads on Node 24 and
+      # with the one of the system, which comes first when there is one, on Node 26.
       - name: Remove preinstalled system Chrome/Chromium
-        # PdfGenerator prefers a system Chrome (/usr/bin/google-chrome, ...) over
-        # the Puppeteer-installed one. The runner image preinstalls a very recent
-        # Google Chrome (158 at the time of writing) that dies with
-        # "TargetCloseError: Target closed" when launched with the app's
-        # --single-process --no-zygote flags, while the Puppeteer-installed Chrome
-        # (pinned by puppeteer-core) works. Removing the system browsers makes the
-        # tests use the Puppeteer one, as they did when CI was last green.
-        # Revisit together with the launch flags / Chrome selection (audit task T21).
+        if: matrix.node-version == 24
         run: |
           sudo rm -f /usr/bin/google-chrome /usr/bin/google-chrome-stable \
             /usr/bin/chromium /usr/bin/chromium-browser /snap/bin/chromium
@@ -116,16 +111,16 @@ jobs:
           LEGAL_MD_NO_SANDBOX: '1'
 
       # A date of a document never depends on the zone it is processed in (F19). The tests
-      # that start a browser and the e2e ones have run above: they do not read dates.
+      # that start a browser (tag `browser`) and the e2e ones have run above: they do not read
+      # dates. no-browser.mjs makes a browser that starts here fail the step.
       - name: Test (TZ=America/Los_Angeles)
         if: matrix.node-version == 24
-        run: >-
-          npx vitest run tests/unit tests/integration tests/golden
-          --exclude "**/pdf-*.integration.test.ts"
-          --exclude "**/no-reprocessing.integration.test.ts"
-          --exclude "**/field-tracking-highlighting.integration.test.ts"
-          --exclude "**/system-chrome-exit.integration.test.ts"
+        run: |
+          npx vitest run tests/unit tests/integration tests/golden --tags-filter '!browser'
+          test ! -e "$NO_BROWSER_LOG" || { cat "$NO_BROWSER_LOG"; exit 1; }
         env:
+          NODE_OPTIONS: --import ${{ github.workspace }}/tests/utils/no-browser.mjs
+          NO_BROWSER_LOG: ${{ runner.temp }}/browsers.log
           TZ: America/Los_Angeles
           VITEST_TEST_TIMEOUT: 45000
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
@@ -133,13 +128,12 @@ jobs:
 
       - name: Test (TZ=Pacific/Auckland)
         if: matrix.node-version == 24
-        run: >-
-          npx vitest run tests/unit tests/integration tests/golden
-          --exclude "**/pdf-*.integration.test.ts"
-          --exclude "**/no-reprocessing.integration.test.ts"
-          --exclude "**/field-tracking-highlighting.integration.test.ts"
-          --exclude "**/system-chrome-exit.integration.test.ts"
+        run: |
+          npx vitest run tests/unit tests/integration tests/golden --tags-filter '!browser'
+          test ! -e "$NO_BROWSER_LOG" || { cat "$NO_BROWSER_LOG"; exit 1; }
         env:
+          NODE_OPTIONS: --import ${{ github.workspace }}/tests/utils/no-browser.mjs
+          NO_BROWSER_LOG: ${{ runner.temp }}/browsers.log
           TZ: Pacific/Auckland
           VITEST_TEST_TIMEOUT: 45000
           PUPPETEER_CACHE_DIR: ~/.cache/puppeteer-global
@@ -188,7 +182,8 @@ jobs:
         run: npm run build
 
       # Packs the package, installs the tarball in a directory outside the
-      # repository and checks every public export and its types from there.
+      # repository and checks every public export and its types from there, and
+      # the PDFs it makes with the Chrome of the runner image, sandbox included.
       - name: Verify installed tarball
         run: node scripts/verify-tarball.mjs
 

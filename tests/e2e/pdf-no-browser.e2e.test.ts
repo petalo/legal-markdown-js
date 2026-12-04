@@ -126,6 +126,8 @@ describe.skipIf(process.platform === 'win32')('PDF with no browser (H1)', () => 
       );
       expect(status).not.toBe(0);
       expect(stderr).toContain('chosen-chrome');
+      // The sandbox is never turned off by itself: the error says how
+      expect(stderr).toContain('rerun with --no-sandbox or set LEGAL_MD_NO_SANDBOX=1');
       expect(fs.existsSync(path.join(dir, 'd.pdf'))).toBe(false);
     }
   );

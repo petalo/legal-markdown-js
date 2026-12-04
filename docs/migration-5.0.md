@@ -1193,6 +1193,7 @@ The dependency is `puppeteer-core`; `import 'puppeteer'` needs your own. Run
 `legal-md install-browser`, install Chrome, or use WeasyPrint (`--pdf-connector weasyprint`).
 Chrome runs with its sandbox. In a container as root, pass `--no-sandbox` or set
 `LEGAL_MD_NO_SANDBOX=1`. See [PDF generation](output/pdf-generation.md).
+The `puppeteer` connector no longer starts Chrome with `--single-process` and `--no-zygote`, with which 4.x made no PDF with Google Chrome 158 on Linux.
 The headings of a DOCX have the styles Heading 1 to 6 of Word, instead of Heading 1 Legal to Heading 6 Legal, and a logo or local image that cannot be used is left out with a warning.
 An ordered list of a DOCX has its own numbers and its `start` (4.x went on with those of the list before), and its links look as the stylesheet says and work for mail and inside the document too.
 Nested ordered lists of a DOCX are `1.` at every level, as in HTML and PDF, instead of `a.` and `i.`, lists are indented by level, and after `z` come `aa` and `ab`.

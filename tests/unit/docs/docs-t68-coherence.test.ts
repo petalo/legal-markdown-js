@@ -16,7 +16,7 @@ describe('docs T69: the margin of a stylesheet and pdf.margin (docs/output/pdf-g
     return { x: Math.min(...first.texts.map(i => i.x)), width: first.width };
   };
 
-  it('puppeteer takes the @page margin and not its size; system-chrome takes pdf.margin', async () => {
+  it('puppeteer takes the @page margin and not its size; system-chrome takes pdf.margin', { tags: ['browser'], timeout: 120000 }, async () => {
     const { SystemChromeConnector } =
       await import('../../../src/extensions/generators/pdf-connectors/system-chrome-connector');
     const dir = tempDir();
@@ -52,7 +52,7 @@ describe('docs T69: the margin of a stylesheet and pdf.margin (docs/output/pdf-g
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  }, 120000);
+  });
 });
 
 describe('docs T69: the pages that describe what T68 changed agree with each other and with the CLI', () => {
