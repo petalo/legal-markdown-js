@@ -1,3 +1,13 @@
+## [5.0.0-rc.2](https://github.com/petalo/legal-markdown-js/compare/v5.0.0-rc.1...v5.0.0-rc.2) (2026-12-10)
+
+### Bug Fixes
+
+* **release:** publish a release candidate with the binaries ([d530bcc](https://github.com/petalo/legal-markdown-js/commit/d530bcc802a78ca167be519484e87199a7e81d3c)), closes [#252](https://github.com/petalo/legal-markdown-js/issues/252)
+
+### Continuous Integration
+
+* semantic-release does not comment on released pull requests and issues ([0365f83](https://github.com/petalo/legal-markdown-js/commit/0365f834897eaed9bf88f7ce748218eca80630d1))
+
 ## [5.0.0-rc.1](https://github.com/petalo/legal-markdown-js/compare/v4.3.0...v5.0.0-rc.1) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES
