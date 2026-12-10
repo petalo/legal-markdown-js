@@ -16,6 +16,8 @@ live npm registry or the Homebrew tap from this repository.
 | GitHub release assets | `legal-md-macos-arm64`, `legal-md-macos-x64`, `SHA256SUMS`, `install.sh`                                | the `binaries` and `publish-assets` jobs               |
 | Homebrew              | `Formula/legal-md.rb` in `petalo/homebrew-legal-markdown`, with the new version and both SHA-256 values | the `homebrew` job                                     |
 
+semantic-release does not comment on the pull requests and issues of a release and adds no labels to them (`successComment` and `releasedLabels` are off): with many of them the step failed and stopped the jobs after it.
+
 The binaries are not signed or notarized. `install.sh` and the Homebrew formula
 check the downloads against `SHA256SUMS`.
 
