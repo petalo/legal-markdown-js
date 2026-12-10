@@ -24,9 +24,9 @@ npm-based macOS installer script.
 
 ## How a release starts
 
-The workflow runs on every push to `main`. It publishes only when the pushed
-commits contain a change that semantic-release counts as a release, and it does
-nothing when the head commit message contains `skip ci`.
+The workflow runs on every push to `main` and to `next`. It publishes only when
+the pushed commits contain a change that semantic-release counts as a release,
+and it does nothing when the head commit message contains `skip ci`.
 
 semantic-release reads the Conventional Commits since the last tag
 (`.releaserc.json`, preset `conventionalcommits`):
@@ -39,6 +39,18 @@ semantic-release reads the Conventional Commits since the last tag
 Other types are listed in the changelog but do not release on their own. The
 commit rules are in [CONTRIBUTING.md](../../CONTRIBUTING.md#commits).
 
+## Release candidates
+
+A push to the `next` branch publishes a release candidate: version
+`X.Y.Z-rc.N`, npm dist-tag `next`, a GitHub release marked as a pre-release,
+and the macOS binaries. The Homebrew formula is not updated, and
+`npm install legal-markdown-js` keeps installing the version tagged `latest`.
+Install a candidate with `npm install legal-markdown-js@next`.
+
+semantic-release commits the candidate's version and changelog to `next`. Once
+the stable version is out of `main`, delete `next`; create it again from the
+branch to test when another candidate is needed.
+
 ## The jobs
 
 `release.yml` has four jobs. Each one runs only after the one before it has
@@ -49,7 +61,7 @@ finished.
 | `release`        | `ubuntu-24.04` | `npm ci --ignore-scripts`, `npm run build`, then `npx semantic-release` with `NPM_CONFIG_PROVENANCE=true`. Then it looks for a `v*` tag on `HEAD` and sets the outputs for the other jobs. The job has `id-token: write`, which trusted publishing needs. |
 | `binaries`       | `ubuntu-24.04` | Runs only when `release` released. `npm run build:binaries` builds both macOS targets with Bun (`build:vite`, then `build:binary:all`) and uploads them as an artifact.                                                                                   |
 | `publish-assets` | `ubuntu-24.04` | Runs `sha256sum` on the two binaries into `SHA256SUMS`, uploads the binaries, `SHA256SUMS` and `scripts/install.sh` to the release, and then runs `scripts/verify-release-assets.sh <tag>`, which fails unless all four are on the release.               |
-| `homebrew`       | `ubuntu-24.04` | Reads `SHA256SUMS` from the release, rewrites the version and the two SHA-256 values in the formula, commits `legal-md <version>` to the tap and pushes it with `HOMEBREW_TAP_TOKEN`.                                                                     |
+| `homebrew`       | `ubuntu-24.04` | Skipped for a release candidate. Reads `SHA256SUMS` from the release, rewrites the version and the two SHA-256 values in the formula, commits `legal-md <version>` to the tap and pushes it with `HOMEBREW_TAP_TOKEN`.                                    |
 
 The `release` job publishes to npm before the binaries exist. If a later job
 fails, npm already has the version and the release has no binaries or formula

@@ -1,5 +1,5 @@
 {
-  "branches": ["main"],
+  "branches": ["main", { "name": "next", "prerelease": "rc", "channel": "next" }],
   "plugins": [
     [
       "@semantic-release/commit-analyzer",

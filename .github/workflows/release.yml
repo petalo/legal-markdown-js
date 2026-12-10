@@ -8,7 +8,9 @@ name: Release
 
 on:
   push:
-    branches: [main]
+    # main publishes the stable release; next publishes a release candidate
+    # (X.Y.Z-rc.N) on the npm dist-tag `next`, as .releaserc.json says.
+    branches: [main, next]
 
 permissions:
   contents: read
@@ -162,6 +164,8 @@ jobs:
   homebrew:
     name: Update Homebrew tap
     needs: [release, publish-assets]
+    # A release candidate (vX.Y.Z-rc.N) does not reach the Homebrew formula.
+    if: ${{ !contains(needs.release.outputs.tag, '-') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
