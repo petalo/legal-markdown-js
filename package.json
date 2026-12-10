@@ -1,6 +1,6 @@
 {
   "name": "legal-markdown-js",
-  "version": "4.3.0",
+  "version": "5.0.0-rc.1",
   "description": "Node.js implementation of LegalMarkdown for processing legal documents with markdown and YAML - Complete feature parity with Ruby version",
   "type": "module",
   "main": "./dist/index.js",
@@ -192,7 +192,13 @@
     "legal-markdown-js": "dist/cli/main.js",
     "legal-md-playground": "dist/cli/playground/index.js"
   },
-  "files": ["dist", "scripts", "README.md", "LICENSE", "CHANGELOG.md"],
+  "files": [
+    "dist",
+    "scripts",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
   "engines": {
     "node": ">=24"
   },
@@ -203,7 +209,10 @@
       "eslint --fix",
       "npm run test:staged"
     ],
-    "*.{md,json,yaml,yml}": ["node scripts/check-confusable-symbols.cjs", "prettier --write"]
+    "*.{md,json,yaml,yml}": [
+      "node scripts/check-confusable-symbols.cjs",
+      "prettier --write"
+    ]
   },
   "optionalDependencies": {
     "@puppeteer/browsers": "^3.3.0",
