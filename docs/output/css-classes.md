@@ -35,6 +35,20 @@ A legal header (`l.`, `ll.`, `lll.`, ... up to nine `l`) gets the class
 Levels 7 to 9 are numbered paragraphs, because HTML has no `<h7>`. A Markdown
 heading (`#`, `##`) is a plain element with no class.
 
+The default stylesheet tells the two apart. A Markdown heading is a title: bold, a
+little larger than the text (a `#` heading is centered, as a title), and kept on the page of the
+text that follows it. A legal header is a provision:
+
+| Level  | In the default stylesheet                                                                      |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| 1      | Bold, left-aligned, a little larger than the text, no rule; kept with what follows it          |
+| 2 to 9 | Like the text (size, weight, color, justified), indented 1.5em more at each level from level 3 |
+
+The page may break before, after and inside a header of level 2 or below.
+
+So a run of clauses (`ll.` after `ll.`) flows from one page to the next like the
+paragraphs around it.
+
 ```markdown
 ---
 level-one: 'Article %n.'
@@ -112,17 +126,18 @@ Classes the default stylesheet defines, for HTML you write in the document (see
 DOCX does not run CSS. It maps these classes to Word styles when it builds the
 file, so the effect is close to the HTML one, not identical:
 
-| Class                                          | In the `.docx`                             |
-| ---------------------------------------------- | ------------------------------------------ |
-| `legal-header-level-1` to `-6`                 | The Word heading styles                    |
-| `imported-value`, `missing-value`, `highlight` | Run formatting, in the review variant only |
-| `text-center`                                  | Centered paragraph                         |
-| `text-muted`                                   | Muted run color                            |
-| `confidential`, `separator`, `algorithm`       | Their own paragraph styles                 |
-| `table-of-contents`                            | Container style with no list markers       |
-| `signatures` (on a table)                      | Signature table layout and borders         |
-| `page-break`, `page-break-before`              | Page break before                          |
-| `page-break-after`                             | Page break after                           |
+| Class                                          | In the `.docx`                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| `legal-header-level-1` to `-6`                 | The Word heading styles, and the formatting the class adds to them |
+| `legal-header-level-7` to `-9`                 | The body style, and the formatting the class adds to it            |
+| `imported-value`, `missing-value`, `highlight` | Run formatting, in the review variant only                         |
+| `text-center`                                  | Centered paragraph                                                 |
+| `text-muted`                                   | Muted run color                                                    |
+| `confidential`, `separator`, `algorithm`       | Their own paragraph styles                                         |
+| `table-of-contents`                            | Container style with no list markers                               |
+| `signatures` (on a table)                      | Signature table layout and borders                                 |
+| `page-break`, `page-break-before`              | Page break before                                                  |
+| `page-break-after`                             | Page break after                                                   |
 
 ## Classes you write yourself
 
@@ -146,7 +161,12 @@ one. Style the classes above as you would any HTML:
 ```css
 .legal-header-level-1 {
   font-size: 1.6em;
-  page-break-after: avoid;
+  break-after: avoid;
+}
+
+/* Clauses that read as headings again */
+.legal-header-level-2 {
+  font-weight: 600;
 }
 
 .legal-header-level-7,
