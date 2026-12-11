@@ -11,8 +11,12 @@ import {
   type IPageMarginAttributes,
   type IPageSizeAttributes,
 } from 'docx';
-import { adaptCssToDocxStyles } from './docx/css-style-adapter';
-import { convertHtmlToDocxBlocks, createDefaultNumbering } from './docx/html-to-docx';
+import { adaptCssToDocxStyles } from './docx/css-style-adapter.js';
+import {
+  convertHtmlToDocxBlocks,
+  createDefaultNumbering,
+  DocxNumbering,
+} from './docx/html-to-docx.js';
 
 const PAGE_SIZES: Record<'A4' | 'Letter' | 'Legal', { width: number; height: number }> = {
   A4: { width: 11906, height: 16838 },
@@ -24,6 +28,8 @@ export interface DocxBrowserOptions {
   title?: string;
   format?: 'A4' | 'Letter' | 'Legal';
   landscape?: boolean;
+  /** The colors of the review, when the HTML has its markup. Default: false */
+  includeHighlighting?: boolean;
 }
 
 /**
@@ -40,9 +46,12 @@ export async function generateDocxBuffer(
 ): Promise<Blob> {
   const stylePreset = adaptCssToDocxStyles(css);
 
+  const numbering = new DocxNumbering();
   const blocks = await convertHtmlToDocxBlocks(html, {
     styles: stylePreset,
-    includeHighlighting: false,
+    includeHighlighting: options.includeHighlighting ?? false,
+    css,
+    numbering,
     basePath: '',
   });
 
@@ -66,9 +75,11 @@ export async function generateDocxBuffer(
 
   const selectedFormat = options.format ?? 'A4';
   const pageDims = PAGE_SIZES[selectedFormat] ?? PAGE_SIZES.A4;
-  const size: IPageSizeAttributes = options.landscape
-    ? { width: pageDims.height, height: pageDims.width, orientation: PageOrientation.LANDSCAPE }
-    : { width: pageDims.width, height: pageDims.height, orientation: PageOrientation.PORTRAIT };
+  // The size of the upright page: docx turns it with the orientation
+  const size: IPageSizeAttributes = {
+    ...pageDims,
+    orientation: options.landscape ? PageOrientation.LANDSCAPE : PageOrientation.PORTRAIT,
+  };
 
   const margins: IPageMarginAttributes = {
     top: 1440,
@@ -84,7 +95,7 @@ export async function generateDocxBuffer(
     title: options.title,
     description: options.title,
     styles: stylePreset.styles,
-    numbering: createDefaultNumbering(stylePreset),
+    numbering: createDefaultNumbering(numbering),
     sections: [
       {
         properties: { page: { size, margin: margins } },

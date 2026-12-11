@@ -79,6 +79,7 @@ function makeProcessedResult(
 ): LegalMarkdownProcessorResult {
   return {
     content: '# Test Document\n\nHello {{name}}' as never,
+    ast: { type: 'root', children: [] },
     metadata: { version: '1.0.0' },
     ...overrides,
   } as LegalMarkdownProcessorResult;
@@ -333,7 +334,7 @@ describe('generatePdfFormats', () => {
     );
   });
 
-  it('includes footer template when version metadata is present', async () => {
+  it('passes the version to the connector when version metadata is present', async () => {
     await generatePdfFormats(
       makeProcessedResult({ metadata: { version: '3.1.0' } }),
       makeOptions()
@@ -343,22 +344,20 @@ describe('generatePdfFormats', () => {
       expect.anything(),
       expect.anything(),
       expect.objectContaining({
-        footerTemplate: expect.stringContaining('3.1.0'),
+        version: '3.1.0',
       })
     );
   });
 
-  it('omits footer template when version metadata is absent', async () => {
+  it('passes no version, hence no footer, when version metadata is absent', async () => {
     await generatePdfFormats(
       makeProcessedResult({ metadata: {} }),
       makeOptions()
     );
 
-    expect(mockPdfGeneratePdf).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.anything(),
-      expect.objectContaining({ footerTemplate: undefined })
-    );
+    const pdfOptions = mockPdfGeneratePdf.mock.calls[0][2];
+    expect(pdfOptions.version).toBeUndefined();
+    expect(pdfOptions.footerTemplate).toBeUndefined();
   });
 
   it('passes custom margins to PDF connector', async () => {

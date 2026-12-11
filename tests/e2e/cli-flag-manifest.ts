@@ -16,6 +16,7 @@ export const TESTED_FLAGS = new Set([
   '-o',
   // processing control
   '--debug',
+  '--strict',
   '--yaml',
   '--headers',
   '--no-headers',
@@ -25,7 +26,6 @@ export const TESTED_FLAGS = new Set([
   '--no-mixins',
   '--no-reset',
   '--no-indent',
-  '--throwOnYamlError',
   '--to-markdown',
   // i/o
   '--stdin',
@@ -37,6 +37,8 @@ export const TESTED_FLAGS = new Set([
   // html/pdf
   '--pdf',
   '--pdf-connector',
+  '--format',
+  '--no-sandbox',
   '--html',
   '--docx',
   '--highlight',
@@ -46,9 +48,10 @@ export const TESTED_FLAGS = new Set([
   '--enable-field-tracking',
   '--ast-field-tracking',
   '--logic-branch-highlighting',
+  '--bracketed-as-pending',
   '--disable-frontmatter-merge',
+  '--import-root',
   '--import-tracing',
-  '--validate-import-types',
   '--log-import-operations',
   '--archive-source',
   '--llms-txt',

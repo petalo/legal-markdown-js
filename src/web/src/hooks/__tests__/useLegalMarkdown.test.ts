@@ -105,4 +105,52 @@ describe('useLegalMarkdown', () => {
     await act(() => result.current.processNow());
     expect(mockProcess).not.toHaveBeenCalled();
   });
+
+  describe('the field tracking switch', () => {
+    const withSpans = { ...mockResult, content: '<span>x</span>' };
+    const clean = { ...mockResult, content: 'x' };
+    const byOption = async (_content: string, options: { enableFieldTracking?: boolean }) =>
+      options.enableFieldTracking ? withSpans : clean;
+
+    it('processes again what is on screen, without Process', async () => {
+      mockProcess.mockImplementationOnce(byOption).mockImplementationOnce(byOption);
+      const { result } = renderHook(() => useLegalMarkdown());
+      act(() => result.current.setContent('{{x}}'));
+      await act(() => result.current.processNow());
+      expect(result.current.result?.content).toBe('<span>x</span>');
+
+      // An option that waits for Process keeps waiting
+      act(() => result.current.setOptions({ noHeaders: true }));
+      await act(async () => result.current.setOptions({ enableFieldTracking: false }));
+      expect(result.current.result?.content).toBe('x');
+      expect(mockProcess).toHaveBeenCalledTimes(2);
+      expect(mockProcess).toHaveBeenLastCalledWith(
+        '{{x}}',
+        expect.objectContaining({ enableFieldTracking: false, noHeaders: false })
+      );
+    });
+
+    it('does nothing before the first run, nor for another option', async () => {
+      const { result } = renderHook(() => useLegalMarkdown());
+      await act(async () => result.current.setOptions({ enableFieldTracking: false }));
+      expect(mockProcess).not.toHaveBeenCalled();
+      await act(() => result.current.processNow());
+      await act(async () => result.current.setOptions({ noReset: true }));
+      expect(mockProcess).toHaveBeenCalledOnce();
+    });
+
+    it('a slow run does not take the place of a later one', async () => {
+      let finish = (_result: ProcessingResult) => {};
+      const { result } = renderHook(() => useLegalMarkdown());
+      await act(() => result.current.processNow());
+      mockProcess.mockImplementationOnce(() => new Promise(resolve => (finish = resolve)));
+      await act(async () => result.current.setOptions({ enableFieldTracking: false }));
+      expect(result.current.isProcessing).toBe(true);
+      mockProcess.mockImplementationOnce(byOption);
+      await act(async () => result.current.setOptions({ enableFieldTracking: true }));
+      await act(async () => finish(clean));
+      expect(result.current.result?.content).toBe('<span>x</span>');
+      expect(result.current.isProcessing).toBe(false);
+    });
+  });
 });

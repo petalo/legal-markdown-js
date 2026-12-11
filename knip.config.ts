@@ -27,7 +27,6 @@ const config: KnipConfig = {
     '@types/cheerio',
     '@types/eslint',
     '@types/handlebars',
-    '@types/marked',
     '@types/unist',
     // Type-only import (import type), installed transitively via remark packages
     'mdast-util-to-markdown',
@@ -35,10 +34,6 @@ const config: KnipConfig = {
   ignoreFiles: [
     // Vite alias target for browser bundle — injected at build time, not a direct import
     'src/utils/browser-shims.ts',
-  ],
-  ignoreBinaries: [
-    // Used in CI via npx, not a package dependency
-    'audit-ci',
   ],
 };
 

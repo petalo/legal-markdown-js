@@ -17,8 +17,10 @@ patterns and options.
 - **demo-contract.output.md** - Basic CLI output
 - **demo-contract.output.html** - HTML with title
 - **demo-contract.output.pdf** - PDF generation
-- **simple-contract.output.md** - Highlighted output
-- **simple-contract.output.html** - HTML with highlighting
+- **simple-contract.output.md** - Markdown (the same with `--highlight`)
+- **simple-contract.output.html** - HTML as it is sent
+- **simple-contract.output.HIGHLIGHT.html** - HTML with the review markup
+- **simple-contract.stdout.output.md** - Output of `--stdin --stdout`
 - **\*.batch.output.md** - Batch processed files
 
 ## 🚀 Usage
@@ -37,4 +39,3 @@ patterns and options.
 ## 💡 Learn more
 
 - [CLI Reference](../../../docs/cli_reference.md)
-- [Batch Processing Guide](../../../docs/advanced/batch-processing.md)

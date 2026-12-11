@@ -1,4 +1,0 @@
-options:
-  throwOnYamlError: true
-expectedError:
-  pattern: 'Invalid YAML Front Matter'

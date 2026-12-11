@@ -27,26 +27,42 @@
  *
  * Transformation Order:
  * ────────────────────
- * 0. Collect escaped template literals: \{{...}} → __LMESC_N__ placeholder
- *    (Must happen before everything - prevents \{{}} from being processed)
+ * 1. Mask the code and the \{{ }} escapes (literal-text.ts), so that no later
+ *    step reads them. The caller restores them after the remark plugins.
  *
- * 1. Normalize field patterns: |field| → {{field}}
- *    (Must happen before Handlebars compilation)
+ * 2. Translate the optional clauses, [content]{condition} and [{{key}}content],
+ *    into blocks of the template (optional-clauses.ts).
  *
- * 2. Process optional clauses: [content]{condition}
- *    (Multi-line content with markdown formatting)
+ * 3. Mark where a reference key may be defined, for the error of a key that is defined
+ *    twice: the lines that the template adds and removes move the others.
  *
- * 3. Process template loops: {{#each}}, {{#if}}, etc.
- *    (Handlebars blocks that span multiple lines)
+ * 4. Run the template once: fields, {{#each}}, {{#if}} and the clauses. Each value
+ *    is printed as a marker of the value table (value-table.ts). With
+ *    `noFields` the template only evaluates the clauses and every other `{{ }}`
+ *    stays as written.
  *
  * @module
  * @see docs/architecture/string-transformations.md
  * @see Issue #149 - https://github.com/petalo/legal-markdown-js/issues/149
  */
 
-import { processTemplateLoops } from '../../extensions/template-loops';
-import { logger } from '../../utils/logger';
-import type { YamlValue } from '../../types';
+import {
+  CLAUSE_HELPER,
+  LocatedTemplateError,
+  renderTemplate,
+} from '../../extensions/template-loops.js';
+import type { FieldTracker } from '../../extensions/tracking/field-tracker.js';
+import { logger } from '../../utils/logger.js';
+import type { YamlValue } from '../../types.js';
+import { TemplateError } from '../../errors/index.js';
+import { maskLiteralText, type LiteralText } from './literal-text.js';
+import {
+  conditionError,
+  droppedValueWarnings,
+  finishClauses,
+  translateClauses,
+} from './optional-clauses.js';
+import { ValueTable, type BoundaryAt } from './value-table.js';
 
 /**
  * Options for string-level transformations
@@ -58,11 +74,11 @@ interface StringTransformationOptions {
   /** Enable debug logging */
   debug?: boolean;
 
-  /** Enable field tracking (passed to template loops) */
+  /** Enable field tracking */
   enableFieldTracking?: boolean;
 
-  /** Use AST-first tracking tokens instead of direct spans in Phase 2 */
-  astFieldTracking?: boolean;
+  /** Records the fields that are printed */
+  fieldTracker?: FieldTracker;
 
   /** Highlight winner branches for conditional logic */
   logicBranchHighlighting?: boolean;
@@ -70,8 +86,14 @@ interface StringTransformationOptions {
   /** Disable optional clause processing */
   noClauses?: boolean;
 
-  /** Custom field patterns to normalize (e.g., ['<<(.+?)>>', '|(.+?)|']) */
-  fieldPatterns?: string[];
+  /** Do not substitute `{{fields}}`: fields, blocks, helpers and `{{{fields}}}` stay as written */
+  noFields?: boolean;
+
+  /** A value such as `[To be defined]` is still pending */
+  bracketedAsPending?: boolean;
+
+  /** Names the origin of a 1-based line of the content, for the errors */
+  locate?: (line: number) => string;
 }
 
 /**
@@ -81,38 +103,38 @@ interface StringTransformationResult {
   /** Transformed content ready for remark AST parsing */
   content: string;
 
-  /** Updated metadata (includes field mappings and other tracked data) */
+  /** A copy of the metadata */
   metadata: Record<string, YamlValue>;
 
-  /**
-   * Literal template strings collected from \{{...}} escape sequences.
-   * Index N corresponds to placeholder `${prefix}${N}__` in content.
-   * Must be restored after remark processing.
-   */
-  escapedTemplates: string[];
-}
+  /** Puts back the code and the escapes, masked in `content` */
+  literals: LiteralText;
 
-function createEscapePlaceholderPrefix(content: string): string {
-  let prefix = '__LMESC_';
-  while (content.includes(prefix)) {
-    prefix = `_${prefix}`;
-  }
-  return prefix;
+  /** The printed values, as markers in `content` */
+  values: ValueTable;
+
+  /** Where the tracked stretches of `content` start and end */
+  boundaries: BoundaryAt[];
+
+  /** Fields and helper calls without a value, in order of appearance */
+  unresolvedFields: string[];
+
+  /** Paths of the fields the template reads, printed or not, with `*` for any item of a loop */
+  fieldReads: string[][];
+
+  /** Non-fatal problems of the optional clauses, one per place */
+  warnings: string[];
 }
 
 /**
  * Apply all string-level transformations in the correct order
  *
  * This is the main entry point for Phase 2 string transformations.
- * Transformations are applied in a specific order to ensure dependencies:
- *
- * 1. Field pattern normalization (|field| → {{field}})
- * 2. Optional clauses processing ([content]{condition})
- * 3. Template loops ({{#each}}, {{#if}})
+ * See the module comment for the order.
  *
  * @param content - Raw markdown content (without YAML frontmatter)
  * @param options - Transformation options
- * @returns Transformed content and updated metadata
+ * @returns Transformed content, with its code and escapes masked
+ * @throws {TemplateError} When a condition or a template cannot be evaluated
  *
  * @example
  * ```typescript
@@ -126,281 +148,156 @@ function createEscapePlaceholderPrefix(content: string): string {
  * );
  *
  * // result.content is ready for remark AST parsing
- * // result.metadata includes field mappings
+ * // result.literals.restoreTree(tree) puts the code back after the plugins
  * ```
  */
 export async function applyStringTransformations(
   content: string,
   options: StringTransformationOptions
 ): Promise<StringTransformationResult> {
-  let processedContent = content;
   const metadata = { ...options.metadata };
+  const locate = options.locate ?? (line => `line ${line}`);
 
   if (options.debug) {
     logger.debug('Starting Phase 2 transformations');
     logger.debug('Content length', content.length);
   }
 
-  // ──────────────────────────────────────────────────────────────────────────
-  // Step 0: Collect Escaped Template Literals
-  // ──────────────────────────────────────────────────────────────────────────
-  // \{{...}} is the escape syntax for literal {{...}} in the output.
-  // Replace each occurrence with a unique placeholder __LMESC_N__ so it
-  // passes through Handlebars, remark, and remarkTemplateFields untouched.
-  // The caller restores the placeholders after remark processing.
-  const escapedTemplates: string[] = [];
-  const escapePlaceholderPrefix = createEscapePlaceholderPrefix(processedContent);
-  processedContent = processedContent.replace(/\\\{\{([^{}]+)\}\}/g, (_, inner) => {
-    const idx = escapedTemplates.length;
-    escapedTemplates.push(`{{${inner}}}`);
-    return `${escapePlaceholderPrefix}${idx}__`;
-  });
+  const literals = maskLiteralText(content, metadata);
+  const translated = options.noClauses
+    ? { content: literals.content, clauses: [], warnings: [] }
+    : translateClauses(literals.content, literals.mark, locate, literals.restore);
 
-  if (escapedTemplates.length > 0) {
-    logger.debug(
-      `[String Transformations] Collected ${escapedTemplates.length} escaped template literal(s)`
-    );
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Step 1: Normalize Field Patterns
-  // ──────────────────────────────────────────────────────────────────────────
-  // Convert custom field patterns (like |field|, <<field>>) to standard {{field}} format
-  // This must run BEFORE template loops so Handlebars can process all fields
-  const { content: normalized, mappings } = normalizeFieldPatterns(
-    processedContent,
-    options.fieldPatterns || [],
-    options.debug
-  );
-  processedContent = normalized;
-  metadata['_field_mappings'] = mappings as unknown as YamlValue;
-
-  if (options.debug && mappings.size > 0) {
-    logger.debug(`Normalized ${mappings.size} custom field patterns`);
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Step 2: Process Optional Clauses
-  // ──────────────────────────────────────────────────────────────────────────
-  // Handle [content]{condition} patterns before remark parsing
-  // This allows multi-line content with markdown formatting inside clauses
-  if (!options.noClauses) {
-    if (options.debug) {
-      logger.debug('Processing optional clauses');
-    }
-
-    processedContent = preprocessOptionalClauses(
-      processedContent,
-      metadata,
-      options.debug || false
-    );
-
-    if (options.debug) {
-      logger.debug('Optional clauses processed');
-    }
-  }
-
-  // ──────────────────────────────────────────────────────────────────────────
-  // Step 3: Process Template Loops
-  // ──────────────────────────────────────────────────────────────────────────
-  // Handle Handlebars {{#each}}, {{#if}}, etc.
-  // This must run AFTER field normalization so all fields use {{}} syntax
   if (options.debug) {
+    logger.debug(`Found ${translated.clauses.length} optional clauses`);
     logger.debug('Processing template loops (Handlebars)');
   }
 
-  const astFieldTracking = options.astFieldTracking ?? false;
-  const logicBranchHighlighting = options.logicBranchHighlighting ?? false;
-
-  processedContent = processTemplateLoops(
-    processedContent,
-    metadata,
-    undefined, // context (for nested loops)
-    options.enableFieldTracking || false,
-    astFieldTracking,
-    logicBranchHighlighting
+  const values = new ValueTable(literals.valueAlphabet);
+  const template = markTrailingKeys(
+    markDefinitions(translated.content, literals.mark, values),
+    values
   );
+  const unresolved = new Set<string>();
+  const reads = new Map<string, string[]>();
+  const droppedValues = new Set<number>();
+
+  // With `noFields` only the clauses use the template engine, and nothing else in it
+  const runTemplate = (text: string): string =>
+    renderTemplate(text, {
+      metadata,
+      values,
+      tracker: options.fieldTracker,
+      onRead: path => reads.set(path.join('.'), path),
+      onUnresolved: name => unresolved.add(name),
+      onClause: (clause, value) => {
+        if (translated.clauses[clause]?.key !== undefined && isNotYesOrNo(value)) {
+          droppedValues.add(clause);
+        }
+      },
+      valueRules: { bracketedAsPending: options.bracketedAsPending },
+      highlightBranches: options.enableFieldTracking && options.logicBranchHighlighting,
+    });
+
+  let processedContent: string;
+  try {
+    if (!options.noFields) {
+      processedContent = runTemplate(template);
+    } else if (translated.clauses.length === 0) {
+      processedContent = template;
+    } else {
+      processedContent = literals.showTemplates(
+        runTemplate(literals.hideTemplates(template, CLAUSE_HELPER))
+      );
+    }
+  } catch (error) {
+    if (!(error instanceof LocatedTemplateError)) throw error;
+    const message = values.toText(literals.restore(error.message)).replaceAll(literals.mark, '');
+    if (error.clause !== undefined) {
+      throw conditionError(literals.content, translated.clauses[error.clause], locate, message);
+    }
+    throw new TemplateError(`${locate(error.line)}: ${message}`, undefined, {
+      cause: error.cause ?? error,
+    });
+  }
+  processedContent = finishClauses(processedContent, literals.mark, values);
+  // The Markdown is read without them, so that it is the same with and without tracking
+  const { text: finalContent, boundaries } = values.takeBoundaries(processedContent);
 
   if (options.debug) {
     logger.debug('Template loops processed');
-    logger.debug('Final content length', processedContent.length);
+    logger.debug('Final content length', finalContent.length);
   }
 
   return {
-    content: processedContent,
+    content: finalContent,
+    boundaries,
     metadata,
-    escapedTemplates,
+    literals,
+    values,
+    unresolvedFields: [...unresolved],
+    fieldReads: [...reads.values()],
+    // An import can repeat a place
+    warnings: [
+      ...new Set([
+        ...translated.warnings,
+        ...droppedValueWarnings(
+          literals.content,
+          translated.clauses.filter((_clause, index) => droppedValues.has(index)),
+          locate
+        ),
+      ]),
+    ],
   };
 }
 
-/**
- * Normalize custom field patterns to standard {{field}} format
- *
- * This function converts custom field patterns (e.g., <<field>>, |field|)
- * into the standard {{field}} format so all fields use consistent syntax
- * before Handlebars compilation.
- *
- * @param content - The content to normalize
- * @param fieldPatterns - Array of regex patterns to normalize (e.g., ['<<(.+?)>>', '|(.+?)|'])
- * @param debug - Enable debug logging
- * @returns Normalized content and field mappings
- *
- * @example
- * ```typescript
- * const { content, mappings } = normalizeFieldPatterns(
- *   "Template: {{name1}} and custom: <<name2>>",
- *   ['<<(.+?)>>'],
- *   true
- * );
- * // content: "Template: {{name1}} and custom: {{name2}}"
- * // mappings: Map { "{{name2}}" => "<<name2>>" }
- * ```
- */
-function normalizeFieldPatterns(
-  content: string,
-  fieldPatterns: string[] = [],
-  debug: boolean = false
-): { content: string; mappings: Map<string, string> } {
-  let processedContent = content;
-  const fieldMappings = new Map<string, string>();
-
-  // Process each custom field pattern
-  if (fieldPatterns && fieldPatterns.length > 0) {
-    for (const pattern of fieldPatterns) {
-      // Skip the default pattern - it's already in the correct format
-      if (pattern === '{{(.+?)}}') {
-        continue;
-      }
-
-      // Create regex from pattern
-      const regex = new RegExp(pattern, 'g');
-
-      // Replace custom patterns with standard {{field}} format
-      processedContent = processedContent.replace(regex, (match, fieldName) => {
-        const normalizedPattern = `{{${fieldName}}}`;
-        fieldMappings.set(normalizedPattern, match);
-        return normalizedPattern;
-      });
-    }
-  }
-
-  if (debug && fieldMappings.size > 0) {
-    logger.debug('Normalized patterns', Array.from(fieldMappings.entries()));
-  }
-
-  return {
-    content: processedContent,
-    mappings: fieldMappings,
-  };
+/** A text, a number, a date, a list or an object: more than `[{{key}}text]` asks for. */
+function isNotYesOrNo(value: unknown): boolean {
+  return value !== undefined && value !== null && typeof value !== 'boolean';
 }
 
 /**
- * Pre-process optional clauses [content]{condition} before remark parsing
- *
- * This function processes optional clauses BEFORE the content is parsed by remark,
- * which allows clauses with multi-line content and markdown formatting to work correctly.
- * Without this pre-processing, remark would split the clause across multiple AST nodes,
- * making it impossible for an AST plugin to find and process them.
- *
- * Why This Cannot Be a Remark Plugin:
- * ───────────────────────────────────
- * Multi-line optional clauses with markdown formatting get fragmented in the AST:
- *
- * Input String:
- * ```
- * [l. **Warranties**
- *
- * The seller provides warranties.]{includeWarranties}
- * ```
- *
- * After Remark Parsing (AST):
- * ```
- * Paragraph {
- *   children: [
- *     Text("["),
- *     Text("l. "),
- *     Strong("Warranties"),
- *     Text("]{"),
- *     Text("includeWarranties"),
- *     Text("}")
- *   ]
- * }
- * Paragraph {
- *   children: [
- *     Text("The seller provides warranties.")
- *   ]
- * }
- * ```
- *
- * The pattern is split across multiple nodes and paragraphs, making it impossible
- * for a plugin to match the complete pattern.
- *
- * @param content - The markdown content with optional clauses
- * @param metadata - Document metadata for evaluating conditions
- * @param debug - Enable debug logging
- * @returns Content with optional clauses processed
- *
- * @example
- * ```typescript
- * const content = "[Optional content]{showThis}";
- * const metadata = { showThis: true };
- * const result = preprocessOptionalClauses(content, metadata);
- * // result: "Optional content"
- * ```
+ * Puts a marker, which prints nothing, in each `|key|` after a `l.`: it says the line
+ * of the document. What is inside a template tag stays as it is.
  */
-function preprocessOptionalClauses(
-  content: string,
-  metadata: Record<string, YamlValue>,
-  debug: boolean = false
-): string {
-  // Regex to match optional clauses: [content]{condition}
-  // Uses dotall mode (s flag) to match across newlines
-  // eslint-disable-next-line no-useless-escape
-  const clauseRegex = /\[([^\[\]]*(?:\n[^\[\]]*)*?)\]\{([^{}]+?)\}/gs;
-
-  let processedContent = content;
-  const matches: Array<{ full: string; content: string; condition: string; index: number }> = [];
-
-  // Collect all matches first (to avoid mutation during iteration)
-  let match;
-  while ((match = clauseRegex.exec(content)) !== null) {
-    matches.push({
-      full: match[0],
-      content: match[1],
-      condition: match[2].trim(),
-      index: match.index,
-    });
-  }
-
-  if (debug && matches.length > 0) {
-    logger.debug(`Found ${matches.length} optional clauses`);
-  }
-
-  // Process matches in reverse order to maintain correct positions
-  for (let i = matches.length - 1; i >= 0; i--) {
-    const { full, content: clauseContent, condition, index } = matches[i];
-
-    // Evaluate the condition
-    const conditionValue = metadata[condition];
-    const shouldInclude = Boolean(conditionValue);
-
-    if (debug) {
-      logger.debug(`Condition "${condition}" = ${conditionValue} (include: ${shouldInclude})`);
-    }
-
-    // Replace the clause with its content if true, or remove it if false
-    const replacement = shouldInclude ? clauseContent : '';
-    processedContent =
-      processedContent.substring(0, index) +
-      replacement +
-      processedContent.substring(index + full.length);
-  }
-
-  return processedContent;
+function markDefinitions(text: string, mark: string, values: ValueTable): string {
+  const tag = '\\{\\{[^{}]*\\}\\}';
+  const pattern = new RegExp(
+    `${tag}|(?<![\\p{L}\\p{N}])l{1,9}\\.[ \\t](?:${tag}|[ \\t${mark}])*\\|(?=[^|\\n]+\\|)`,
+    'gu'
+  );
+  let line = 1;
+  let position = 0;
+  return text.replace(pattern, (match: string, offset: number) => {
+    if (match.startsWith('{{')) return match;
+    line += text.slice(position, offset).split('\n').length - 1;
+    position = offset;
+    return match + values.add({ type: 'value', text: '', markdown: false, line });
+  });
 }
 
-// Exported for testing - not part of public API
-export {
-  normalizeFieldPatterns as _normalizeFieldPatterns,
-  preprocessOptionalClauses as _preprocessOptionalClauses,
-};
+/** A line that may be a title: a legal header, or a Markdown heading. */
+const TITLE_LINE = /(?<![\p{L}\p{N}])l{1,9}\.[ \t]|^ {0,3}#{1,6}[ \t]/u;
+const KEY_OR_TAG = /\{\{[^{}]*\}\}|(?<!\\)\|[\p{L}\p{M}\p{N}_.-]+\|/gu;
+
+/**
+ * Puts a marker, which prints nothing, after the last `|key|` of each line that may be a
+ * title: it says the line of the document, and that nothing is escaped there. If the key
+ * ends up at the end of a title that defines nothing, the warning has them. What is
+ * inside a template tag stays as it is, and an escaped pipe is no key.
+ */
+function markTrailingKeys(text: string, values: ValueTable): string {
+  return text
+    .split('\n')
+    .map((line, index) => {
+      if (!TITLE_LINE.test(line)) return line;
+      const key = [...line.matchAll(KEY_OR_TAG)]
+        .filter(([found]) => !found.startsWith('{{'))
+        .at(-1);
+      if (!key) return line;
+      const end = key.index + key[0].length;
+      const marker = values.add({ type: 'value', text: '', markdown: false, line: index + 1 });
+      return line.slice(0, end) + marker + line.slice(end);
+    })
+    .join('\n');
+}

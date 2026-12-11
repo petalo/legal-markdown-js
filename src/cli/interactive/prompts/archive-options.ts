@@ -9,8 +9,8 @@
  */
 
 import { confirm, input } from '@inquirer/prompts';
-import { RESOLVED_PATHS } from '../../../constants/index';
-import { ArchiveManager } from '../../../utils/archive-manager';
+import { RESOLVED_PATHS } from '../../../constants/index.js';
+import { ArchiveManager } from '../../../utils/archive-manager.js';
 import chalk from 'chalk';
 
 /**
@@ -34,7 +34,7 @@ export async function promptArchiveOptions(): Promise<ArchivePromptResult> {
 
   // Ask if user wants to enable archiving
   const enableArchiving = await confirm({
-    message: 'Archive source file after successful processing?',
+    message: 'Move the source file to an archive directory after processing?',
     default: false,
   });
 

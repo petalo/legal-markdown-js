@@ -18,7 +18,7 @@ installation to creating your first legal document.
 
 ## Prerequisites
 
-- Node.js >= 18.0.0
+- Node.js >= 24
 - npm >= 7.0.0
 
 Check your versions:
@@ -90,13 +90,47 @@ between:
 
 **PROVIDER**: {{provider.name}} Address: {{provider.address}}
 
-l. Services ll. Scope of Work The Provider agrees to perform professional
-services as detailed in Schedule A.
+l. Services
 
-ll. Payment Terms Payment is due within {{payment_terms}} days of invoice date.
+ll. Scope of Work
 
-l. Term and Termination This Agreement shall commence on {{effective_date}} and
-continue until terminated.
+The Provider agrees to perform professional services as detailed in Schedule A.
+
+ll. Payment Terms
+
+Payment is due within {{payment_terms}} days of invoice date.
+
+l. Term and Termination
+
+This Agreement shall commence on {{effective_date}} and continue until terminated.
+```
+
+A legal header is the title and nothing else: the clause text goes in the paragraph after it.
+`legal-md agreement.md` prints the numbered document:
+
+```text
+# Service Agreement
+
+This Service Agreement ("Agreement") is entered into on 2024-01-01
+between:
+
+**CLIENT**: Acme Corporation Address: 123 Business Street, City, State 12345
+
+**PROVIDER**: Professional Services LLC Address: 456 Service Avenue, City, State 67890
+
+# 1. Services
+
+##   1. Scope of Work
+
+The Provider agrees to perform professional services as detailed in Schedule A.
+
+##   2. Payment Terms
+
+Payment is due within 30 days of invoice date.
+
+# 2. Term and Termination
+
+This Agreement shall commence on 2024-01-01 and continue until terminated.
 ```
 
 ### Process Your Document
@@ -143,24 +177,35 @@ support_included: true
 Use the hierarchical numbering system for legal structure:
 
 ```markdown
-l. Definitions ll. Software "Software" means the computer program licensed under
-this Agreement.
+l. Definitions
 
-ll. License "License" means the terms and conditions set forth herein.
+ll. Software
 
-l. Grant of License ll. Rights Granted Subject to the terms of this Agreement,
-Licensor grants Licensee a license to use the Software.
+"Software" means the computer program licensed under this Agreement.
 
-ll. Restrictions Licensee may not distribute, modify, or reverse engineer the
-Software.
+ll. License
 
-l. Payment The license fee is ${{license_fee}}, payable upon execution of this
-Agreement.
+"License" means the terms and conditions set forth herein.
+
+l. Grant of License
+
+ll. Rights Granted
+
+Subject to the terms of this Agreement, Licensor grants Licensee a license to use the Software.
+
+ll. Restrictions
+
+Licensee may not distribute, modify, or reverse engineer the Software.
+
+l. Payment
+
+The license fee is ${{license_fee}}, payable upon execution of this Agreement.
 
 [Premium support is included for the first year.]{support_included}
 
-l. Governing Law This Agreement shall be governed by the laws of
-{{jurisdiction}}.
+l. Governing Law
+
+This Agreement shall be governed by the laws of {{jurisdiction}}.
 ```
 
 ### Step 3: Processing
@@ -230,10 +275,13 @@ confidentiality_required: true
 
 This {{contract_type}} is between {{parties.client}} and {{parties.provider}}.
 
-l. Payment Terms Payment is due within {{payment_terms}} days.
+l. Payment Terms
 
-[l. Confidentiality Both parties agree to maintain
-confidentiality.]{confidentiality_required}
+Payment is due within {{payment_terms}} days.
+
+[l. Confidentiality
+
+Both parties agree to maintain confidentiality.]{confidentiality_required}
 ```
 
 ### Legal Briefs
@@ -257,12 +305,21 @@ attorney:
 Defendant respectfully submits this brief in support of the Motion to Dismiss
 filed on {{filing_date}}.
 
-l. Introduction ll. Statement of Facts ll. Argument
+l. Introduction
 
-l. Conclusion For the foregoing reasons, the Court should grant Defendant's
-Motion to Dismiss.
+ll. Statement of Facts
 
-Respectfully submitted, {{attorney.name}} State Bar No. {{attorney.bar_number}}
+ll. Argument
+
+l. Conclusion
+
+For the foregoing reasons, the Court should grant Defendant's Motion to Dismiss.
+
+Respectfully submitted,
+
+{{attorney.name}}
+
+State Bar No. {{attorney.bar_number}}
 ```
 
 ### Policy Documents
@@ -280,61 +337,29 @@ gdpr_applicable: true
 
 Effective Date: {{effective_date}}
 
-l. Information We Collect ll. Personal Information ll. Usage Data
+l. Information We Collect
 
-l. How We Use Information We use collected information to provide and improve
-our services.
+ll. Personal Information
 
-l. Data Retention We retain personal data for {{data_retention_days}} days.
+ll. Usage Data
 
-[l. GDPR Rights EU residents have additional rights under
-GDPR.]{gdpr_applicable}
+l. How We Use Information
+
+We use collected information to provide and improve our services.
+
+l. Data Retention
+
+We retain personal data for {{data_retention_days}} days.
+
+[l. GDPR Rights
+
+EU residents have additional rights under GDPR.]{gdpr_applicable}
 ```
 
 ## Configuration
 
-### Global Configuration
-
-Create a `.legalmd` file in your home directory:
-
-```yaml
-default_options:
-  debug: false
-  export_format: json
-  enable_field_tracking: true
-
-output_formats:
-  pdf:
-    format: Letter
-    margins: 1in
-  html:
-    include_highlighting: true
-
-template_paths:
-  - ~/legal-templates
-  - ./templates
-```
-
-### Project Configuration
-
-Create a `legal-markdown.config.js` file:
-
-```javascript
-module.exports = {
-  basePath: './documents',
-  exportMetadata: true,
-  exportFormat: 'json',
-  enableFieldTracking: true,
-  pdfOptions: {
-    format: 'A4',
-    margins: '1in',
-  },
-  htmlOptions: {
-    includeHighlighting: true,
-    cssPath: './styles/legal.css',
-  },
-};
-```
+`legal-md init` creates a configuration file. See
+[Configuration](advanced/configuration.md) for the files and the settings.
 
 ## File Formats
 
@@ -346,26 +371,6 @@ Legal Markdown JS supports multiple input formats:
 # Document Title
 
 Standard markdown with legal extensions.
-```
-
-### reStructuredText (.rst)
-
-```rst
-Document Title
-==============
-
-Standard reStructuredText that gets converted to legal markdown.
-```
-
-### LaTeX (.tex)
-
-```latex
-\documentclass{article}
-\title{Document Title}
-\begin{document}
-\section{Introduction}
-LaTeX content converted to legal markdown.
-\end{document}
 ```
 
 ### Plain Text (.txt)
@@ -411,8 +416,8 @@ which legal-md
 # Check PATH
 echo $PATH
 
-# Use full path if needed
-$(npm bin -g)/legal-md input.md output.md
+# Use full path if needed (the global bin directory is <prefix>/bin)
+"$(npm prefix -g)/bin/legal-md" input.md output.md
 ```
 
 ### Debug Mode
@@ -423,23 +428,23 @@ Use debug mode to troubleshoot processing issues:
 legal-md --debug input.md output.md
 ```
 
-This will show:
+This prints which file is processed, the processor in use and the metadata of
+the document, and, when a run fails, the stack trace of the error. For the
+internal detail, field by field, set the log level:
 
-- File processing steps
-- YAML parsing results
-- Header processing details
-- Reference resolution
-- Error messages with stack traces
+```bash
+LOG_LEVEL=debug legal-md input.md output.md
+```
 
 ### Validation
 
 Validate your document structure:
 
 ```bash
-# Check YAML front matter
+# Process only the YAML front matter (an invalid one stops with exit code 5)
 legal-md --yaml input.md
 
-# Check headers only
+# Print the source with its header patterns filled in
 legal-md --headers input.md
 
 # Export metadata for inspection
@@ -448,20 +453,23 @@ legal-md --export-json input.md
 
 ### Common Error Messages
 
-#### "YAML front matter not found"
+#### `[error] YAML_PARSING_ERROR: Invalid YAML Front Matter ... at line N`
 
-- Ensure your document starts with `---`
-- Check YAML syntax with online validators
+The front matter between the two `---` lines is not valid YAML. The message names
+the file and the line, and the exit code is 5. A document with no front matter is
+processed without error.
 
-#### "Reference not found: |variable|"
+#### `[WARN] 2 unresolved fields: missing, |ref|`
 
-- Verify the variable is defined in YAML front matter
-- Check for typos in variable names
+A `{{field}}` or a `|reference|` that nothing defines stays as written, and the
+document is still generated. Check that the field is in the YAML front matter and
+that the name is spelled the same. With `--strict` the run exits with code 7.
 
-#### "Invalid header syntax"
+#### A `l.` line is printed as it is
 
-- Ensure proper `l.`, `ll.`, `lll.` format
-- Check for missing spaces after dots
+A legal header is `l.`, `ll.`, `lll.`... followed by a space and the title. There
+is no error for a line that does not follow it (`l.Title` is text): it is not
+numbered.
 
 ## Next Steps
 

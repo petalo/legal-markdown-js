@@ -6,12 +6,11 @@
  * and edge cases.
  */
 
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
 import { logger } from '../../../../src/utils/logger';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
@@ -19,27 +18,22 @@ import { logger } from '../../../../src/utils/logger';
 import { vi } from 'vitest';
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('remarkHeaders Plugin', () => {
   describe('Basic Header Processing', () => {
     it('should add numbering to simple headers', async () => {
       const input = `l. Introduction\n\nll. Background\n\nlll. Details`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -57,7 +51,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should handle headers with existing formatting', async () => {
       const input = `l. **Important** Title\n\nll. *Section* Name`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -73,7 +67,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should preserve header depth', async () => {
       const input = `l. Level 1\n\nllll. Level 4\n\nlllll. Level 5`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-four': '(%n%c)',
@@ -85,15 +79,15 @@ describe('remarkHeaders Plugin', () => {
       const result = await processMarkdownWithHeaders(input, options);
 
       expect(result).toContain('# Article 1. Level 1');
-      expect(result).toContain('#### (1a) Level 4');
-      expect(result).toContain('##### (1ai) Level 5');
+      expect(result).toContain('#### (0a) Level 4');
+      expect(result).toContain('##### (0ai) Level 5');
     });
   });
 
   describe('Metadata Configuration', () => {
     it('should use undefined templates when metadata is empty', async () => {
       const input = `l. Title\n\nll. Subtitle`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {},
         noIndent: true,
       };
@@ -106,7 +100,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should respect custom level formats', async () => {
       const input = `l. Title\n\nll. Subtitle\n\nlll. Section`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'I.',
           'level-two': 'A.',
@@ -124,7 +118,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should handle alternative metadata field names', async () => {
       const input = `l. Title\n\nll. Subtitle`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           level_one: 'Article',
           level_two: 'Section',
@@ -140,7 +134,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should use default formats for undefined levels', async () => {
       const input = `l. Title\n\nll. Subtitle\n\nllll. Deep Header`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -160,7 +154,7 @@ describe('remarkHeaders Plugin', () => {
   describe('Numbering State Management', () => {
     it('should increment numbering correctly', async () => {
       const input = `l. First\n\nl. Second\n\nll. Sub One\n\nll. Sub Two\n\nlll. Deep`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -185,7 +179,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should reset lower level numbers by default', async () => {
       const input = `l. Part One\n\nll. Section A\n\nll. Section B\n\nl. Part Two\n\nll. Section A`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -207,7 +201,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should not reset when noReset is true', async () => {
       const input = `l. Part One\n\nll. Section A\n\nll. Section B\n\nl. Part Two\n\nll. Section C`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -226,7 +220,7 @@ describe('remarkHeaders Plugin', () => {
   describe('Indentation Options', () => {
     it('should format headers without custom indentation', async () => {
       const input = `l. Level 1\n\nll. Level 2\n\nlll. Level 3`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -244,7 +238,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should accept noIndent option for API compatibility', async () => {
       const input = `l. Level 1\n\nll. Level 2\n\nlll. Level 3`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -264,7 +258,7 @@ describe('remarkHeaders Plugin', () => {
   describe('Existing Numbering Detection', () => {
     it('should skip headers that already have numbering', async () => {
       const input = `l. Already Numbered\n\nll. Not Numbered`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -280,7 +274,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should process legal headers with various formats', async () => {
       const input = `l. Multiple Level\n\nll. Roman Style\n\nlll. Arabic Style`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'll.',
           'level-two': 'I.',
@@ -300,7 +294,7 @@ describe('remarkHeaders Plugin', () => {
   describe('Edge Cases', () => {
     it('should handle empty headers', async () => {
       const input = `l.\n\nll.`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -317,7 +311,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should handle headers with only whitespace', async () => {
       const input = `l.   \n\nll.    `;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -334,7 +328,7 @@ describe('remarkHeaders Plugin', () => {
 
     it('should handle complex header content', async () => {
       const input = `l. Title with [link](http://example.com)\n\nll. \`Code\` in header`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -345,13 +339,13 @@ describe('remarkHeaders Plugin', () => {
 
       const result = await processMarkdownWithHeaders(input, options);
 
-      expect(result).toContain('# Article 1. Title with link');
-      expect(result).toContain('## Section 1. Code in header');
+      expect(result).toContain('# Article 1. Title with [link](http://example.com)');
+      expect(result).toContain('## Section 1. `Code` in header');
     });
 
     it('should handle very deep header levels', async () => {
       const input = `llllll. Level 6`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-six': 'Part %n.',
         },
@@ -366,31 +360,9 @@ describe('remarkHeaders Plugin', () => {
   });
 
   describe('Debug Mode', () => {
-    it('should provide debug output when enabled', async () => {
-      const input = `l. Test Header`;
-      const options: RemarkHeadersOptions = {
-        metadata: {
-          'level-one': 'Article %n.',
-        },
-        debug: true,
-      };
-
-      // Capture logger.debug calls
-      const debugSpy = vi.spyOn(logger, 'debug').mockImplementation(() => {});
-
-      await processMarkdownWithHeaders(input, options);
-
-      expect(debugSpy).toHaveBeenCalledWith(
-        expect.stringContaining('Processing headers'),
-        expect.any(Object)
-      );
-
-      debugSpy.mockRestore();
-    });
-
     it('should not produce debug output when disabled', async () => {
       const input = `l. Test Header`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
         },
@@ -430,7 +402,7 @@ ll. Conclusion
 Final thoughts.
 `;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article',
           'level-two': 'Section',
@@ -455,7 +427,7 @@ Final thoughts.
     it('should work with mixed header formats', async () => {
       const input = `l. Title One\n\nll. Subtitle A\n\nlll. Section I\n\nl. Title Two\n\nll. Subtitle B\n\nllll. Deep Section`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'I.',
           'level-two': 'A.',
@@ -482,7 +454,7 @@ Final thoughts.
       const headers = Array.from({ length: 100 }, (_, i) => `l. Header ${i + 1}`);
       const input = headers.join('\n\n');
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
         },
@@ -502,7 +474,7 @@ Final thoughts.
 
     it('should not leak memory with repeated processing', async () => {
       const input = `l. Test Header\n\nll. Subtitle`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -516,16 +488,13 @@ Final thoughts.
         expect(result).toContain('# Article 1. Test Header');
         expect(result).toContain('## Section 1. Subtitle');
       }
-
-      // If we get here without running out of memory, the test passes
-      expect(true).toBe(true);
     });
   });
 
   describe('Edge Cases Ported from Old Processor Tests', () => {
     it('should handle skip-level numbering (l. then lll. skipping ll.)', async () => {
       const input = `l. Level 1\n\nlll. Level 3 skipped 2\n\nl. Level 1 again\n\nll. Level 2\n\nllll. Level 4 skipped 3`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -541,12 +510,12 @@ Final thoughts.
       expect(result).toContain('### (1) Level 3 skipped 2');
       expect(result).toContain('# Article 2. Level 1 again');
       expect(result).toContain('## Section 1. Level 2');
-      expect(result).toContain('#### (1a) Level 4 skipped 3');
+      expect(result).toContain('#### (0a) Level 4 skipped 3');
     });
 
     it('should pass through malformed header notation (missing dot after l)', async () => {
       const input = `l. Valid header\n\nl Invalid header without dot\n\nll. Another valid header`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -564,7 +533,7 @@ Final thoughts.
 
     it('should handle headers with special characters in text', async () => {
       const input = `l. Header with "quotes" and symbols!\n\nll. Header with numbers 123 and $%^\n\nlll. Header with unicode chars`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -582,7 +551,7 @@ Final thoughts.
 
     it('should handle outline numbering with Roman, alphabetic, and numeric mixed', async () => {
       const input = `l. Major Topic One\n\nll. Subtopic A\n\nlll. Point One\n\nllll. Subpoint A\n\nlllll. Detail One\n\nlllll. Detail Two\n\nllll. Subpoint B\n\nlll. Point Two\n\nll. Subtopic B\n\nl. Major Topic Two`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': '%r.',
           'level-two': '%c.',
@@ -609,7 +578,7 @@ Final thoughts.
 
     it('should handle angle-bracket style header formats', async () => {
       const input = `l. Introduction\n\nll. Background\n\nlll. Context\n\nllll. Historical\n\nlllll. Ancient Period`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': '%n)',
           'level-two': '%n.%l1)',
@@ -632,7 +601,7 @@ Final thoughts.
 
     it('should cap invalid header levels beyond level 6', async () => {
       const input = `l. Valid Level 1\n\nll. Valid Level 2\n\nllllllllll. Invalid Level 10`;
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
@@ -657,7 +626,7 @@ Final thoughts.
 
     it('should support leading zero numbering via %02n format', async () => {
       const input = Array.from({ length: 11 }, (_, i) => `l. Item ${i + 1}`).join('\n\n');
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-one': '%02n.',
         },

@@ -1,0 +1,2636 @@
+{
+  "audit": "backlog",
+  "snapshot": {
+    "sha": "42d91c97ddfe8dd2381fbdfdc4907eec7f968f52",
+    "dirty": false
+  },
+  "findings": [
+    {
+      "id": "F1",
+      "severity": "Critical",
+      "issue": "Processed Markdown is written over the source document when the output path resolves to the input",
+      "cited_ids": [
+        "P2",
+        "U1",
+        "U18"
+      ],
+      "behavioral_description": "Asking for a Markdown copy next to HTML/PDF/DOCX, accepting the interactive defaults with Markdown ticked, or passing two positionals with --stdin replaces the template with its flattened output and reports success.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P2",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U1",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U18",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P2] `cp contract.md a.md; before=$(md5 -q a.md); legal-md a.md --html --to-markdown </dev/null; test \"$(md5 -q a.md)\" = \"$before\"` fails today (checksum changes) and passes once the source is left untouched. [U1] In an empty directory with a template `contract.md`: `shasum contract.md; legal-md contract.md --html --to-markdown; shasum contract.md` -- the hash changes today; it must be unchanged (command either writes a differently named .md or exits non-zero naming the collision). Same for `legal-md-ui` with Markdown ticked and all defaults accepted.",
+      "severity_provenance": [
+        {
+          "cited_id": "P2",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "U1",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "U18",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "severity": "Critical",
+      "issue": "Concurrent PDF generation shares one temp HTML file in the working directory, so a PDF can contain another document",
+      "cited_ids": [
+        "P1",
+        "C12",
+        "P23"
+      ],
+      "behavioral_description": "Two PDF renders started in the same millisecond in one directory (parallel CLI runs, Promise.all, generatePdfVersions) produce PDFs with swapped or identical content while every process exits 0; a .temp directory and, after an interrupt, full HTML copies are left behind.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P1",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C12",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P23",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P1] In an empty dir create doc1..doc6.md with distinct content; run `for i in 1 2 3 4 5 6; do ( legal-md doc$i.md --pdf </dev/null >/dev/null 2>&1 ) & done; wait` ten times; after each round `strings doc$i.pdf | grep -ao '/Title ([^)]*)' | head -1` must equal `/Title (doc$i)` for every i. Also `await Promise.all([1,2,3,4].map(n => generatePdf(src(n), './api'+n+'.pdf', {title:'api'+n})))` must yield titles api1..api4. Today at least one doc mismatches within three rounds and all four API PDFs report api2. [C12] A test running two concurrent `generatePdf` calls with distinct markers asserts each PDF's text contains only its own marker.",
+      "severity_provenance": [
+        {
+          "cited_id": "P1",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "C12",
+          "severity": "High"
+        },
+        {
+          "cited_id": "P23",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F3",
+      "severity": "Critical",
+      "issue": "HTML to stdout is routed through a file in the output directory that is then deleted, destroying any existing file of that name",
+      "cited_ids": [
+        "P3",
+        "C2"
+      ],
+      "behavioral_description": "Previewing HTML on stdout overwrites and removes a same-named .html beside the source, such as the previous render or a hand-written page, with exit 0.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P3",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C2",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P3] `cp contract.md index.md; echo '<html>HAND WRITTEN PAGE</html>' > index.html; legal-md index.md --html --stdout </dev/null >/dev/null; grep -q 'HAND WRITTEN PAGE' index.html` fails today (file deleted) and passes once fixed. [C2] `echo KEEP > a.html && legal-md a.md --html --stdout >/dev/null && cat a.html` prints `KEEP`.",
+      "severity_provenance": [
+        {
+          "cited_id": "P3",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "C2",
+          "severity": "High"
+        }
+      ]
+    },
+    {
+      "id": "F4",
+      "severity": "Critical",
+      "issue": "Document frontmatter alone can turn on metadata export and choose where it is written, overwriting files outside the output directory",
+      "cited_ids": [
+        "C1",
+        "S1"
+      ],
+      "behavioral_description": "Processing a received template with no export flag replaces an arbitrary YAML or JSON file with author-chosen keys and values.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C1",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S1",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C1] Processing a document with `force_commands: --export-yaml` and `meta-yaml-output: ../victim/existing.yaml` leaves `../victim/existing.yaml` byte-identical and creates no file outside the output directory. [S1] (1) for f in restrict-paths no-absolute-paths validate-imports strict-security; do grep -q -- \"--$f\" docs/reference/security.md && ! grep -rq -- \"$f\" src && echo \"documented-but-missing: $f\"; done -> prints nothing. (2) d=$(mktemp -d) && mkdir \"$d/in\" && echo CANARY-OUTSIDE > \"$d/secret.md\" && printf '@import ../secret.md\\n' > \"$d/in/doc.md\" && (cd \"$d/in\" && legal-md doc.md --stdout) | grep -c CANARY-OUTSIDE -> prints 0. (3) d=$(mktemp -d) && mkdir \"$d/in\" \"$d/victim\" && echo '{\"keep\":1}' > \"$d/victim/settings.json\" && printf -- '---\\nforce_commands: --export-json\\nmeta-output-path: ../victim\\nmeta-json-output: settings.json\\n---\\nx\\n' > \"$d/in/a.md\" && (cd \"$d/in\" && legal-md a.md out.md); cat \"$d/victim/settings.json\" -> still prints {\"keep\":1}. (4) d=$(mktemp -d) && mkdir \"$d/in\" && echo DOCX-CANARY > \"$d/secret.txt\" && printf '![a](../secret.txt)\\n' > \"$d/in/doc.md\" && (cd \"$d/in\" && legal-md doc.md --docx) && unzip -p \"$d/in/doc.docx\" 'word/media/*' | grep -c DOCX-CANARY -> prints 0.",
+      "severity_provenance": [
+        {
+          "cited_id": "C1",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "S1",
+          "severity": "High"
+        }
+      ]
+    },
+    {
+      "id": "F5",
+      "severity": "Critical",
+      "issue": "Imports read any absolute or parent path while the security reference marks path traversal, XSS and sandboxing as implemented and documents flags, variables and classes that do not exist",
+      "cited_ids": [
+        "D1",
+        "C15",
+        "S1"
+      ],
+      "behavioral_description": "An operator who relies on the documented controls processes third-party templates with none of them in force: a template can inline any readable file into its output.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D1",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C15",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S1",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D1] `for f in $(grep -oE -- \"--[a-z-]+\" docs/reference/security.md | sort -u); do legal-md --help | grep -q -- \"$f\" || echo FAKE $f; done` prints nothing (prints 4+ now), every `LEGAL_MD_*` named in the doc greps in `src/config`, and the doc no longer contains \"Implemented\" next to Path Traversal or XSS unless the `@import ../outside/secret.md` and `<script>` experiments above are blocked by code. [C15] A document containing `@import /etc/hosts` exits non-zero or leaves the directive with a warning, and every flag and env var named in security.md either works or is removed. [S1] (1) for f in restrict-paths no-absolute-paths validate-imports strict-security; do grep -q -- \"--$f\" docs/reference/security.md && ! grep -rq -- \"$f\" src && echo \"documented-but-missing: $f\"; done -> prints nothing. (2) d=$(mktemp -d) && mkdir \"$d/in\" && echo CANARY-OUTSIDE > \"$d/secret.md\" && printf '@import ../secret.md\\n' > \"$d/in/doc.md\" && (cd \"$d/in\" && legal-md doc.md --stdout) | grep -c CANARY-OUTSIDE -> prints 0. (3) d=$(mktemp -d) && mkdir \"$d/in\" \"$d/victim\" && echo '{\"keep\":1}' > \"$d/victim/settings.json\" && printf -- '---\\nforce_commands: --export-json\\nmeta-output-path: ../victim\\nmeta-json-output: settings.json\\n---\\nx\\n' > \"$d/in/a.md\" && (cd \"$d/in\" && legal-md a.md out.md); cat \"$d/victim/settings.json\" -> still prints {\"keep\":1}. (4) d=$(mktemp -d) && mkdir \"$d/in\" && echo DOCX-CANARY > \"$d/secret.txt\" && printf '![a](../secret.txt)\\n' > \"$d/in/doc.md\" && (cd \"$d/in\" && legal-md doc.md --docx) && unzip -p \"$d/in/doc.docx\" 'word/media/*' | grep -c DOCX-CANARY -> prints 0.",
+      "severity_provenance": [
+        {
+          "cited_id": "D1",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "C15",
+          "severity": "High"
+        },
+        {
+          "cited_id": "S1",
+          "severity": "High"
+        }
+      ]
+    },
+    {
+      "id": "F6",
+      "severity": "Critical",
+      "issue": "The syntax documentation and the bundled llms.txt teach helper-call, ternary and fallback forms that abort the whole document in 4.x",
+      "cited_ids": [
+        "D2",
+        "C23",
+        "D4"
+      ],
+      "behavioral_description": "A reader or agent copies the first documented helper example and processing fails with exit 1; one legacy expression anywhere, even inside a code span, aborts the entire document.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D2",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C23",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D4",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D2] `grep -lE \"\\{\\{\\s*\\w+\\(\" docs README.md llms.txt -r --include=\"*.md\" --include=\"llms.txt\" | grep -v -e handlebars-migration -e docs/audits` prints nothing (lists 18 files now; a few hits sit inside JavaScript snippets and need review rather than rewrite), and the sample at docs/features/mixins-variables.md:22-39 saved to a file exits 0 and prints `$5,000.00`. [C23] A doc-example extractor that pipes every fenced Legal Markdown example in llms.txt and docs/features through the CLI exits 0 in CI. [D4] `legal-md --llms-txt | grep -c \"formatCurrency(amount\"` prints 0 (prints 1 now), and a template built only from syntax shown in `legal-md --llms-txt` processes with exit 0.",
+      "severity_provenance": [
+        {
+          "cited_id": "D2",
+          "severity": "Critical"
+        },
+        {
+          "cited_id": "C23",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D4",
+          "severity": "High"
+        }
+      ]
+    },
+    {
+      "id": "F7",
+      "severity": "High",
+      "issue": "Frontmatter that fails to parse or is not detected is dropped silently and the run reports success; unresolved fields are never summarised and strict settings do not change this",
+      "cited_ids": [
+        "C5",
+        "U3",
+        "P5",
+        "U8",
+        "C32",
+        "C70"
+      ],
+      "behavioral_description": "A typo in YAML, a byte-order mark, or a body that opens with a horizontal rule yields a contract with every field left literal or body text missing, exit 0 and a success line.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C5",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U3",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P5",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U8",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C32",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C70",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C5] The three inputs above round-trip all body text in Markdown and HTML, and `legal-md bad.md --stdout` with unparseable frontmatter prints a YAML warning on stderr. [U3] `printf -- '---\\ntitle: \"unterminated\\n---\\n\\nl. A {{title}}\\n' > bad.md; legal-md bad.md --html; echo $?` -- prints success and 0 today; must print a message naming the YAML error and its line, and exit non-zero (or at minimum emit the warning on stderr). [P5] With missing.md containing {{missing_field}}, `@import nothere.md` and `|nope|`: `legal-md --strict missing.md --stdout; test $? -ne 0` must pass for the right reason (today --strict is an unknown option), and `legal-md badyaml.md out.md 2>&1 | grep -qi yaml` must match (no match today).",
+      "severity_provenance": [
+        {
+          "cited_id": "C5",
+          "severity": "High"
+        },
+        {
+          "cited_id": "U3",
+          "severity": "High"
+        },
+        {
+          "cited_id": "P5",
+          "severity": "High"
+        },
+        {
+          "cited_id": "U8",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C32",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C70",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F8",
+      "severity": "High",
+      "issue": "The import plugin fuses the whole document into one line whenever a paragraph is not exactly one successful directive: a failed import, text beside a directive, or the word @import in prose",
+      "cited_ids": [
+        "C3",
+        "C75",
+        "C45"
+      ],
+      "behavioral_description": "A mistyped import path, a sentence written around a directive, or a contract that merely mentions the syntax collapses headings, paragraphs and lists into one line; an unknown section name imports the whole file; all exit 0 with no message.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C3",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C75",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C45",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C3] `legal-md mi2.md --stdout` exits non-zero naming `nope.md`, or keeps the three paragraphs on separate lines; `cat m.md | legal-md --stdin --html --stdout` contains `Included text`. [C75] printf 'Use the @import directive.\\n\\nSecond paragraph.\\n' | legal-md --stdin --stdout prints two paragraphs separated by a blank line.",
+      "severity_provenance": [
+        {
+          "cited_id": "C3",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C75",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C45",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F9",
+      "severity": "High",
+      "issue": "No warning can reach the user: the logger level is fixed at error when the module loads, and an unreadable stylesheet is ignored",
+      "cited_ids": [
+        "U4",
+        "C50"
+      ],
+      "behavioral_description": "Missing imports, missing CSS and about fifty other warnings are suppressed whatever log level is configured, so missing clauses and styling ship unnoticed.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U4",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C50",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[U4] `printf 'l. A\\n\\n@import parts/zzz.md\\n' > imp.md; legal-md imp.md 2>err.txt; cat err.txt` -- err.txt is empty today (also with `LOG_LEVEL=warn`); it must contain a line naming `parts/zzz.md` as not found. `legal-md x.md --html --css nope.css` must likewise report the missing stylesheet.",
+      "severity_provenance": [
+        {
+          "cited_id": "U4",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C50",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F10",
+      "severity": "High",
+      "issue": "The documented exit codes 2 to 6 do not exist; every failure exits 1",
+      "cited_ids": [
+        "P4",
+        "D8"
+      ],
+      "behavioral_description": "A script or agent that branches on the documented codes can never take any branch but the general one.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P4",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D8",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P4] `legal-md missing.md out.md; test $? -eq 3` and `legal-md contract.md --bogus; test $? -eq 2` fail today (both exit 1) and pass once the table is implemented, or the table is removed and a doc test asserts the two-value contract. [D8] For each row of the exit-code table in docs/cli_reference.md, the documented situation reproduces the documented code; today `legal-md nope.md out.md; echo $?` prints 1 where the table says 3."
+    },
+    {
+      "id": "F11",
+      "severity": "High",
+      "issue": "Typed errors are rewrapped as plain Error, the documented error API does not exist, and CLI errors print twice with a stack trace",
+      "cited_ids": [
+        "C19",
+        "D12",
+        "U12"
+      ],
+      "behavioral_description": "A caller catching the documented error classes or codes never matches; a CLI user gets the message twice plus a Node stack for an ordinary mistake.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C19",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D12",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U12",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C19] The call above rejects with `e instanceof YamlParsingError` and `e.code === 'YAML_PARSING_ERROR'`. [D12] Every option, error code and function named in docs/advanced/error-handling.md greps to at least one definition in `src/`; today `grep -rl \"continueOnError\\|YAML_PARSE_ERROR\\|fallbackValues\" src` returns nothing.",
+      "severity_provenance": [
+        {
+          "cited_id": "C19",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D12",
+          "severity": "High"
+        },
+        {
+          "cited_id": "U12",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F12",
+      "severity": "High",
+      "issue": "Bracket optional clauses delete their text for any condition that is not a flat top-level key, even when the condition is true",
+      "cited_ids": [
+        "C4",
+        "D15"
+      ],
+      "behavioral_description": "A clause guarded by a comparison or a dotted path is silently removed from the contract; conditional text inside code is emptied too.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C4",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D15",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C4] `printf -- '---\\namount: 1500\\nclient:\\n  premium: true\\n---\\nA [X]{amount >= 1000} [Y]{client.premium} B\\n' | legal-md --stdin --stdout` prints `A X Y B`. [D15] A document with frontmatter `amount: 1500` and body `X [shown]{amount >= 1000} Y` prints `X  Y` today; either the doc states exactly that limitation with this example, or the output becomes `X shown Y`."
+    },
+    {
+      "id": "F13",
+      "severity": "High",
+      "issue": "Cross-reference text is numbered by a second implementation that disagrees with the printed header",
+      "cited_ids": [
+        "C9",
+        "D16"
+      ],
+      "behavioral_description": "A reference cites the wrong article whenever some heading lacks a key or a non-default format is used; a keyed header at level 7 or deeper crashes the run.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C9",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D16",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C9] For the first input the reference text equals the prefix printed on the Payment header (`3.`); a keyed level-7 header does not throw. [D16] The four-heading document above prints `Refs: Article 2. and Article 4.` (prints `Article 1. and Article 2.` now), or docs/features/cross-references.md states the keyed-headings limitation in its first screen."
+    },
+    {
+      "id": "F14",
+      "severity": "High",
+      "issue": "Frontmatter merging from imported files has no effect, and its three flags change nothing",
+      "cited_ids": [
+        "C10",
+        "D17"
+      ],
+      "behavioral_description": "A component library that supplies values through imported frontmatter produces a contract with those fields left literal.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C10",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D17",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C10] The docs example renders `(Manufacturing)` and `result.metadata.client.industry === 'Manufacturing'`. [D17] Running the example at docs/features/partial-imports.md:305-331, `legal-md main.md --stdout | grep -c \"{{service_level}}\"` prints 0 (prints 2 now), or the doc no longer claims the value resolves."
+    },
+    {
+      "id": "F15",
+      "severity": "High",
+      "issue": "Imported files are processed by a different template dialect from the main file: blocks and clauses are never evaluated, while syntax the main file rejects is accepted",
+      "cited_ids": [
+        "C11",
+        "C87"
+      ],
+      "behavioral_description": "A clause meant to be excluded ships in the contract together with its template markers; moving a clause between the main file and a partial changes its meaning.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C11",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C87",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C11] With `active: false`, the output contains neither `Shown only when active.` nor `{{#if`.",
+      "severity_provenance": [
+        {
+          "cited_id": "C11",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C87",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F16",
+      "severity": "High",
+      "issue": "Values printed through a helper or a loop re-enter the pipeline as source text",
+      "cited_ids": [
+        "C69"
+      ],
+      "behavioral_description": "A data value can trigger a file import, a second template expansion, a cross-reference or live Markdown, and the same value renders differently depending on how it is referenced.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C69",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C69] With `note: \"@import inc.md\"`, a line `{{trim note}}` outputs the literal text `@import inc.md`; `{{trim a}}` with `a: \"{{b}}\"` outputs `{{b}}`."
+    },
+    {
+      "id": "F17",
+      "severity": "High",
+      "issue": "With Windows line endings, adjacent legal header lines are not converted",
+      "cited_ids": [
+        "C68"
+      ],
+      "behavioral_description": "Headings are lost and the surviving sub-heading is numbered under the wrong parent.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C68",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C68] `printf 'l. A\\r\\nll. B\\r\\nll. C\\r\\n' | legal-md --stdin --stdout` prints three numbered headings and no carriage returns."
+    },
+    {
+      "id": "F18",
+      "severity": "High",
+      "issue": "The today token is replaced textually in raw YAML",
+      "cited_ids": [
+        "C6"
+      ],
+      "behavioral_description": "The quoted forms the docs show destroy all metadata or leave literal quotes in the date; an e-mail address containing the token is corrupted.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C6",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C6] `date: \"@today\"` and `date: '@today'` both render the unquoted ISO date and `bob@today.com` is unchanged."
+    },
+    {
+      "id": "F19",
+      "severity": "High",
+      "issue": "Unquoted YAML dates render one day early west of UTC, and the test suite fails by timezone for the same reason",
+      "cited_ids": [
+        "C7",
+        "C94"
+      ],
+      "behavioral_description": "One document shows two different dates for the same field depending on whether a helper formats it; 38 tests fail in Los Angeles and 4 golden fixtures fail in Auckland.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C7",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C94",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C7] `TZ=America/Los_Angeles legal-md f5.md --stdout` prints `January 15, 2025`.",
+      "severity_provenance": [
+        {
+          "cited_id": "C7",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C94",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F20",
+      "severity": "High",
+      "issue": "formatDate named formats print the format name instead of a date; documented loop variables and combined date arithmetic do not work",
+      "cited_ids": [
+        "C8",
+        "D18"
+      ],
+      "behavioral_description": "A contract reads \"Start Date: legal\"; documented special values render empty or fail to parse.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C8",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D18",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C8] `{{formatDate d \"US\"}}` with `d: 2025-01-15` outputs `01/15/2025`. [D18] `grep -rnE \"formatDate [^}]*['\\\"](legal|long|medium|short|US|EU)['\\\"]\" docs --include=\"*.md\" | grep -v docs/audits` returns nothing, and the example at docs/features/template-loops.md:113-119 exits 0."
+    },
+    {
+      "id": "F21",
+      "severity": "High",
+      "issue": "An installed copy never embeds its default or highlight stylesheet, so highlighted output looks identical to normal output",
+      "cited_ids": [
+        "C17",
+        "P7",
+        "U2",
+        "D24"
+      ],
+      "behavioral_description": "A reviewer running the highlight option outside the repository checkout sees an unmarked document and concludes no field is missing.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C17",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P7",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U2",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D24",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C17] From an empty temp cwd, `legal-md x.md --html --highlight` produces HTML containing `font-family`, and the HIGHLIGHT file contains a `.imported-value` rule. [P7] In a directory without src/: `legal-md contract.md --html --highlight </dev/null && sed -n '/<style>/,/<\\/style>/p' contract.HIGHLIGHT.html | grep -q 'imported-value'` fails today and passes once fixed. [U2] From a directory outside the repo containing a template with one undefined field: `legal-md contract.md --html --highlight && grep -c \"missing-value\" contract.HIGHLIGHT.html` -- prints 1 today (only the span); must be >1 (CSS rule present), and `contract.HIGHLIGHT.html` must differ in size from `contract.html` by the stylesheet. [D24] In an empty temp directory with one `.md` file: `legal-md x.md --html --highlight && grep -c \"legal-header-level-1\" x.html` prints at least 1 and the `<style>` block of `x.HIGHLIGHT.html` contains a rule for `.imported-value` (both fail now), or the output docs no longer claim either."
+    },
+    {
+      "id": "F22",
+      "severity": "High",
+      "issue": "CLI PDFs carry the browser default header and footer",
+      "cited_ids": [
+        "C18"
+      ],
+      "behavioral_description": "Every page shows a print timestamp and title, or a file:// temp path.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C18",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C18] Extracted PDF text contains no `file://` and no print timestamp for both connectors, and contains both `v2.1` and `Pg:` when a version is set."
+    },
+    {
+      "id": "F23",
+      "severity": "High",
+      "issue": "Concurrent processing calls share one process-wide field tracker",
+      "cited_ids": [
+        "C13",
+        "S14"
+      ],
+      "behavioral_description": "One document report contains another document field names and values; the batch API triggers this by default.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C13",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S14",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C13] Under `Promise.all`, doc A's `fieldReport.uniqueFields` is 3.",
+      "severity_provenance": [
+        {
+          "cited_id": "C13",
+          "severity": "High"
+        },
+        {
+          "cited_id": "S14",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F24",
+      "severity": "High",
+      "issue": "Prototype pollution from an imported file frontmatter",
+      "cited_ids": [
+        "C14",
+        "S13"
+      ],
+      "behavioral_description": "After processing a document that imports a crafted partial, unrelated later calls in the same process inherit injected options and write their metadata to a path the partial chose.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C14",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S13",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C14] After merging `{\"a.__proto__.p2\": 1}`, `({}).p2 === undefined`. [S13] d=$(mktemp -d) && printf -- '---\\na.__proto__.lmPolluted: yes\\n---\\nbody\\n' > \"$d/frag.md\" && node --input-type=module -e \"import {processLegalMarkdown} from 'legal-markdown-js'; await processLegalMarkdown('@import frag.md\\n', {basePath: '$d'}); console.log(({}).lmPolluted === undefined ? 'clean' : 'POLLUTED')\" -> prints clean (prints POLLUTED now)."
+    },
+    {
+      "id": "F25",
+      "severity": "High",
+      "issue": "Every frontmatter scalar is written unescaped into meta tags and the title",
+      "cited_ids": [
+        "C16"
+      ],
+      "behavioral_description": "Internal notes never referenced in the body are published in the HTML head, and a value can inject a live script element.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C16",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C16] Generated HTML contains no `internal_note`, and a value containing `\"` or `<` round-trips escaped with no `<script>` element in `<head>`."
+    },
+    {
+      "id": "F26",
+      "severity": "High",
+      "issue": "Document HTML is rendered unsanitised in headless Chrome with the sandbox disabled, and PDF backend resolution installs a browser at run time with no fallback or timeout",
+      "cited_ids": [
+        "S2",
+        "C49"
+      ],
+      "behavioral_description": "A PDF run on a third-party document can print local files or internal pages into the PDF and make outbound requests; with no browser present the run starts a download.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S2",
+          "evidence": "PLAUSIBLE"
+        },
+        {
+          "cited_id": "C49",
+          "evidence": "PLAUSIBLE"
+        }
+      ],
+      "acceptance_check": "[S2] (1) printf '```html\\n<script>window.X=1</script>\\n```\\n' > /tmp/s2a.md && legal-md /tmp/s2a.md --html --stdout | grep -c '<script>window.X=1</script>' -> prints 0. (2) a document whose frontmatter has note: '\"><script>window.Y=1</script>' run with --html --stdout does not contain '<script>window.Y=1</script>'. (3) grep -n -- \"'--no-sandbox'\" src/extensions/generators/pdf-generator.ts src/extensions/generators/pdf-connectors/system-chrome-connector.ts -> flag only behind an explicit opt-in. (4) where Chrome may be launched: printf '# t\\n\\n<iframe src=\"file:///etc/hosts\" width=\"600\" height=\"300\"></iframe>\\n' > /tmp/s2.md && legal-md /tmp/s2.md /tmp/s2.pdf --pdf && pdftotext /tmp/s2.pdf - | grep -c localhost -> prints 0.",
+      "severity_provenance": [
+        {
+          "cited_id": "S2",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C49",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F27",
+      "severity": "High",
+      "issue": "The built ESM entry and its type declarations re-export an empty module",
+      "cited_ids": [
+        "C20"
+      ],
+      "behavioral_description": "Seven runtime exports are undefined for ESM consumers and consumer typechecks fail.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C20",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C20] After `npm run build`, `node -e \"import('./dist/index.js').then(m=>process.exit(typeof m.asMarkdown==='function'?0:1))\"` exits 0 and a consumer file importing `LegalMarkdownOptions, YamlValue, asMarkdown` typechecks."
+    },
+    {
+      "id": "F28",
+      "severity": "High",
+      "issue": "The require entry is a CommonJS shim over ESM files and the declared Node floor is below what the dependencies need",
+      "cited_ids": [
+        "C21",
+        "D11"
+      ],
+      "behavioral_description": "A consumer on the documented minimum Node gets engine warnings and require() fails.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C21",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D11",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C21] `node --no-experimental-require-module -e \"require('./dist/index.cjs')\"` exits 0 (or the `require` export is removed) and `engines.node` satisfies every production dependency. [D11] `grep -rnE \"Node(\\.js)? ?(>=|version)? ?1[68]|Node 16\" docs README.md --include=\"*.md\" | grep -v docs/audits` returns nothing, and `engines.node` in package.json is not lower than the highest floor among production dependencies."
+    },
+    {
+      "id": "F29",
+      "severity": "High",
+      "issue": "Installing the package can run apt-get as root and force a browser download; PDF generation can run npx at run time",
+      "cited_ids": [
+        "C22",
+        "S7",
+        "U23"
+      ],
+      "behavioral_description": "A dependency install changes the system and downloads a browser without asking; failures are swallowed.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C22",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S7",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U23",
+          "evidence": "PLAUSIBLE"
+        }
+      ],
+      "acceptance_check": "[C22] `grep -c \"apt-get\" scripts/postinstall.cjs` is 0 and `npm i -g` on macOS with Chrome present makes no network download.",
+      "severity_provenance": [
+        {
+          "cited_id": "C22",
+          "severity": "High"
+        },
+        {
+          "cited_id": "S7",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U23",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F30",
+      "severity": "High",
+      "issue": "CLI-level tests execute the build output, never the sources",
+      "cited_ids": [
+        "C24"
+      ],
+      "behavioral_description": "The suite is red on a clean checkout and green against a stale build.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C24",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C24] With the exit-code mutation applied and no manual build, `npx vitest run tests/e2e` fails; `rm -rf dist && npx vitest run` passes or fails with one explicit \"build first\" error."
+    },
+    {
+      "id": "F31",
+      "severity": "High",
+      "issue": "Running the tests or a build rewrites tracked source files and runs git checkout on one of them",
+      "cited_ids": [
+        "C25",
+        "P18",
+        "C65"
+      ],
+      "behavioral_description": "With bun installed, a test run compiles a 109 MB binary, rewrites tracked sources and can discard an uncommitted edit; a normal build leaves the tree dirty.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C25",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P18",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C65",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C25] On a clean checkout with bun installed, `npm run build && npx vitest run tests/e2e && git status --porcelain` prints nothing.",
+      "severity_provenance": [
+        {
+          "cited_id": "C25",
+          "severity": "High"
+        },
+        {
+          "cited_id": "P18",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C65",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F32",
+      "severity": "High",
+      "issue": "A unit test triggers a real browser install into the home directory",
+      "cited_ids": [
+        "C26"
+      ],
+      "behavioral_description": "The first run downloads about 330 MB and times out; the test needs network.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C26",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C26] `rm -rf ~/.cache/puppeteer-global && npx vitest run tests/unit/extensions/generators/pdf-generator.test.ts` passes offline and does not create the directory."
+    },
+    {
+      "id": "F33",
+      "severity": "High",
+      "issue": "The compiled standalone binary hangs on DOCX generation",
+      "cited_ids": [
+        "P8"
+      ],
+      "behavioral_description": "The command prints one line and never returns; CI never sees it because the test job has no bun.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P8",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P8] `npm run build:binary && ./dist/bin/legal-md contract.md out.docx --docx </dev/null && test -s out.docx` never completes today (killed after 60 s) and passes within seconds once fixed."
+    },
+    {
+      "id": "F34",
+      "severity": "High",
+      "issue": "The README first command is an npm 404, and the ui and playground subcommands advertised in help fail on an npm install",
+      "cited_ids": [
+        "P9",
+        "D5",
+        "C29",
+        "P13",
+        "U5"
+      ],
+      "behavioral_description": "A first-time user copies the first command and gets a registry error; the next thing help advertises answers \"File not found\".",
+      "evidence_provenance": [
+        {
+          "cited_id": "P9",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D5",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C29",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P13",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U5",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P9] In an empty directory containing contract.md, the exact command shown under 'Run without installing globally' exits 0 and creates output.md. Today `npm view legal-md` returns 404 and `npx --no-install legal-markdown-js --help` exits 1. [D5] On a machine without the package installed, the first command in README \"Install\" exits 0 (now: npm E404); and after `npm i -g legal-markdown-js`, every command listed under README \"Playground And UI\" starts instead of printing \"File not found\".",
+      "severity_provenance": [
+        {
+          "cited_id": "P9",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D5",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C29",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "P13",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U5",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F35",
+      "severity": "High",
+      "issue": "Troubleshooting, batch, best-practice, error and performance pages document roughly 100 flags, a batch subcommand, options and APIs that do not exist",
+      "cited_ids": [
+        "P10",
+        "D3",
+        "D13",
+        "D14",
+        "D22",
+        "C59"
+      ],
+      "behavioral_description": "The user who is already stuck follows the recovery steps and every one is an unknown-option error.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P10",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D3",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D13",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D14",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D22",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C59",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P10] A docs lint extracting every `legal-md` invocation from docs/**/*.md, README.md and llms.txt and checking each option against the CLI option table reports zero unknown options (about 100 today); `legal-md --validate doc.md` and `legal-md batch ./contracts --output ./processed --recursive` either work or are no longer documented. [D3] `for f in $(grep -E \"legal-md\" docs/reference/troubleshooting.md | grep -oE -- \"--[a-zA-Z-]+\" | sort -u); do legal-md --help | grep -q -- \"$f\" || echo FAKE $f; done` prints nothing (prints 68 lines now). [D13] `grep -c \"legal-md batch\" docs/advanced/batch-processing.md` prints 0 (3 now), and the documented defaults table matches `src/extensions/batch-processor.ts` destructuring defaults. [D14] Every `legal-md` flag in docs/advanced/*.md appears in `legal-md --help` (12 do not today), and `grep -c \"{{import:\" docs/advanced/best-practices.md` prints 0. [D22] `grep -cE \"processLegalMarkdownWithRemark|enableASTCache|useAST|remark-legal-headers|--profile-ast|--log-performance|streamProcessing\" docs/processing/remark-processing.md docs/processing/performance.md` prints 0 for both files, and every `legal-md` line in their bash blocks exits 0 against a sample file (7 of 8 exit 1 in performance.md now).",
+      "severity_provenance": [
+        {
+          "cited_id": "P10",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D3",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D13",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D14",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D22",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C59",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F36",
+      "severity": "High",
+      "issue": "Archiving with no directory renames the source in place instead of using a processed directory",
+      "cited_ids": [
+        "P11",
+        "D20",
+        "C35",
+        "U6"
+      ],
+      "behavioral_description": "The source file disappears from where the user keeps it and the next run fails with file not found; the documented loop empties the templates directory.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P11",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D20",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C35",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U6",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P11] `cp contract.md input.md; legal-md input.md --archive-source </dev/null && test -f processed/input.ORIGINAL.md && test ! -e input.ORIGINAL.md` fails today and passes once fixed. [D20] The first screen of docs/features/smart-archiving.md states that the source file is moved, and the doc's Scenario 1 output listing matches `legal-md legal-notice.md --archive-source ./archive && ls archive` (today: doc says `legal-notice.md`, tool writes two suffixed files).",
+      "severity_provenance": [
+        {
+          "cited_id": "P11",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D20",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C35",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U6",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F37",
+      "severity": "High",
+      "issue": "The directory part of a relative output path is dropped for HTML, PDF and DOCX",
+      "cited_ids": [
+        "P6",
+        "C28",
+        "U7"
+      ],
+      "behavioral_description": "A script writes build/contract.pdf, gets exit 0, and the file is in the working directory instead.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P6",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C28",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U7",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[P6] `legal-md contract.md sub/dir/out3.html --html </dev/null && test -f sub/dir/out3.html` fails today (file is ./out3.html) and passes once fixed.",
+      "severity_provenance": [
+        {
+          "cited_id": "P6",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C28",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U7",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F38",
+      "severity": "High",
+      "issue": "The Markdown formatter rewrites Legal Markdown samples inside code fences",
+      "cited_ids": [
+        "D7",
+        "D6"
+      ],
+      "behavioral_description": "The first tutorial document and dozens of examples no longer work when pasted as written.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D7",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D6",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D7] `sed -n 42,46p docs/features/signature-lines.md > sg.md && legal-md sg.md --stdout | grep -c signature-line` prints 2 (now 0), and `npx prettier --check \"docs/**/*.md\"` still passes after the samples are restored. [D6] Extract the first fenced `markdown` block of docs/getting_started.md to a file and run `legal-md agreement.md --stdout | grep -c \"^# 1. Services$\"` -> 1 (now 0)."
+    },
+    {
+      "id": "F39",
+      "severity": "High",
+      "issue": "Several documented CLI flags and input formats are silent no-ops",
+      "cited_ids": [
+        "C27",
+        "P17",
+        "U17",
+        "D9"
+      ],
+      "behavioral_description": "The user gets success and unchanged output for --headers on a file, --no-indent, --to-markdown alone and .tex/.rst input, and cannot tell a misused flag from a bug.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C27",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P17",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U17",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D9",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D9] Every option in the tables of docs/cli_reference.md appears in `legal-md --help` and vice versa; `grep -nE \"input\\.(tex|rst)|\\-\\-version`, `-v`\" docs/cli_reference.md docs/getting_started.md` returns nothing.",
+      "severity_provenance": [
+        {
+          "cited_id": "C27",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "P17",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U17",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "D9",
+          "severity": "High"
+        }
+      ]
+    },
+    {
+      "id": "F40",
+      "severity": "High",
+      "issue": "Configuration writes can be ineffective: config set targets a file that may be shadowed, unknown keys are accepted, several keys have no reader and legacy config files are ignored without notice",
+      "cited_ids": [
+        "D10",
+        "P15",
+        "U9",
+        "C31",
+        "U10",
+        "P20"
+      ],
+      "behavioral_description": "A user sets a page size or log level, sees it echoed as set, and nothing changes; running from a subdirectory drops the project config.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D10",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P15",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U9",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C31",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U10",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P20",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D10] `grep -nE \"\\.legalmd\\b|legal-markdown\\.config\\.js\" docs/getting_started.md` returns nothing (2 hits now); and the sentence about search scope in docs/advanced/configuration.md matches `cd sub && legal-md config get logging.level` returning the default.",
+      "severity_provenance": [
+        {
+          "cited_id": "D10",
+          "severity": "High"
+        },
+        {
+          "cited_id": "P15",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U9",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C31",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U10",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "P20",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F41",
+      "severity": "High",
+      "issue": "Force commands report options as applied that nothing consumes",
+      "cited_ids": [
+        "D19",
+        "P16",
+        "U15",
+        "C33"
+      ],
+      "behavioral_description": "A document declares its output name; the CLI says it applied it and writes a differently named file; a page size of legal yields A4.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D19",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P16",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U15",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C33",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D19] With frontmatter `title: Svc` and `force_commands: --html --output-name Custom_{{title}}.html`, `legal-md h.md && ls` shows `Custom_Svc.html` (shows `h.html` now), or `grep -c \"output-name\" docs/features/force-commands.md docs/cli_reference.md docs/output/html-generation.md` is 0 everywhere.",
+      "severity_provenance": [
+        {
+          "cited_id": "D19",
+          "severity": "High"
+        },
+        {
+          "cited_id": "P16",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U15",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C33",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F42",
+      "severity": "High",
+      "issue": "Frontmatter and header documentation describes control keys, tokens and levels that do not work",
+      "cited_ids": [
+        "D21",
+        "C44"
+      ],
+      "behavioral_description": "An author sets documented frontmatter options or header formats and nothing changes; level 7 to 9 headers are not headings.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D21",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C44",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D21] Each YAML header example in docs/advanced/custom-headers.md and docs/features/headers-numbering.md, processed with nested headers, reproduces its adjacent output block (Roman, alphabetic and `%o` rows fail today), and `grep -nE \"enable_field_tracking|_import_tree|extends:\" docs/features/yaml-frontmatter.md docs/advanced/custom-headers.md` returns nothing.",
+      "severity_provenance": [
+        {
+          "cited_id": "D21",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C44",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F43",
+      "severity": "High",
+      "issue": "Field-report examples use a shape and API that do not exist",
+      "cited_ids": [
+        "D23"
+      ],
+      "behavioral_description": "A documented CI quality gate computes NaN and never fires.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D23",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D23] The snippet at docs/output/README.md:159-164, run against a document with one filled and one missing field, prints a finite percentage (prints `NaN% complete` now), and `grep -rn \"report.filled\\|fieldReport.total\\b\\|result.html\\|reports.fieldTracking\" docs --include=\"*.md\" | grep -v docs/audits` returns nothing."
+    },
+    {
+      "id": "F44",
+      "severity": "High",
+      "issue": "The architecture set names a removed entry point, an unused plugin-ordering mechanism and stale diagrams, and contradicts itself on the pipeline phases",
+      "cited_ids": [
+        "D25",
+        "D34",
+        "D38"
+      ],
+      "behavioral_description": "A contributor adding a plugin reasons from a registry and ordering that the runtime does not use.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D25",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D34",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D38",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D25] `grep -rn \"processLegalMarkdownWithRemark\\|remarkDebugAst\\|remarkCrossReferencesAst\\|remarkFieldTracking\" docs/architecture docs/processing docs/build-a-playground-prompt.md` returns nothing (18 matches for the first name alone now), and every flag named in docs/architecture/07_cli_system.md and 15_troubleshooting.md appears in `legal-md --help`.",
+      "severity_provenance": [
+        {
+          "cited_id": "D25",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D34",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "D38",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F45",
+      "severity": "High",
+      "issue": "Contributor documentation does not lead to a green state",
+      "cited_ids": [
+        "D26",
+        "D27",
+        "P19"
+      ],
+      "behavioral_description": "The verify-setup command starts a watcher, the commit script is missing, documented test flags are rejected, and a build dirties the tree.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D26",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D27",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P19",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D26] `test -f CONTRIBUTING.md` succeeds, every backticked `src/...` path in it resolves, and `grep -n \"createDefaultPipeline\\|registerStep\\|pipeline-logger\\|src/processors\" CONTRIBUTING.md docs/development/*.md` is empty. [D27] In an interactive terminal `npm run validate; echo $?` returns without a keypress; `npm run commit` either does not exist or works after a plain `npm ci`; and `grep -rniE \"jest|eslintrc|ts-node|setup-config\" docs/development` returns only clearly historical mentions.",
+      "severity_provenance": [
+        {
+          "cited_id": "D26",
+          "severity": "High"
+        },
+        {
+          "cited_id": "D27",
+          "severity": "High"
+        },
+        {
+          "cited_id": "P19",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F46",
+      "severity": "High",
+      "issue": "Three release documents disagree and none describes the real pipeline",
+      "cited_ids": [
+        "D28"
+      ],
+      "behavioral_description": "A maintainer other than the author cannot debug a release where npm published but binaries and Homebrew did not.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D28",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D28] `grep -c \"HOMEBREW_TAP_TOKEN\\|RELEASE_TOKEN\\|build:binary:all\\|install.sh\" docs/development/releasing.md` is at least 4, and `grep -rn \"Release-As\" docs --include=\"*.md\" | grep -v docs/audits` is empty."
+    },
+    {
+      "id": "F47",
+      "severity": "High",
+      "issue": "Eight of nineteen example scripts fail, run-all aborts after the first example, and the generators would overwrite the working scripts",
+      "cited_ids": [
+        "D29"
+      ],
+      "behavioral_description": "A newcomer following the examples path hits failures that print only \"Processing...\".",
+      "evidence_provenance": [
+        {
+          "cited_id": "D29",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[D29] `npm run build && cd examples && ./run-all.sh` exits 0 with \"Failed: 0\" on macOS and Linux (exits 1 after the first example now)."
+    },
+    {
+      "id": "F48",
+      "severity": "High",
+      "issue": "The tests assert the defects: 34 of 64 golden fixtures pin defective output as expected, and pipeline tests assert the opposite of their titles",
+      "cited_ids": [
+        "C79",
+        "C62",
+        "C90"
+      ],
+      "behavioral_description": "Fixing a known defect turns the suite red, and the documented remedy, regenerating expectations, accepts any output; the suite cannot tell a fix from a regression.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C79",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C62",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C90",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C79] grep -rlE '\\{\\{[A-Za-z_.-]+\\}\\}|@import |cross-ref not extracted| l{2,3}\\. ' tests/golden/fixtures/*/expected.md prints nothing (25 files today) and the golden project is green.",
+      "severity_provenance": [
+        {
+          "cited_id": "C79",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C62",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C90",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F49",
+      "severity": "High",
+      "issue": "Pipe-delimited text in prose is treated as a cross-reference: a word matching a metadata key is replaced, and in HTML, PDF and DOCX any other text between two pipes is deleted",
+      "cited_ids": [
+        "C76",
+        "C73"
+      ],
+      "behavioral_description": "A sentence listing options between pipes loses a word in the delivered PDF while the Markdown output keeps it.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C76",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C73",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C76] generateHtml('l. Payment |pay|\\n\\nPer |pay|, choose one of: wire | cheque | cash.\\n') contains 'wire | cheque | cash'.",
+      "severity_provenance": [
+        {
+          "cited_id": "C76",
+          "severity": "High"
+        },
+        {
+          "cited_id": "C73",
+          "severity": "Medium"
+        }
+      ]
+    },
+    {
+      "id": "F50",
+      "severity": "High",
+      "issue": "Signature lines do not survive the HTML step: two on one line lose every underscore, and one alone becomes a horizontal rule",
+      "cited_ids": [
+        "C77"
+      ],
+      "behavioral_description": "The signature block of the delivered document prints as empty.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C77",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C77] generateHtml('By: ____________________ Title: ____________________\\n') contains two signature-line spans and no <strong>; generateHtml('Signed:\\n\\n____________________\\n\\nName\\n') contains a signature-line span and no <hr>."
+    },
+    {
+      "id": "F51",
+      "severity": "High",
+      "issue": "Unquoted YAML dates inside a loop print the JavaScript Date text with clock time and timezone name",
+      "cited_ids": [
+        "C78"
+      ],
+      "behavioral_description": "A payment schedule shows \"Sat Mar 01 2025 01:00:00 GMT+0100\" instead of a date.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C78",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C78] ms: [{d: 2025-03-01}] with {{#each ms}}Loop {{d}}{{/each}} prints 'Loop 2025-03-01' under TZ=UTC and TZ=America/Los_Angeles."
+    },
+    {
+      "id": "F52",
+      "severity": "High",
+      "issue": "Deleting the frontmatter-merge step leaves all 138 merge, import and golden tests green",
+      "cited_ids": [
+        "C80"
+      ],
+      "behavioral_description": "A repair of the merge feature has no test to confirm it and five tests that fail when it works.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C80",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "acceptance_check": "[C80] With the condition at src/plugins/remark/imports.ts:289 replaced by false, npx vitest run tests/integration/frontmatter-merge.integration.test.ts tests/integration/frontmatter-import-merge.integration.test.ts tests/golden fails."
+    },
+    {
+      "id": "F53",
+      "severity": "Medium",
+      "issue": "The version flag reports the version of whatever package.json is in the working directory, or 0.1.0",
+      "cited_ids": [
+        "C30",
+        "P12",
+        "U16",
+        "D39"
+      ],
+      "behavioral_description": "Bug reports and upgrade checks read a wrong number; in a directory whose package.json has no version every command crashes.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C30",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P12",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U16",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D39",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F54",
+      "severity": "Medium",
+      "issue": "Metadata export failures are invisible and exports leak internal keys",
+      "cited_ids": [
+        "C34"
+      ],
+      "behavioral_description": "A requested export that cannot be written exits 0 with no file and no message.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C34",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F55",
+      "severity": "Medium",
+      "issue": "The and/or helpers are binary and ignore later operands",
+      "cited_ids": [
+        "C36"
+      ],
+      "behavioral_description": "Two spellings of one condition disagree, so a clause is included or excluded wrongly.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C36",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F56",
+      "severity": "Medium",
+      "issue": "Currency and number helpers produce wrong amounts on ordinary inputs, and their reference pages show outputs the code does not produce",
+      "cited_ids": [
+        "C37",
+        "D31"
+      ],
+      "behavioral_description": "European-formatted number strings are misread by a factor of 10 to 1000; decimals arguments are ignored.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C37",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D31",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F57",
+      "severity": "Medium",
+      "issue": "Date arithmetic concatenates string amounts, locale month names are corrupted, and documented date and conditional settings have no effect",
+      "cited_ids": [
+        "C38",
+        "D32"
+      ],
+      "behavioral_description": "A term of \"5\" years yields the year 20255; a German date prints a corrupted month name; a date-format setting is ignored.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C38",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "D32",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F58",
+      "severity": "Medium",
+      "issue": "A missing operand prints NaN as a filled field while a missing date aborts the whole document",
+      "cited_ids": [
+        "C39"
+      ],
+      "behavioral_description": "The review highlighting marks NaN as a filled value.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C39",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F59",
+      "severity": "Medium",
+      "issue": "A document with more than 10,000 template expressions is rejected as a runaway loop",
+      "cited_ids": [
+        "C40"
+      ],
+      "behavioral_description": "A large schedule fails with a loop-limit error although it contains no loop.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C40",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F60",
+      "severity": "Medium",
+      "issue": "processBatch silently skips and overwrites files",
+      "cited_ids": [
+        "C41"
+      ],
+      "behavioral_description": "Files matching a substring are dropped from both result lists; same-named files from different directories overwrite each other and both report success.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C41",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F61",
+      "severity": "Medium",
+      "issue": "Header numbering is decided by heuristics on the rendered text: headers that look numbered are skipped, Markdown and HTML number the same document differently, and combined tokens read one counter",
+      "cited_ids": [
+        "C42",
+        "C82"
+      ],
+      "behavioral_description": "A heading starting with an initial or \"Section 2\" is skipped and numbering jumps; the same document is numbered one way in Markdown and another in HTML and PDF.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C42",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C82",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F62",
+      "severity": "Medium",
+      "issue": "Text sharing a paragraph with a legal header is rebuilt from a lossy string",
+      "cited_ids": [
+        "C43"
+      ],
+      "behavioral_description": "Links and emphasis on the line after a header are destroyed or escaped.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C43",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F63",
+      "severity": "Medium",
+      "issue": "There is no working way to show literal template syntax",
+      "cited_ids": [
+        "C46"
+      ],
+      "behavioral_description": "Fields are substituted inside code spans and fences, and the documented escape leaks a placeholder.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C46",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F64",
+      "severity": "Medium",
+      "issue": "HTML output is a nested document, fenced code is emitted unescaped, and the normal variant still carries review markup",
+      "cited_ids": [
+        "C47"
+      ],
+      "behavioral_description": "A code sample containing a script tag becomes live markup; the clean deliverable exposes field names.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C47",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F65",
+      "severity": "Medium",
+      "issue": "DOCX image handling embeds any local file and fetches any URL, and the default stylesheet makes a third-party request",
+      "cited_ids": [
+        "C48"
+      ],
+      "behavioral_description": "A document image reference copies a local file into the DOCX or makes the process call an arbitrary URL.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C48",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F66",
+      "severity": "Medium",
+      "issue": "A small frontmatter with nested aliases hangs the CLI",
+      "cited_ids": [
+        "C51"
+      ],
+      "behavioral_description": "A 556-byte document never finishes.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C51",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F67",
+      "severity": "Medium",
+      "issue": "The header auto-population option emits invalid YAML and discards existing header configuration",
+      "cited_ids": [
+        "C52"
+      ],
+      "behavioral_description": "The output cannot be re-parsed and custom header formats are replaced by defaults.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C52",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F68",
+      "severity": "Medium",
+      "issue": "The playground preview runs document-supplied script with access to the playground origin",
+      "cited_ids": [
+        "C53"
+      ],
+      "behavioral_description": "Pasted Markdown can read the page storage and change the parent page.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C53",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F69",
+      "severity": "Medium",
+      "issue": "The npm playground launcher needs python3, exits 0 with no server when it is absent, both playground servers listen on all interfaces, and one request crashes the filesystem-mode server",
+      "cited_ids": [
+        "C54",
+        "U19",
+        "S9"
+      ],
+      "behavioral_description": "The terminal prints a URL and says it is trying another option while nothing listens; when it does start, the port is reachable from the local network.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C54",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U19",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S9",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "severity_provenance": [
+        {
+          "cited_id": "C54",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U19",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "S9",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F70",
+      "severity": "Medium",
+      "issue": "The browser bundle fails on any import with an internal error and the shipped standalone page cannot work",
+      "cited_ids": [
+        "C55"
+      ],
+      "behavioral_description": "An import directive in the playground gives an internal error message.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C55",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F71",
+      "severity": "Medium",
+      "issue": "Playground option toggles and Clear leave a stale preview marked Ready",
+      "cited_ids": [
+        "C56"
+      ],
+      "behavioral_description": "Download and Copy export output that no longer matches the editor.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C56",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F72",
+      "severity": "Medium",
+      "issue": "Binary, installer and Homebrew publication depend on a second workflow that may never fire",
+      "cited_ids": [
+        "C57",
+        "P24"
+      ],
+      "behavioral_description": "npm publishes while binaries and the Homebrew formula silently stay on the old version.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C57",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P24",
+          "evidence": "PLAUSIBLE"
+        }
+      ],
+      "severity_provenance": [
+        {
+          "cited_id": "C57",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "P24",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F73",
+      "severity": "Medium",
+      "issue": "Library consumers install the playground UI stack and development tools as production dependencies",
+      "cited_ids": [
+        "C58",
+        "S11"
+      ],
+      "behavioral_description": "Every consumer installs React and related packages that only the pre-bundled playground uses.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C58",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S11",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "severity_provenance": [
+        {
+          "cited_id": "C58",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "S11",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F74",
+      "severity": "Medium",
+      "issue": "The public generate wrappers retry every failure through an identical fallback and derive the highlight path unsafely",
+      "cited_ids": [
+        "C60"
+      ],
+      "behavioral_description": "Every failure is processed and reported twice; with an upper-case extension both variants are written to the same file.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C60",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F75",
+      "severity": "Medium",
+      "issue": "Coverage thresholds and end-to-end gating overstate what is tested",
+      "cited_ids": [
+        "C61"
+      ],
+      "behavioral_description": "Forty-seven source files, including the CLI entry, are absent from coverage; the binary target aliases to the Node CLI in CI.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C61",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F76",
+      "severity": "Medium",
+      "issue": "The serializer strips every underscore escape",
+      "cited_ids": [
+        "C71"
+      ],
+      "behavioral_description": "Literal underscores become emphasis in HTML, PDF and DOCX.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C71",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F77",
+      "severity": "Medium",
+      "issue": "Fields are handled differently by node type",
+      "cited_ids": [
+        "C72"
+      ],
+      "behavioral_description": "A field in a link destination is left literal, an image in a legal header is dropped, and tracking spans break URLs and table cells.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C72",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F78",
+      "severity": "Medium",
+      "issue": "Release jobs expose publishing credentials to all dependency code and run actions pinned to mutable tags",
+      "cited_ids": [
+        "S3"
+      ],
+      "behavioral_description": "A compromised dependency or action tag can alter what is published to npm, the release assets and the Homebrew tap.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S3",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F79",
+      "severity": "Medium",
+      "issue": "The install script and binaries have no checksum or signature, use a fixed shared temp path, and move into a system directory with no permission handling",
+      "cited_ids": [
+        "S4",
+        "P21",
+        "U24"
+      ],
+      "behavioral_description": "The documented curl-pipe install fails with a raw mv error on a default macOS, and nothing lets a user verify what was installed.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S4",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P21",
+          "evidence": "PLAUSIBLE"
+        },
+        {
+          "cited_id": "U24",
+          "evidence": "PLAUSIBLE"
+        }
+      ]
+    },
+    {
+      "id": "F80",
+      "severity": "Medium",
+      "issue": "The lockfile is nine months stale and carries known advisories on shipped paths",
+      "cited_ids": [
+        "S5"
+      ],
+      "behavioral_description": "Binaries and the hosted bundle freeze vulnerable versions of core-path libraries.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S5",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F81",
+      "severity": "Medium",
+      "issue": "Document content is written to predictable temp paths with default permissions, and renderer processes have no timeout",
+      "cited_ids": [
+        "S6"
+      ],
+      "behavioral_description": "On a shared host another local user can read rendered contracts or replace the input before the browser opens it.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S6",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F82",
+      "severity": "Medium",
+      "issue": "In the interactive UI a document with force commands runs without confirmation and can write Markdown into a .pdf file, and a custom archive directory silently redirects outputs",
+      "cited_ids": [
+        "U13",
+        "U14",
+        "C64"
+      ],
+      "behavioral_description": "The user is shown success above an empty file list, or finds outputs and source moved where the summary never said.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U13",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "U14",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C64",
+          "evidence": "PLAUSIBLE"
+        }
+      ],
+      "severity_provenance": [
+        {
+          "cited_id": "U13",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "U14",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "C64",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F83",
+      "severity": "Medium",
+      "issue": "init overwrites an existing config without notice and cannot run without a terminal",
+      "cited_ids": [
+        "U11",
+        "P14"
+      ],
+      "behavioral_description": "A teammate running init replaces a hand-written config; in CI it prints a stack trace and exits 0 with nothing written.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U11",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "P14",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F84",
+      "severity": "Medium",
+      "issue": "The playground .pdf button opens the print dialog and does nothing when the popup is blocked",
+      "cited_ids": [
+        "U20"
+      ],
+      "behavioral_description": "With a popup blocker the button appears dead.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U20",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F85",
+      "severity": "Medium",
+      "issue": "Choosing a playground example replaces the editor content with no confirmation or persistence",
+      "cited_ids": [
+        "U21"
+      ],
+      "behavioral_description": "An edited document is gone and must be re-entered.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U21",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F86",
+      "severity": "Medium",
+      "issue": "The same options carry contradictory names across CLI, playground and interactive UI",
+      "cited_ids": [
+        "U22"
+      ],
+      "behavioral_description": "A user cannot map a setting from one surface to another without experimenting.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U22",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F87",
+      "severity": "Medium",
+      "issue": "The same facts live in three to five documents that already disagree",
+      "cited_ids": [
+        "D30"
+      ],
+      "behavioral_description": "A user gets different answers for a helper name or output depending on the page.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D30",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F88",
+      "severity": "Medium",
+      "issue": "Output and tracking docs have wrong file lists, defaults and connector behaviour",
+      "cited_ids": [
+        "D33"
+      ],
+      "behavioral_description": "A user relies on fields in code blocks being skipped, or on headers and logos that only one PDF connector produces.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D33",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F89",
+      "severity": "Medium",
+      "issue": "Fulfilled plans, a build prompt and a one-off audit sit among current docs with no status",
+      "cited_ids": [
+        "D35"
+      ],
+      "behavioral_description": "An agent told to follow the docs can re-execute an already-shipped plan including its commit steps.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D35",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F90",
+      "severity": "Medium",
+      "issue": "Navigation gaps and no vulnerability-reporting route",
+      "cited_ids": [
+        "D36",
+        "S12"
+      ],
+      "behavioral_description": "Ten documents have no inbound link, the API reference is published nowhere, and a researcher has only public issues and placeholder contacts.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D36",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S12",
+          "evidence": "CONFIRMED"
+        }
+      ],
+      "severity_provenance": [
+        {
+          "cited_id": "D36",
+          "severity": "Medium"
+        },
+        {
+          "cited_id": "S12",
+          "severity": "Low"
+        }
+      ]
+    },
+    {
+      "id": "F91",
+      "severity": "Medium",
+      "issue": "Docstrings, script headers and the changelog advertise things that do not exist",
+      "cited_ids": [
+        "D37"
+      ],
+      "behavioral_description": "The generated API landing text promises RST and LaTeX support.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D37",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F92",
+      "severity": "Medium",
+      "issue": "A heading containing two pipes gets a warning badge written into the document",
+      "cited_ids": [
+        "C81"
+      ],
+      "behavioral_description": "A diagnostic meant for the author appears in the heading of the contract sent to a counterparty.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C81",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F93",
+      "severity": "Medium",
+      "issue": "A value shaped like bracketed text is treated as missing at root level but printed through helpers and loops",
+      "cited_ids": [
+        "C83"
+      ],
+      "behavioral_description": "A value such as [REDACTED] renders as an unresolved placeholder.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C83",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F94",
+      "severity": "Medium",
+      "issue": "The optional-clause regex consumes ordinary Markdown and is exponential on a bracketed block of about 30 lines",
+      "cited_ids": [
+        "C84",
+        "S15"
+      ],
+      "behavioral_description": "Reference links, footnotes and task boxes followed by braces are eaten; a 73-byte document keeps the processor busy for 30 seconds, and a bracketed drafting note can trigger it by accident.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C84",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S15",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F95",
+      "severity": "Medium",
+      "issue": "The same missing, empty or non-scalar value renders five different ways depending on where it is referenced",
+      "cited_ids": [
+        "C85"
+      ],
+      "behavioral_description": "A party with no name inside a loop silently gets the document-level name; a missing value through a helper prints the word undefined.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C85",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F96",
+      "severity": "Medium",
+      "issue": "One unsupported or stray template token anywhere, including inside code, aborts the whole document with a parser error",
+      "cited_ids": [
+        "C86"
+      ],
+      "behavioral_description": "An unclosed brace inside a code span stops the contract from rendering, with no hint about the cause.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C86",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F97",
+      "severity": "Medium",
+      "issue": "Running the CLI in a directory executes the legalmd.config.js found there",
+      "cited_ids": [
+        "S16"
+      ],
+      "behavioral_description": "Processing a received folder of contracts runs code supplied with the folder.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S16",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F98",
+      "severity": "Medium",
+      "issue": "The 11 header golden fixtures are single run-on lines, so they number one heading each",
+      "cited_ids": [
+        "C88"
+      ],
+      "behavioral_description": "Removing the no-reset or no-indent behaviour leaves every golden test green.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C88",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F99",
+      "severity": "Medium",
+      "issue": "Plugin unit tests run a hand-built pipeline that production does not, and pin behaviours the real pipeline contradicts",
+      "cited_ids": [
+        "C89"
+      ],
+      "behavioral_description": "Tests show helper-call syntax and ternaries working that abort a real document.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C89",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F100",
+      "severity": "Medium",
+      "issue": "The golden harness cannot see date values, line endings or the HTML document structure, and 60 expected.html files are read by no test",
+      "cited_ids": [
+        "C91",
+        "C92"
+      ],
+      "behavioral_description": "Any date equals any other in the metadata comparison; the stale HTML files already contradict the Markdown beside them.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C91",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "C92",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F101",
+      "severity": "Medium",
+      "issue": "Ordinary Markdown, the template escape, clause expressions, CRLF input and most header formats have no golden fixture, and several have no test at all",
+      "cited_ids": [
+        "C93"
+      ],
+      "behavioral_description": "The defects found by hand in the parsing and substitution pipeline sit exactly where no test looks.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C93",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F102",
+      "severity": "Low",
+      "issue": "CI security gate cannot fail and other CI hygiene gaps",
+      "cited_ids": [
+        "C66",
+        "S8"
+      ],
+      "behavioral_description": "The audit step always passes, token permissions are broader than needed, and several checks do not cover what they appear to.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C66",
+          "evidence": "CONFIRMED"
+        },
+        {
+          "cited_id": "S8",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F103",
+      "severity": "Low",
+      "issue": "Processing is not idempotent and silently normalises ordinary Markdown",
+      "cited_ids": [
+        "C74"
+      ],
+      "behavioral_description": "Feeding output back in wraps signature lines again; bare e-mail addresses become autolinks.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C74",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F104",
+      "severity": "Low",
+      "issue": "About 1,600 lines of unwired plugins, three dead core modules and a plugin-order validator that validates nothing",
+      "cited_ids": [
+        "C63"
+      ],
+      "behavioral_description": "The documented single source of truth for plugin order is not used by the runtime.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C63",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F105",
+      "severity": "Low",
+      "issue": "Tautological, long-skipped and tree-polluting tests",
+      "cited_ids": [
+        "C67"
+      ],
+      "behavioral_description": "Six tests assert only that true is true; a test run leaves files in the repository root.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C67",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F106",
+      "severity": "Low",
+      "issue": "The playground loads fonts from Google on every start",
+      "cited_ids": [
+        "S10"
+      ],
+      "behavioral_description": "The self-contained playground makes an undocumented outside request and stalls when that host is filtered.",
+      "evidence_provenance": [
+        {
+          "cited_id": "S10",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F107",
+      "severity": "Low",
+      "issue": "Small message defects in the CLI and interactive UI",
+      "cited_ids": [
+        "U25"
+      ],
+      "behavioral_description": "A tip suggests a command that changes nothing; a prompt prints a literal backslash-n.",
+      "evidence_provenance": [
+        {
+          "cited_id": "U25",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F108",
+      "severity": "Low",
+      "issue": "The system-chrome connector reports failure after writing the PDF",
+      "cited_ids": [
+        "P22"
+      ],
+      "behavioral_description": "The run exits 1 with a stack trace although the PDF was written.",
+      "evidence_provenance": [
+        {
+          "cited_id": "P22",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F109",
+      "severity": "Low",
+      "issue": "Template leftovers: placeholder URLs and contacts, Spanish examples, an unexpanded date",
+      "cited_ids": [
+        "D40"
+      ],
+      "behavioral_description": "A contributor copies a clone URL that does not exist.",
+      "evidence_provenance": [
+        {
+          "cited_id": "D40",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    },
+    {
+      "id": "F110",
+      "severity": "Low",
+      "issue": "Golden README and coverage table have drifted from the runner and the corpus",
+      "cited_ids": [
+        "C95"
+      ],
+      "behavioral_description": "The README names a function the runner does not use and the coverage table omits 14 fixtures.",
+      "evidence_provenance": [
+        {
+          "cited_id": "C95",
+          "evidence": "CONFIRMED"
+        }
+      ]
+    }
+  ]
+}

@@ -30,84 +30,104 @@
  * @module
  */
 
-import { processLegalMarkdown } from '../extensions/remark/legal-markdown-processor';
-import { LegalMarkdownOptions } from '../types';
-import { readFileSync, writeFileSync, resolveFilePath } from '../utils/index';
-import { LegalMarkdownError, FileNotFoundError, PdfDependencyError } from '../errors/index';
+import { processLegalMarkdown } from '../extensions/remark/legal-markdown-processor.js';
+import type { ProcessingOptions } from '../types.js';
+import { readFileSync, writeFileSync, resolveFilePath } from '../utils/index.js';
 import {
-  extractForceCommands,
-  parseForceCommands,
-  applyForceCommands,
-} from '../core/parsers/force-commands-parser';
-import { parseYamlFrontMatter } from '../core/parsers/yaml-parser';
-import { RESOLVED_PATHS } from '../constants/index';
-import { ArchiveManager } from '../utils/archive-manager';
+  describeUnresolvedFields,
+  FileNotFoundError,
+  OutputWriteError,
+  UnresolvedFieldsError,
+  UnsupportedInputError,
+} from '../errors/index.js';
+import { logger } from '../utils/logger.js';
+import { DOCUMENT_EXTENSION, splitDocumentExtension } from '../utils/document-extension.js';
+import { assertOutputsAreNotInput, isSameFile } from '../utils/output-guard.js';
+import { exportFile, exportFormats } from '../core/exporters/export-target.js';
+import {
+  canonicalPath,
+  resolveWithinRoots,
+  type DocumentSource,
+} from '../utils/path-confinement.js';
+import {
+  callerStylesheetPath,
+  resolveDocumentStylesheet,
+} from '../core/options/document-stylesheet.js';
+import { resolveOptions, type OptionSources } from '../core/options/resolve-options.js';
+import {
+  describeIgnoredCommands,
+  readForceCommands,
+  type ParsedCommands,
+} from '../core/parsers/force-commands-parser.js';
+import { parseYamlFrontMatter } from '../core/parsers/yaml-parser.js';
+import { RESOLVED_PATHS } from '../constants/index.js';
+import { ArchiveManager, type SmartArchiveResult } from '../utils/archive-manager.js';
 import {
   buildProcessingContext,
   generateAllFormats,
   buildFormatGenerationOptions,
-} from '../core/pipeline';
-import {
-  resolvePdfConnector,
-  type PdfConnectorPreference,
-} from '../extensions/generators/pdf-connectors';
+  plannedOutputPaths,
+  renderHtmlContent,
+  type FormatGenerationOptions,
+} from '../core/pipeline/index.js';
+import { resolvePdfConnector } from '../extensions/generators/pdf-connectors/index.js';
+import { UsageError } from './exit-codes.js';
+import { groupByFormat } from './generated-files.js';
 import chalk from 'chalk';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getConfig } from '../config';
+import { getConfig } from '../config/index.js';
 
 /**
- * Get the path to the highlight CSS file from the package
- * Works in both CommonJS and ESM environments
+ * Options of a CLI run: what the command line or the interactive UI gives.
+ * `undefined` means "not given"; see `core/options/resolve-options` for the rest.
  */
-function getHighlightCssPath(): string {
-  const isEsm = typeof __filename === 'undefined' || typeof __dirname === 'undefined';
-
-  if (!isEsm && typeof __dirname !== 'undefined') {
-    return path.resolve(__dirname, '..', 'styles', 'highlight.css');
-  }
-
-  // Fallback for ESM environments
-  return path.join(process.cwd(), 'src', 'styles', 'highlight.css');
+export interface CliOptions extends ProcessingOptions {
+  /** Fail, after writing the outputs, when fields are left unresolved */
+  strict?: boolean;
+  /** Write nothing but the metadata export */
+  metadataOnly?: boolean;
+  /** Call the Markdown copy `<name>.processed.md` when its own name is that of the source */
+  renameMarkdownOverSource?: boolean;
+  /** What the user chose, where it differs from the options above */
+  chosen?: OptionSources['chosen'];
 }
 
-/**
- * Extended options interface for CLI operations
- *
- * @interface CliOptions
- * @extends LegalMarkdownOptions
- */
-export interface CliOptions extends LegalMarkdownOptions {
-  /** Input file path */
-  input?: string;
-  /** Output file path */
-  output?: string;
-  /** Enable verbose logging */
-  verbose?: boolean;
-  /** Suppress success output messages */
-  silent?: boolean;
-  /** Generate PDF output */
-  pdf?: boolean;
-  /** Generate HTML output */
-  html?: boolean;
-  /** Generate DOCX output */
-  docx?: boolean;
-  /** Enable field highlighting */
-  highlight?: boolean;
-  /** Path to custom CSS file */
-  css?: string;
-  /** Document title */
-  title?: string;
-  /** Archive source file after successful processing */
-  archiveSource?: string | boolean;
-  /** Write output to stdout instead of a file */
-  stdout?: boolean;
-  /** Page format for PDF */
-  format?: 'A4' | 'Letter' | 'Legal';
-  /** Landscape orientation */
-  landscape?: boolean;
-  pdfConnector?: PdfConnectorPreference;
+/** What a run wrote. */
+export interface RunResult {
+  /** The processed Markdown */
+  content: string;
+  /** Files written, the archive aside */
+  files: string[];
+  /** Outcome of the archiving, when asked for */
+  archive?: SmartArchiveResult;
 }
+
+/** A run with every decision taken and nothing done yet. */
+interface Run {
+  source: DocumentSource;
+  /** Directory of the document */
+  dir: string;
+  options: CliOptions;
+  /** Flags of `force_commands` in effect, and what it holds that is not */
+  applied: string[];
+  ignored: string[];
+  /** Options of the user that `force_commands` replaces, one message each */
+  overridden: string[];
+  outputDir: string;
+  baseName: string;
+  /** HTML, PDF or DOCX */
+  formatted: boolean;
+  /** Where the Markdown goes; stdout when there is none and nothing else is written */
+  markdownPath?: string;
+}
+
+/** Input formats that look like text and would pass through unprocessed. */
+const UNSUPPORTED_EXTENSIONS = new Set(['.tex', '.rst']);
+/** What debug mode says before a document is processed. */
+const USING_PROCESSOR = 'Using remark-based processor';
+/** Formats that Markdown is never written as. */
+const BINARY_EXTENSION = /\.(?:pdf|docx)$/i;
 
 /**
  * Service class for CLI operations and document processing
@@ -127,6 +147,10 @@ export interface CliOptions extends LegalMarkdownOptions {
  */
 export class CliService {
   private options: CliOptions;
+  /** Debug messages: asked for by the user or, once it is read, by the document */
+  private verbose = false;
+  /** Fields the last processed document left unresolved */
+  private unresolvedFields: string[] = [];
 
   /**
    * Creates a new CLI service instance
@@ -137,11 +161,20 @@ export class CliService {
     this.options = options;
   }
 
+  /** Whether the run is in debug mode, the document's `force_commands` included */
+  public get debug(): boolean {
+    return Boolean(this.options.debug) || this.verbose;
+  }
+
   /**
-   * Resolves output file path using environment variables for relative paths
+   * Resolves where an output file goes.
    *
-   * @param {string} outputPath - The output path to resolve
-   * @returns {string} The resolved absolute output path
+   * The command line wins: a path that carries a directory (`build/out.pdf`,
+   * `./out.pdf`, an absolute path) is taken as given, relative to the cwd.
+   * `paths.output` only applies to a bare file name.
+   *
+   * @param {string} outputPath - The output path as the user typed it
+   * @returns {string} The absolute output path
    * @private
    */
   private resolveOutputPath(outputPath: string): string {
@@ -149,22 +182,10 @@ export class CliService {
       return outputPath;
     }
 
-    return resolveFilePath(RESOLVED_PATHS.DEFAULT_OUTPUT_DIR, outputPath);
-  }
-
-  /**
-   * Determines the output directory for generated files
-   *
-   * @param {string | undefined} outputPath - The output path (if provided)
-   * @returns {string} The directory to use for output files
-   * @private
-   */
-  private getOutputDirectory(outputPath: string | undefined): string {
-    if (outputPath && path.isAbsolute(outputPath)) {
-      return path.dirname(outputPath);
-    }
-
-    return RESOLVED_PATHS.DEFAULT_OUTPUT_DIR;
+    const hasDirectory = /[\\/]/.test(outputPath);
+    return hasDirectory
+      ? path.resolve(process.cwd(), outputPath)
+      : resolveFilePath(RESOLVED_PATHS.DEFAULT_OUTPUT_DIR, outputPath);
   }
 
   /**
@@ -172,142 +193,308 @@ export class CliService {
    *
    * @param {string} inputPath - Path to the input file
    * @param {string} [outputPath] - Path for output file (optional for stdout)
-   * @returns {Promise<void>}
+   * @returns {Promise<RunResult>} What was written
    * @throws {FileNotFoundError} When input file doesn't exist
    * @throws {LegalMarkdownError} When processing fails
    */
-  public async processFile(inputPath: string, outputPath?: string): Promise<void> {
-    try {
-      this.log(`Processing file: ${inputPath}`, 'info');
-
-      const resolvedInputPath = resolveFilePath(this.options.basePath, inputPath);
-
-      // Check if file exists before trying to read it
-      if (!fs.existsSync(resolvedInputPath)) {
-        throw new FileNotFoundError(resolvedInputPath);
-      }
-
-      const content = readFileSync(resolvedInputPath);
-
-      // Use the directory of the input file as the basePath for imports
-      const inputDir = path.dirname(resolvedInputPath);
-
-      // Process force commands and update options FIRST
-      const effectiveOptions = this.processForceCommands(content, {
-        ...this.options,
-        basePath: inputDir,
-        enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
-      });
-
-      // Determine output format using effective options (after force commands)
-      if (effectiveOptions.pdf || effectiveOptions.html || effectiveOptions.docx) {
-        await this.generateFormattedOutputWithOptions(
-          content,
-          inputPath,
-          outputPath,
-          effectiveOptions
-        );
-      } else {
-        this.log('Using remark-based processor', 'info');
-        const result = await processLegalMarkdown(content, {
-          basePath: effectiveOptions.basePath,
-          enableFieldTracking: effectiveOptions.enableFieldTracking,
-          debug: effectiveOptions.debug,
-          yamlOnly: effectiveOptions.yamlOnly,
-          noHeaders: effectiveOptions.noHeaders,
-          noClauses: effectiveOptions.noClauses,
-          noReferences: effectiveOptions.noReferences,
-          noImports: effectiveOptions.noImports,
-          noMixins: effectiveOptions.noMixins,
-          noReset: effectiveOptions.noReset,
-          noIndent: false,
-          throwOnYamlError: effectiveOptions.throwOnYamlError,
-          exportMetadata: effectiveOptions.exportMetadata,
-          exportFormat: effectiveOptions.exportFormat,
-          exportPath: effectiveOptions.exportPath,
-          importTracing: effectiveOptions.importTracing,
-          validateImportTypes: effectiveOptions.validateImportTypes,
-          logImportOperations: effectiveOptions.logImportOperations,
-          astFieldTracking: effectiveOptions.astFieldTracking,
-          logicBranchHighlighting: effectiveOptions.logicBranchHighlighting,
-        });
-
-        if (outputPath) {
-          const resolvedOutputPath = this.resolveOutputPath(outputPath);
-          writeFileSync(resolvedOutputPath, result.content);
-          this.log(`Output written to: ${resolvedOutputPath}`, 'success');
-          console.error('Successfully processed');
-        } else {
-          console.log(result.content);
-        }
-
-        if (result.exportedFiles && result.exportedFiles.length > 0) {
-          this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'info');
-        }
-
-        if (result.metadata && this.options.verbose) {
-          this.log('Metadata:', 'info');
-          console.error(JSON.stringify(result.metadata, null, 2));
-        }
-
-        // Archive source file if requested
-        await this.handleArchiving(resolvedInputPath, content, result.content);
-      }
-    } catch (error) {
-      this.handleError(error);
-      throw error; // Re-throw to allow CLI to handle exit codes
+  public async processFile(inputPath: string, outputPath?: string): Promise<RunResult> {
+    this.verbose = Boolean(this.options.verbose);
+    const processing = `Processing file: ${inputPath}`;
+    this.log(processing, 'info');
+    const run = this.prepareFile(inputPath, outputPath);
+    if (run.options.debug && !this.verbose) {
+      this.verbose = true;
+      this.log(processing, 'info');
     }
+    return this.execute(run);
   }
 
   /**
-   * Processes content directly without file I/O
+   * Processes a document that comes from stdin
    *
-   * @param {string} content - The content to process
-   * @returns {Promise<string>} The processed content
+   * @param {string} content - The document
+   * @param {string} [outputPath] - Path for output file (optional for stdout)
+   * @returns {Promise<RunResult>} What was written
    * @throws {LegalMarkdownError} When processing fails
    */
-  public async processContent(content: string): Promise<string> {
-    try {
-      // Process force commands and update options
-      const effectiveOptions = this.processForceCommands(content, {
-        ...this.options,
-        enableFieldTracking: this.options.enableFieldTracking || this.options.highlight,
-      });
+  public async processStdin(content: string, outputPath?: string): Promise<RunResult> {
+    const dir = this.options.basePath ?? process.cwd();
+    const run = this.prepare({ name: 'stdin', text: content }, dir, outputPath);
+    this.verbose = Boolean(this.options.verbose || run.options.debug);
+    return this.execute(run);
+  }
 
-      // Handle auto-populate headers mode
-      if (effectiveOptions.autoPopulateHeaders) {
-        const { autoPopulateYamlFrontMatter } = await import('../core/yaml/yaml-auto-population');
-        return autoPopulateYamlFrontMatter(content);
-      }
+  /**
+   * The files a run would write, without running it.
+   *
+   * @param {string} inputPath - Path to the input file
+   * @param {string} [outputPath] - Path for output file
+   * @returns Absolute paths of the outputs, and the archive directory if there is one
+   */
+  public plan(
+    inputPath: string,
+    outputPath?: string
+  ): { files: string[]; archiveDir?: string; applied: string[]; ignored: string[] } {
+    const run = this.prepareFile(inputPath, outputPath);
+    const { options, applied, ignored } = run;
+    const files = run.formatted
+      ? plannedOutputPaths(this.formatOptions(run))
+      : run.markdownPath
+        ? [run.markdownPath]
+        : [];
+    if (options.exportMetadata && options.exportPath) files.push(path.resolve(options.exportPath));
+    return {
+      files,
+      archiveDir: options.archiveSource ? this.archiveDirectory() : undefined,
+      applied,
+      ignored,
+    };
+  }
 
-      const result = await processLegalMarkdown(content, {
-        basePath: effectiveOptions.basePath,
-        enableFieldTracking: effectiveOptions.enableFieldTracking,
-        debug: effectiveOptions.debug,
-        yamlOnly: effectiveOptions.yamlOnly,
-        noHeaders: effectiveOptions.noHeaders,
-        noClauses: effectiveOptions.noClauses,
-        noReferences: effectiveOptions.noReferences,
-        noImports: effectiveOptions.noImports,
-        noMixins: effectiveOptions.noMixins,
-        noReset: effectiveOptions.noReset,
-        noIndent: false,
-        throwOnYamlError: effectiveOptions.throwOnYamlError,
-        exportMetadata: effectiveOptions.exportMetadata,
-        exportFormat: effectiveOptions.exportFormat,
-        exportPath: effectiveOptions.exportPath,
-        importTracing: effectiveOptions.importTracing,
-        validateImportTypes: effectiveOptions.validateImportTypes,
-        logImportOperations: effectiveOptions.logImportOperations,
-        astFieldTracking: effectiveOptions.astFieldTracking,
-        logicBranchHighlighting: effectiveOptions.logicBranchHighlighting,
-      });
+  private prepareFile(inputPath: string, outputPath?: string): Run {
+    const resolvedInputPath = resolveFilePath(this.options.basePath, inputPath);
 
-      return result.content;
-    } catch (error) {
-      this.handleError(error);
-      throw error;
+    // Check if file exists before trying to read it
+    if (!fs.existsSync(resolvedInputPath)) {
+      throw new FileNotFoundError(resolvedInputPath);
     }
+    if (UNSUPPORTED_EXTENSIONS.has(path.extname(resolvedInputPath).toLowerCase())) {
+      throw new UnsupportedInputError(resolvedInputPath);
+    }
+
+    const text = readFileSync(resolvedInputPath);
+    // Relative paths in the document are resolved from its own directory
+    return this.prepare(
+      { name: inputPath, text, path: resolvedInputPath },
+      path.dirname(resolvedInputPath),
+      outputPath
+    );
+  }
+
+  /** Takes every decision of a run: options, names and destinations. Writes nothing. */
+  private prepare(source: DocumentSource, dir: string, outputPath?: string): Run {
+    const { metadata } = parseYamlFrontMatter(source.text, source.name);
+    // --headers works on the source of the document, it does not produce it
+    const honored = !this.options.autoPopulateHeaders && this.options.honorForceCommands !== false;
+    const force = honored ? readForceCommands(metadata ?? {}) : null;
+
+    const { options, applied, unused, overridden } = resolveOptions<CliOptions>({
+      given: { ...this.options, output: outputPath, basePath: dir, source },
+      chosen: this.options.chosen,
+      config: getConfig(),
+      commands: force ? this.commandsFor(source, force.commands, outputPath) : undefined,
+    });
+
+    const formatted = Boolean(options.html || options.pdf || options.docx);
+    this.assertFlagsMakeSense(options, formatted);
+
+    const { outputDir, baseName } = this.resolveNames(source, options);
+    const run: Run = {
+      source,
+      dir,
+      options,
+      applied,
+      ignored: [...(force?.ignored ?? []), ...unused],
+      overridden,
+      outputDir,
+      baseName,
+      formatted,
+    };
+    run.markdownPath = this.resolveMarkdownPath(run);
+    this.assertExportPath(run);
+
+    if (run.markdownPath && BINARY_EXTENSION.test(run.markdownPath)) {
+      const format = path.extname(run.markdownPath).slice(1).toLowerCase();
+      throw new UsageError(
+        `"${run.markdownPath}" would hold Markdown, not ${format.toUpperCase()}. Use --${format} to generate it.`
+      );
+    }
+    if (options.outputName) this.assertInsideOutputDir(run);
+    if (options.archiveSource && source.path) this.assertArchiveLeavesSourceDir(source.path);
+    return run;
+  }
+
+  /** The commands of a document, without the ones that have nowhere to write. */
+  private commandsFor(
+    source: DocumentSource,
+    commands: ParsedCommands,
+    outputPath: string | undefined
+  ): ParsedCommands {
+    if (source.path || outputPath || (commands.outputName && !this.options.stdout)) return commands;
+    // A document from stdin has no name of its own: without an output only text can go out
+    return {
+      ...commands,
+      html: this.options.stdout ? commands.html : undefined,
+      pdf: undefined,
+      docx: undefined,
+    };
+  }
+
+  private assertFlagsMakeSense(options: CliOptions, formatted: boolean): void {
+    if (options.exportPath !== undefined && !options.exportMetadata) {
+      throw new UsageError(
+        '--output-path (-o) is the path of the metadata export, not of the document: add --export-yaml or --export-json. The output of the document is the second argument.'
+      );
+    }
+    if (!options.autoPopulateHeaders) return;
+    if (formatted || options.toMarkdown || options.exportMetadata || options.archiveSource) {
+      throw new UsageError(
+        '--headers writes the source with its header patterns filled in: it cannot be combined with output formats, --to-markdown, metadata export or --archive-source.'
+      );
+    }
+  }
+
+  /** The file of a metadata export holds one format, and nothing else. */
+  private assertExportPath(run: Run): void {
+    const { options, markdownPath } = run;
+    const file = options.exportMetadata ? exportFile(options.exportPath) : undefined;
+    if (!file) return;
+    if (exportFormats(options.exportFormat).length > 1) {
+      throw new UsageError(
+        `--output-path "${file}" is one file and two formats are exported. Give a directory, or export one format.`
+      );
+    }
+    const outputs = run.formatted ? plannedOutputPaths(this.formatOptions(run)) : [];
+    if (markdownPath) outputs.push(markdownPath);
+    if (outputs.some(output => canonicalPath(output) === canonicalPath(file))) {
+      throw new UsageError(
+        `--output-path "${file}" is the path of the metadata export and also of the document. Give another one.`
+      );
+    }
+  }
+
+  /** Directory and base name of the outputs: the command line, then the document, then the input. */
+  private resolveNames(
+    source: DocumentSource,
+    options: CliOptions
+  ): { outputDir: string; baseName: string } {
+    const outputDir = RESOLVED_PATHS.DEFAULT_OUTPUT_DIR;
+    if (options.output) {
+      const target = this.resolveOutputPath(options.output);
+      return {
+        outputDir: path.dirname(target),
+        baseName: splitDocumentExtension(target).name,
+      };
+    }
+    if (options.outputName) {
+      const target = path.resolve(outputDir, options.outputName.replace(DOCUMENT_EXTENSION, ''));
+      return { outputDir: path.dirname(target), baseName: path.basename(target) };
+    }
+    return { outputDir, baseName: splitDocumentExtension(source.path ?? source.name).name };
+  }
+
+  private resolveMarkdownPath({ source, options, outputDir, baseName, formatted }: Run) {
+    if (options.metadataOnly) return undefined;
+    const asGiven = !formatted && options.output;
+    if (!asGiven && !options.toMarkdown) return undefined;
+    // It goes to stdout: there is nothing else to write
+    if (!asGiven && !formatted && options.stdout) return undefined;
+
+    const named = asGiven
+      ? this.resolveOutputPath(asGiven)
+      : path.join(outputDir, `${baseName}.md`);
+    // Without a name of its own the Markdown copy must not take that of the source
+    const renamed =
+      !(options.output || options.outputName) ||
+      (options.renameMarkdownOverSource && source.path && isSameFile(source.path, named));
+    return renamed ? path.join(outputDir, `${baseName}.processed.md`) : named;
+  }
+
+  /** `--output-name` comes from the document: it does not leave the output directory. */
+  private assertInsideOutputDir(run: Run): void {
+    const root = RESOLVED_PATHS.DEFAULT_OUTPUT_DIR;
+    const outputs = run.formatted ? plannedOutputPaths(this.formatOptions(run)) : [];
+    if (run.markdownPath) outputs.push(run.markdownPath);
+
+    const target = path.join(run.outputDir, run.baseName);
+    for (const output of [target, ...outputs]) {
+      if (path.resolve(output) === root || resolveWithinRoots(output, [root]) === null) {
+        throw new OutputWriteError(
+          output,
+          `--output-name "${run.options.outputName}" of ${run.source.name} is not a file name inside the output directory (${root})`
+        );
+      }
+    }
+  }
+
+  private archiveDirectory(): string {
+    return typeof this.options.archiveSource === 'string'
+      ? path.resolve(this.options.archiveSource)
+      : RESOLVED_PATHS.ARCHIVE_DIR;
+  }
+
+  private assertArchiveLeavesSourceDir(inputPath: string): void {
+    const archiveDir = this.archiveDirectory();
+    if (isSameFile(archiveDir, path.dirname(inputPath))) {
+      throw new UsageError(
+        `The archive directory (${archiveDir}) is the directory of the source. Choose another one with --archive-source <dir> or paths.archive.`
+      );
+    }
+  }
+
+  private async execute(run: Run): Promise<RunResult> {
+    const { source, options, markdownPath } = run;
+    const ignored = describeIgnoredCommands(run.ignored);
+    if (ignored) logger.warn(ignored);
+    for (const message of run.overridden) logger.warn(message);
+    if (run.applied.length > 0) {
+      this.log(`Applied force commands: ${run.applied.join(', ')}`, 'success');
+    }
+
+    // A metadata export is written while the document is processed: make sure it
+    // is not the source either, before anything runs.
+    if (source.path) {
+      assertOutputsAreNotInput(source.path, [
+        markdownPath,
+        // The exporter takes the path as given, relative to the cwd
+        options.exportMetadata && options.exportPath ? path.resolve(options.exportPath) : undefined,
+      ]);
+    }
+
+    if (options.autoPopulateHeaders) {
+      const { autoPopulateYamlFrontMatter } = await import('../core/yaml/yaml-auto-population.js');
+      const content = autoPopulateYamlFrontMatter(source.text);
+      return { content, files: this.deliverMarkdown(run, content) };
+    }
+    return run.formatted ? this.executeFormatted(run) : this.executeMarkdown(run);
+  }
+
+  private async executeMarkdown(run: Run): Promise<RunResult> {
+    this.log(USING_PROCESSOR, 'info');
+    // Already resolved: the processor must not apply the document's commands again
+    const result = await processLegalMarkdown(run.source.text, {
+      ...run.options,
+      honorForceCommands: false,
+    });
+    this.logMetadata(result.metadata);
+
+    const files = this.deliverMarkdown(run, result.content);
+    if (result.exportedFiles && result.exportedFiles.length > 0) {
+      this.log(`Exported files: ${result.exportedFiles.join(', ')}`, 'success');
+      files.push(...result.exportedFiles);
+    }
+
+    this.unresolvedFields = result.unresolvedFields ?? [];
+    this.reportUnresolvedFields();
+
+    return { content: result.content, files, archive: await this.archive(run, result.content) };
+  }
+
+  /** Writes the Markdown where the run says: a file, stdout or both. */
+  private deliverMarkdown({ options, markdownPath }: Run, content: string): string[] {
+    if (markdownPath) {
+      writeFileSync(markdownPath, content);
+      this.log(`Output written to: ${markdownPath}`, 'success');
+      if (!this.options.silent) console.error('Successfully processed');
+    }
+    if (options.stdout || (!markdownPath && !options.metadataOnly)) console.log(content);
+    return markdownPath ? [markdownPath] : [];
+  }
+
+  private logMetadata(metadata: Record<string, unknown>): void {
+    if (!this.verbose) return;
+    this.log('Metadata:', 'info');
+    console.error(JSON.stringify(metadata, null, 2));
   }
 
   /**
@@ -319,7 +506,8 @@ export class CliService {
    * @returns {void}
    */
   private log(message: string, level: 'info' | 'success' | 'warn' | 'error' = 'info'): void {
-    if (!this.options.verbose && level === 'info') return;
+    if (!this.verbose && level === 'info') return;
+    if (this.options.silent && level === 'success') return;
 
     const colors = {
       info: chalk.blue,
@@ -338,116 +526,95 @@ export class CliService {
     console.error(`${prefix[level]} ${colors[level](message)}`);
   }
 
+  /** What `generateAllFormats` is asked for; it also says which files it would write. */
+  private formatOptions(
+    { source, dir, options, outputDir, baseName, markdownPath }: Run,
+    extra: Partial<FormatGenerationOptions> = {}
+  ): FormatGenerationOptions {
+    return buildFormatGenerationOptions(options, {
+      outputDir,
+      baseFilename: baseName,
+      markdown: Boolean(markdownPath),
+      markdownFilename: markdownPath && path.basename(markdownPath, '.md'),
+      inputPath: source.path,
+      metadata: options.exportMetadata,
+      title: options.title,
+      basePath: dir,
+      pdfMargin: options.pdfMargin,
+      ...extra,
+    });
+  }
+
   /**
    * Generates formatted output (HTML/PDF/DOCX) using 3-phase pipeline
    *
-   * This method uses the new 3-phase pipeline architecture:
-   * - Phase 1: Build context (parse YAML, resolve force-commands)
+   * - Phase 1: Build context (parse YAML)
    * - Phase 2: Process content ONCE (run remark pipeline, cache AST)
    * - Phase 3: Generate ALL formats from cached result (no re-processing)
-   *
-   * @private
-   * @param {string} content - The content to format
-   * @param {string} inputPath - Original input path for naming
-   * @param {string} [outputPath] - Output path override
-   * @returns {Promise<void>}
    */
-  private async generateFormattedOutputWithOptions(
-    content: string,
-    inputPath: string,
-    outputPath: string | undefined,
-    options: Partial<CliOptions>
-  ): Promise<void> {
-    const config = getConfig();
+  private async executeFormatted(run: Run): Promise<RunResult> {
+    const { source, dir, options } = run;
 
-    let resolvedPdfConnector;
-    if (options.pdf) {
-      const connectorPreference = options.pdfConnector ?? config.pdf.connector;
-      resolvedPdfConnector = await resolvePdfConnector(connectorPreference);
-    }
+    const pdfConnector = options.pdf
+      ? await resolvePdfConnector(options.pdfConnector ?? 'auto')
+      : undefined;
 
-    const baseOutputPath = outputPath || inputPath;
-    const baseName = path.basename(baseOutputPath, path.extname(baseOutputPath));
-    const dirName = this.getOutputDirectory(outputPath);
+    // The user's --css is used as given; the one of force_commands comes from the document
+    const cssPath = options.documentCss
+      ? resolveDocumentStylesheet(options.documentCss, { dir, roots: options.importRoots, source })
+      : options.css && callerStylesheetPath(options.css);
 
-    // Get the directory of the input file for imports
-    const resolvedInputPath = resolveFilePath(this.options.basePath, inputPath);
-    const inputDir = path.dirname(resolvedInputPath);
+    this.log(USING_PROCESSOR, 'info');
 
-    // Resolve CSS path if provided
-    let cssPath: string | undefined =
-      ((options as Record<string, unknown>).cssPath as string) || options.css;
-    if (typeof cssPath === 'string' && cssPath && !path.isAbsolute(cssPath)) {
-      // If CSS path is relative, resolve it against STYLES_DIR
-      cssPath = path.resolve(RESOLVED_PATHS.STYLES_DIR, cssPath);
-    } else if (typeof cssPath !== 'string') {
-      cssPath = undefined;
-    }
-
-    // PHASE 1: Build processing context (parses YAML, resolves force-commands)
+    // PHASE 1: Build processing context; the document's commands are already resolved
     const context = await buildProcessingContext(
-      content,
-      {
-        ...options,
-        basePath: inputDir,
-        enableFieldTracking: options.enableFieldTracking || options.highlight,
-      },
-      inputDir
+      source.text,
+      { ...options, honorForceCommands: false },
+      dir
     );
 
     // PHASE 2: Process content ONCE (runs remark pipeline, caches AST)
-    // For HTML/PDF/DOCX generation, we need noIndent: true to prevent indented headers
-    // from being interpreted as code blocks
-    const processedResult = await processLegalMarkdown(context.content, {
+    const processedResult = await processLegalMarkdown(context.rawContent, {
       ...context.options,
       additionalMetadata: context.metadata, // Pass YAML metadata for header processing
-      noIndent: true, // Force noIndent for HTML/PDF/DOCX generation
     });
+    const { content } = processedResult;
+    this.logMetadata(processedResult.metadata);
+
+    this.unresolvedFields = processedResult.unresolvedFields ?? [];
 
     // PHASE 3: Generate all formats from cached result (NO re-processing!)
-    // IMPORTANT: Use context.options instead of options parameter
-    // because force-commands may have modified values (e.g. highlight, pdf, html, css)
-    const highlightCssPath = getHighlightCssPath();
+    const formatGenerationOptions = this.formatOptions(run, { cssPath, pdfConnector });
 
-    const formatGenerationOptions = buildFormatGenerationOptions(context.options, {
-      outputDir: dirName,
-      baseFilename: baseName,
-      pdf: options.pdf,
-      html: options.html,
-      docx: options.docx,
-      markdown: options.toMarkdown || (!options.html && !options.pdf && !options.docx),
-      metadata: options.exportMetadata,
-      highlight: options.highlight,
-      cssPath,
-      highlightCssPath,
-      title: options.title || baseName,
-      format: options.format,
-      landscape: options.landscape,
-      pdfConnector: resolvedPdfConnector,
-      pdfMargin: config.pdf.margin,
-      exportFormat: options.exportFormat,
-      exportPath: options.exportPath,
-    });
-
-    const isStdout = !outputPath && options.stdout;
-
-    const formatResult = await generateAllFormats(processedResult, formatGenerationOptions);
-
-    // When --html --stdout is requested, pipe the HTML content to stdout instead of reporting file
-    if (isStdout && options.html && !options.pdf) {
-      const htmlPath = formatResult.results.html?.normal;
-      if (htmlPath) {
-        process.stdout.write(fs.readFileSync(htmlPath, 'utf8'));
-        fs.unlinkSync(htmlPath); // clean up temp file - caller wanted stdout, not a file artifact
+    // --html --stdout: the caller wants text on stdout, not a file, and one variant: the
+    // review one with --highlight, which asks for it. Render the HTML in
+    // memory so nothing is created in (or removed from) the output directory, where a
+    // same-named .html of the user's may already exist.
+    if (!options.output && options.stdout && options.html && !options.pdf) {
+      const rendered = await renderHtmlContent(processedResult, formatGenerationOptions);
+      let files = processedResult.exportedFiles ?? [];
+      if (formatGenerationOptions.markdown) {
+        const written = await generateAllFormats(processedResult, {
+          ...formatGenerationOptions,
+          html: false,
+        });
+        files = written.generatedFiles;
       }
-      return;
+      process.stdout.write(rendered.highlight ?? rendered.normal);
+      this.showGeneratedFiles(files);
+      this.reportUnresolvedFields();
+      return { content, files };
     }
 
+    const { generatedFiles } = await generateAllFormats(processedResult, formatGenerationOptions);
+
     // Show generated files
-    this.showGeneratedFiles(formatResult.generatedFiles, formatGenerationOptions.highlight);
+    this.showGeneratedFiles(generatedFiles, formatGenerationOptions.highlight);
+
+    this.reportUnresolvedFields();
 
     // Archive source file if requested (reuse processed content from Phase 2)
-    await this.handleArchiving(resolvedInputPath, content, processedResult.content);
+    return { content, files: generatedFiles, archive: await this.archive(run, content) };
   }
 
   /**
@@ -466,205 +633,53 @@ export class CliService {
     console.error(chalk.bold('\n📄 Generated files:'));
 
     if (hasHighlight) {
-      // Group files by extension
-      const grouped = new Map<string, { normal: string; highlight?: string }>();
-
-      for (const file of files) {
-        const ext = path.extname(file);
-        const basename = path.basename(file, ext);
-        const isHighlight = basename.includes('.HIGHLIGHT');
-
-        if (isHighlight) {
-          const normalBasename = basename.replace('.HIGHLIGHT', '');
-          const key = `${normalBasename}${ext}`;
-          const existing = grouped.get(key) || { normal: '' };
-          existing.highlight = file;
-          grouped.set(key, existing);
-        } else {
-          const key = `${basename}${ext}`;
-          const existing = grouped.get(key) || { normal: file };
-          existing.normal = file;
-          grouped.set(key, existing);
-        }
-      }
-
-      // Show grouped files by extension
-      const extensions = new Set(
-        Array.from(grouped.keys()).map(key => key.split('.').pop()?.toLowerCase())
-      );
-
-      for (const ext of ['md', 'html', 'pdf', 'docx']) {
-        if (!extensions.has(ext)) continue;
-
-        console.error(chalk.gray(`\n   ${ext.toUpperCase()}:`));
-
-        for (const [key, fileGroup] of grouped) {
-          if (!key.endsWith(`.${ext}`)) continue;
-
-          if (fileGroup.normal) {
-            console.error(`   ${chalk.cyan(fileGroup.normal)}`);
-          }
-          if (fileGroup.highlight) {
-            console.error(`   ${chalk.cyan(fileGroup.highlight)}`);
-          }
-        }
+      for (const group of groupByFormat(files)) {
+        console.error(chalk.gray(`\n   ${group.label}:`));
+        for (const file of group.files) console.error(`   ${chalk.cyan(file)}`);
       }
     } else {
-      // Simple list when no highlight
-      for (const file of files) {
-        console.error(`   ${chalk.cyan(file)}`);
-      }
+      for (const file of files) console.error(`   ${chalk.cyan(file)}`);
     }
   }
 
-  /**
-   * Handle archiving of source file after successful processing
-   *
-   * @private
-   * @param {string} inputPath - Path to the source file to archive
-   * @param {string} originalContent - Original file content
-   * @param {string} processedContent - Processed file content
-   * @returns {Promise<void>}
-   */
-  private async handleArchiving(
-    inputPath: string,
-    originalContent: string,
+  /** Moves the source to the archive directory, after a run that went well. */
+  private async archive(
+    { source, options }: Run,
     processedContent: string
-  ): Promise<void> {
-    // Only archive if the option is enabled
-    if (!this.options.archiveSource) {
-      return;
-    }
+  ): Promise<SmartArchiveResult | undefined> {
+    if (!options.archiveSource || !source.path) return undefined;
 
-    try {
-      const archiveManager = new ArchiveManager();
+    // Use smart archiving that compares original vs processed content
+    const result = await new ArchiveManager().smartArchiveFile(source.path, {
+      archiveDir: this.archiveDirectory(),
+      createDirectory: true,
+      conflictResolution: 'rename',
+      originalContent: source.text,
+      processedContent,
+    });
 
-      // Determine archive directory
-      let archiveDir: string;
-      if (typeof this.options.archiveSource === 'string') {
-        // Custom directory provided
-        archiveDir = this.options.archiveSource;
-      } else {
-        // Use default from environment/config
-        archiveDir = RESOLVED_PATHS.ARCHIVE_DIR;
-      }
-
-      // Use smart archiving that compares original vs processed content
-      const result = await archiveManager.smartArchiveFile(inputPath, {
-        archiveDir,
-        createDirectory: true,
-        conflictResolution: 'rename',
-        originalContent,
-        processedContent,
-      });
-
-      if (result.success) {
-        if (result.contentsIdentical) {
-          this.log(`Source file archived to: ${result.archivedPath}`, 'success');
-        } else {
-          this.log(`Original archived to: ${result.archivedOriginalPath}`, 'success');
-          this.log(`Processed archived to: ${result.archivedProcessedPath}`, 'success');
-        }
-      } else {
-        this.log(`Warning: Failed to archive source file: ${result.error}`, 'warn');
-      }
-    } catch (error) {
+    if (!result.success) {
       // Don't fail the entire operation if archiving fails
-      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
-      this.log(`Warning: Archive operation failed: ${errorMessage}`, 'warn');
-    }
-  }
-
-  /**
-   * Handles and formats errors for user display
-   *
-   * @private
-   * @param {unknown} error - The error to handle
-   * @returns {void}
-   */
-  private handleError(error: unknown): void {
-    if (error instanceof PdfDependencyError) {
-      this.log('PDF support is not currently installed.', 'error');
-      console.error(chalk.cyan('Install with: npm install puppeteer'));
-      console.error(
-        chalk.cyan(
-          'Or install Chrome/Chromium/Edge/Brave/Arc and use --pdf-connector=system-chrome'
-        )
-      );
-      console.error(chalk.cyan('Or install WeasyPrint and use --pdf-connector=weasyprint'));
-      return;
-    }
-
-    if (error instanceof LegalMarkdownError) {
-      this.log(`${error.name}: ${error.message}`, 'error');
-      if (error.context && this.options.verbose) {
-        console.error('Context:', error.context);
-      }
-    } else if (error instanceof Error) {
-      this.log(`Error: ${error.message}`, 'error');
+      this.log(`Warning: Failed to archive source file: ${result.error}`, 'warn');
+    } else if (result.contentsIdentical) {
+      this.log(`Source file moved to: ${result.archivedPath}`, 'success');
     } else {
-      this.log(`Unexpected error: ${String(error)}`, 'error');
+      this.log(`Source file moved to: ${result.archivedOriginalPath}`, 'success');
+      this.log(`Processed copy archived to: ${result.archivedProcessedPath}`, 'success');
     }
-
-    if (this.options.debug) {
-      console.error(error);
-    }
+    return result;
   }
 
   /**
-   * Process force commands from content and apply them to options
+   * Closes a run: reports the fields the document left unresolved.
    *
-   * @private
-   * @param {string} content - The content to analyze for force commands
-   * @param {Partial<CliOptions>} baseOptions - Base options to extend
-   * @returns {Partial<CliOptions>} Updated options with force commands applied
+   * Called once the outputs are written. In strict mode the report is an error, otherwise a warning.
+   *
+   * @throws {UnresolvedFieldsError} With `strict` and at least one unresolved field
    */
-  private processForceCommands(
-    content: string,
-    baseOptions: Partial<CliOptions>
-  ): Partial<CliOptions> {
-    try {
-      // Parse YAML front matter to extract metadata
-      const { metadata } = parseYamlFrontMatter(content, false);
-
-      if (!metadata) {
-        return baseOptions;
-      }
-
-      // First check for direct metadata options
-      const updatedOptionsFromMetadata = { ...baseOptions };
-
-      // Extract force commands from metadata
-      const forceCommandsString = extractForceCommands(metadata);
-
-      if (!forceCommandsString) {
-        return updatedOptionsFromMetadata;
-      }
-
-      this.log(`Found force commands: ${forceCommandsString}`, 'info');
-
-      // Parse the force commands
-      const forceCommands = parseForceCommands(
-        forceCommandsString,
-        metadata,
-        updatedOptionsFromMetadata
-      );
-
-      if (!forceCommands) {
-        this.log('Failed to parse force commands', 'warn');
-        return updatedOptionsFromMetadata;
-      }
-
-      // Apply force commands to updated options (includes metadata options)
-      const updatedOptions = applyForceCommands(updatedOptionsFromMetadata, forceCommands);
-
-      this.log(`Applied force commands: ${Object.keys(forceCommands).join(', ')}`, 'success');
-
-      return updatedOptions;
-    } catch (error) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      this.log(`Error processing force commands: ${errorMessage}`, 'warn');
-      return baseOptions;
-    }
+  private reportUnresolvedFields(): void {
+    if (this.unresolvedFields.length === 0) return;
+    if (this.options.strict) throw new UnresolvedFieldsError(this.unresolvedFields);
+    logger.warn(describeUnresolvedFields(this.unresolvedFields));
   }
 }

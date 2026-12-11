@@ -16,7 +16,7 @@
  * @example
  * ```typescript
  * const plugin: PluginMetadata = {
- *   name: 'remarkMixins',
+ *   name: 'remarkValues',
  *   phase: ProcessingPhase.VARIABLE_EXPANSION,
  *   description: 'Expand variable patterns',
  * };
@@ -25,16 +25,15 @@
 export enum ProcessingPhase {
   /**
    * Phase 1: Content Loading
-   * - Load all imports and external content
-   * - Merge metadata from imported files
-   * - NO transformations, just aggregation
+   * - Plugins that add external content, before any transformation
+   * - `@import` is not one: the document is assembled before it is parsed
    */
   CONTENT_LOADING = 1,
 
   /**
    * Phase 2: Variable Expansion
    * - Expand {{variable}} patterns from metadata
-   * - Process mixins and template fields
+   * - Process template fields
    * - BEFORE conditionals evaluate
    */
   VARIABLE_EXPANSION = 2,
@@ -73,17 +72,17 @@ export enum ProcessingPhase {
  *
  * @example
  * ```typescript
- * export const remarkImportsMetadata: PluginMetadata = {
- *   name: 'remarkImports',
- *   runBefore: ['remarkTemplateFields', 'remarkLegalHeadersParser'],
- *   description: 'Process @import directives and insert AST nodes'
+ * export const remarkHeadersMetadata: PluginMetadata = {
+ *   name: 'remarkHeaders',
+ *   runBefore: ['remarkValues'],
+ *   description: 'Resolve date tokens'
  * };
  * ```
  */
 export interface PluginMetadata {
   /**
    * Unique identifier for the plugin
-   * Should match the plugin function name (e.g., 'remarkImports')
+   * Should match the plugin function name (e.g., 'remarkHeaders')
    */
   name: string;
 
@@ -132,7 +131,7 @@ export interface PluginMetadata {
    * that plugins providing these capabilities are enabled.
    *
    * @example
-   * requiresCapabilities: ['metadata:merged']
+   * requiresCapabilities: ['headers:parsed']
    */
   requiresCapabilities?: string[];
 
@@ -143,8 +142,8 @@ export interface PluginMetadata {
    * must be executed before them.
    *
    * @example
-   * // remarkImports must run before remarkTemplateFields
-   * runBefore: ['remarkTemplateFields']
+   * // remarkHeaders must run before remarkValues
+   * runBefore: ['remarkValues']
    */
   runBefore?: string[];
 
@@ -155,8 +154,8 @@ export interface PluginMetadata {
    * must be executed after them.
    *
    * @example
-   * // remarkLegalHeadersParser must run after remarkImports
-   * runAfter: ['remarkImports']
+   * // remarkValues must run after remarkHeaders
+   * runAfter: ['remarkHeaders']
    */
   runAfter?: string[];
 

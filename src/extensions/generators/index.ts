@@ -6,8 +6,8 @@
  * enhancements for creating different output formats.
  */
 
-export * from './html-generator';
-export * from './pdf-generator';
-export * from './docx-generator';
-export * from './pdf-templates';
-export * from './pdf-connectors';
+export * from './html-generator.js';
+export * from './pdf-generator.js';
+export * from './docx-generator.js';
+export * from './pdf-templates.js';
+export * from './pdf-connectors/index.js';

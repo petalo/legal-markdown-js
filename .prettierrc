@@ -35,6 +35,13 @@
         "printWidth": 80,
         "proseWrap": "always"
       }
+    },
+    {
+      "files": "docs/**/*.md",
+      "options": {
+        "embeddedLanguageFormatting": "off",
+        "proseWrap": "preserve"
+      }
     }
   ]
 }

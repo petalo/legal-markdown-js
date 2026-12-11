@@ -13,7 +13,7 @@ import { vi, MockedObject } from 'vitest';
 
 // Mock modules
 vi.mock('fs/promises');
-vi.mock('puppeteer', () => ({ launch: vi.fn() }), { virtual: true });
+vi.mock('puppeteer-core', () => ({ launch: vi.fn() }), { virtual: true });
 
 const mockedFs = fs as MockedObject<typeof fs>;
 
@@ -228,13 +228,16 @@ describe('PDF Logo Detection System', () => {
         close: vi.fn().mockResolvedValue(undefined),
       };
 
-      const puppeteer = await import('puppeteer');
+      const puppeteer = await import('puppeteer-core');
       vi.mocked(puppeteer.launch).mockResolvedValue(mockBrowser as any);
 
       // Mock file system operations
       mockedFs.mkdir.mockResolvedValue(undefined);
       mockedFs.writeFile.mockResolvedValue(undefined);
       mockedFs.unlink.mockResolvedValue(undefined);
+      mockedFs.mkdtemp.mockResolvedValue('/tmp/legal-md-render-unit');
+      mockedFs.chmod.mockResolvedValue(undefined);
+      mockedFs.rm.mockResolvedValue(undefined);
     });
 
     it('should generate PDF without logo when no cssPath provided', async () => {
@@ -296,7 +299,7 @@ describe('PDF Logo Detection System', () => {
       expect(mockedFs.readFile).toHaveBeenCalledWith(testCssPath, 'utf8');
     });
 
-    it('should handle logo detection errors gracefully', async () => {
+    it('should fail when the explicit stylesheet cannot be read', async () => {
       // Mock CSS file read error
       mockedFs.readFile.mockRejectedValue(new Error('CSS file not found'));
 
@@ -307,13 +310,12 @@ describe('PDF Logo Detection System', () => {
         },
       }));
 
-      const result = await pdfGenerator.generatePdf(mockMarkdownContent, mockOutputPath, {
-        cssPath: testCssPath,
-        format: 'A4',
-      });
-
-      expect(result).toBeInstanceOf(Buffer);
-      // Should continue with PDF generation despite logo error
+      await expect(
+        pdfGenerator.generatePdf(mockMarkdownContent, mockOutputPath, {
+          cssPath: testCssPath,
+          format: 'A4',
+        })
+      ).rejects.toMatchObject({ code: 'INPUT_READ_ERROR' });
     });
 
     it('should use manual templates when provided', async () => {

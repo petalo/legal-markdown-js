@@ -1,399 +1,121 @@
-# Processing Pipeline Architecture
-
-- [Overview](#overview)
-- [Phase 1 - Context Builder](#phase-1--context-builder)
-- [Phase 2 - String Transformations](#phase-2--string-transformations)
-- [Phase 3 - AST Processing](#phase-3--ast-processing)
-- [Phase 4 - Format Generation](#phase-4--format-generation)
-- [Pipeline Entry Points](#pipeline-entry-points)
-- [Performance & Validation](#performance--validation)
-- [Extension & Migration Notes](#extension--migration-notes)
-
-## Overview
-
-Legal Markdown JS ships with a **four-phase processing pipeline** that removes
-duplicate remark executions and lets every consumer share a cached AST. The
-architecture is implemented in `src/core/pipeline` and was introduced while
-working on the incremental pipeline initiative (Issue #122), with Phase 2
-formalized in Issue #149. The phases are:
+# Processing Pipeline
 
-| Phase | Responsibility                                           | Key Outputs                                                             |
-| ----- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| 1     | Parse frontmatter, resolve force-commands, merge options | `ProcessingContext`                                                     |
-| 2     | Apply string transformations before AST parsing          | Preprocessed content, field mappings                                    |
-| 3     | Run the remark processor exactly once                    | Cached `LegalMarkdownProcessorResult` (content, AST, metadata, exports) |
-| 4     | Generate requested artefacts without re-processing       | HTML, PDF, Markdown, metadata files                                     |
+`processLegalMarkdown` (`src/extensions/remark/legal-markdown-processor.ts`) takes a document and its options and returns one result. This page follows a document through the nine steps, says what each step hands to the next, and what fails where. Steps 4 to 6 are detailed in `string-transformations.md`, steps 7 to 9 in `04_remark_integration.md`.
 
-```mermaid
-flowchart LR
-    A[Phase 1\nContext Builder] --> B[Phase 2\nString Transformations]
-    B --> C[Phase 3\nAST Processing]
-    C --> D[Phase 4\nFormat Generator]
+## Why This Shape
 
-    A -.->|ProcessingContext| B
-    B -.->|Preprocessed Content| C
-    C -.->|LegalMarkdownProcessorResult| D
-    D -->|Generated files| E[CLI / Integrations]
-```
+Text that a template or a regular expression has rewritten cannot be told apart from text the author wrote. In earlier versions a value that looked like a header or an `@import` was read as one. The pipeline avoids that with one rule: **nothing reads text that something else has produced.**
 
-The pipeline modules are exported from `src/core/pipeline/index.ts`, making them
-available to CLI services, integrations and future API consumers.
+- the imports are resolved before any template runs, on the text of the files
+- code and escapes are hidden before any step looks for syntax
+- the template prints markers, not values; the values stay in a table of the call
+- directives are recognised on the Markdown tree, by node type, and the values are put in the tree last
 
-**See Also:**
+## The Nine Steps
 
-- [String Transformations](./string-transformations.md) - Detailed Phase 2
-  documentation
-- [Remark Integration](./04_remark_integration.md) - Phase 3 AST plugins
+### 1. Read the input and normalise line endings
 
-## Phase 1 - Context Builder
+`normalizeLineEndings` turns `\r\n` and `\r` into `\n`. The CLI reads the file or standard input; the library receives a string.
 
-Phase 1 lives in `src/core/pipeline/context-builder.ts`. It is responsible for
-transforming raw markdown + CLI options into a normalized `ProcessingContext`:
-
-- Parses YAML frontmatter via `parseYamlFrontMatter`
-- Extracts, renders and applies force-commands (`extractForceCommands`,
-  `parseForceCommands`, `applyForceCommands`)
-- Merges CLI options, force-commands and additional metadata
-- Enables field tracking automatically when highlighting is requested
-- Provides validation helpers (`validateProcessingContext`) and metadata merging
-  (`mergeMetadata`) for downstream code
-
-The returned `ProcessingContext` bundles the raw content (with and without
-YAML), resolved options, merged metadata and the base path that the remark phase
-uses for relative imports. Debug logging is emitted when `options.debug` is true
-to make tracing easier.
-
-## Phase 2 - String Transformations
-
-**Added in Issue #149** - Formalizes the previously undocumented "Phase 1.5"
+### 2. Parse the front matter
 
-Phase 2 performs string-level transformations on raw markdown content BEFORE
-remark AST parsing. These transformations are implemented in
-`src/core/pipeline/string-transformations.ts` and handle patterns that would be
-fragmented and impossible to match once the content is parsed into an AST.
-
-### Why String Transformations Are Necessary
-
-Some features cannot work as remark plugins because the AST fragments multi-line
-patterns. For example, a multi-line optional clause with markdown formatting:
-
-```markdown
-[l. **Warranties**
-
-The seller provides warranties.]{includeWarranties}
-```
-
-When remark parses this into an AST, it splits the pattern across multiple nodes
-(paragraph, text, strong, etc.), making it impossible for a plugin to match the
-complete `[content]{condition}` pattern.
+`parseYamlFrontMatter` (`src/core/parsers/yaml-parser.ts`) reads the YAML with `js-yaml` and a schema that knows calendar dates: an unquoted `2026-03-04` is a `CalendarDate`, a day with no time zone, and `@today` is the local day of whoever runs the tool. Size, depth and alias limits apply (see `13_security.md`). Invalid YAML, and a block that looks like front matter after blank lines or between padded fences, throws `YamlParsingError`, which the CLI reports with exit code 5.
 
-### Transformation Order
-
-Phase 2 applies transformations in a specific order:
+### 3. Assemble the imports and the source map
 
-1. **Field Pattern Normalization** - Convert custom patterns (like `|field|`) to
-   standard `{{field}}` format
-2. **Optional Clauses Processing** - Evaluate `[content]{condition}` patterns
-   and conditionally include/exclude content
-3. **Template Loops Processing** - Expand Handlebars blocks (`{{#each}}`,
-   `{{#if}}`) with data
-
-### Key Features
-
-- **Optional Clauses:** `[content]{condition}` - Can span multiple lines with
-  markdown formatting
-- **Template Loops:** `{{#each items}}...{{/each}}` - Handlebars-powered
-  iteration and conditionals
-- **Field Normalization:** Ensures all fields use consistent `{{field}}` syntax
-  before Handlebars compilation
-
-See [String Transformations](./string-transformations.md) for detailed
-documentation and decision tree for when to use string transforms vs AST
-plugins.
-
-### Experimental AST-First Field Tracking (Phase 2 -> Phase 3)
-
-Two optional flags can be enabled to route field tracking through internal
-tokens instead of legacy inline spans generated directly in Phase 2:
-
-- `astFieldTracking`
-- `logicBranchHighlighting`
-
-When `astFieldTracking` is enabled:
-
-1. Phase 2 emits internal tags (`<lm-field>`, `<lm-logic-start>`,
-   `<lm-logic-end>`) rather than final `<span class="legal-field ...">`.
-2. Phase 3 converts those tags into final tracking spans while resolving
-   remaining `{{...}}` fields in the same AST pass.
-3. Legacy span-heuristic guards are bypassed in this route.
-
-When both flags are enabled and field tracking is on, winner conditional
-branches (`#if` / `#unless`) are annotated with:
-
-- `data-field="logic.branch.N"` (stable DFS order)
-- `data-logic-helper="if|unless"`
-- `data-logic-result="true|false"`
-
-## Phase 3 - AST Processing
-
-Phase 3 uses the existing remark processor from
-`src/extensions/remark/legal-markdown-processor.ts`. The differences introduced
-by the pipeline work are:
-
-- `processLegalMarkdownWithRemark` now returns a `LegalMarkdownProcessorResult`
-  that includes the processed markdown, metadata, exported file list **and** a
-  cached AST (`ast?: Root`)
-- Additional metadata gathered in Phase 1 and Phase 2 is passed through with the
-  `additionalMetadata` option so header numbering and other plugins see the
-  consolidated state
-- Plugin order validation migrated next to the remark plugins. The validator and
-  registry live in `src/plugins/remark/plugin-order-validator.ts` and
-  `src/plugins/remark/plugin-metadata-registry.ts`, keeping ordering rules close
-  to the implementations (see
-  [Remark Content Processing](04_remark_integration.md))
+`assembleDocument` (`src/core/imports/assemble-document.ts`) replaces each `@import` line with the text of its file, recursively, and returns an `AssembledDocument`:
 
-Because Phase 3 only runs **once**, all format generation steps consume the same
-AST and metadata snapshot, eliminating the previous "format × remark runs"
-combinatorial explosion.
-
-### Pipeline Builder: Single Source of Truth for Plugin Ordering
+- `content`: one text, without front matter
+- `metadata`: the front matter of the main document
+- `importedMetadata`: the front matter of each imported file, in order of appearance
+- `sourceMap`: for each line of `content`, the file and the line it came from
 
-**New in Phase 3**: The `buildRemarkPipeline()` function in
-`src/core/pipeline/pipeline-builder.ts` serves as the **single source of truth**
-for determining plugin execution order. This phase-based architecture prevents
-subtle ordering bugs like Issue #120 (conditionals evaluating before variables
-expand).
+Rules of the directive:
 
-**How it works:**
+- `@import path`, `@import "path with spaces"` and `@import path#Section` are directives only on a line that holds nothing else. A line that starts like one but carries more text throws `TemplateError`. In a sentence, a list item, a quote, code or a comment, `@import` is plain text.
+- every path goes through `resolveWithinRoots`; a path outside the document directory and the configured roots throws `ImportProcessingError`
+- a circular import, a chain deeper than `MAX_IMPORT_DEPTH` (10), a missing file and a missing section throw `ImportProcessingError`, with the file and line of the directive
+- an imported block is a block of its own: blank lines separate it from the text around it
+- `--no-imports` leaves the directives as written; `--import-tracing` surrounds each block with HTML comments
 
-1. **Group by Phase** - Plugins are grouped into 5 explicit phases:
-   - Phase 1: CONTENT_LOADING (imports)
-   - Phase 2: VARIABLE_EXPANSION (mixins, template fields)
-   - Phase 3: CONDITIONAL_EVAL (loops, conditionals)
-   - Phase 4: STRUCTURE_PARSING (headers, cross-references)
-   - Phase 5: POST_PROCESSING (dates, field tracking)
+The front matter of the imports is merged into the main one by `mergeSequentially` (`src/core/utils/frontmatter-merger.ts`): what is already there wins, the main document over its imports and an import over the ones after it, key by key for mappings. Fields that only the main document may set are dropped from imports. `--disable-frontmatter-merge` skips the merge.
 
-2. **Topological Sort Within Phases** - Within each phase, plugins are sorted
-   using Kahn's algorithm based on `runBefore`/`runAfter` constraints
+The source map describes the assembled text. A step that adds or removes lines (clauses, templates) must look a line up before it does; `locateLine` turns an entry into `contract.md:12`. The error of any later step uses it, so a mistake in an imported file points to that file.
 
-3. **Validate Capabilities** - Ensures required capabilities (e.g.,
-   `variables:resolved`) are provided by earlier plugins
+### 4. Mask code and escapes
 
-4. **Environment-Aware Validation** - Validation mode adapts automatically:
-   - `strict`: Development/CI (throws on violations)
-   - `warn`: Production (logs warnings, continues)
-   - `silent`: No validation output
+`maskLiteralText` replaces every punctuation character inside a fence, an inline code span or a `\{{ }}` escape with a private character that is in neither the document nor its metadata. No later step sees a template, a clause or a directive there, and the Markdown parser still sees the same code in the same place. Lines are kept, so the source map stays valid.
 
-**Example Usage:**
+### 5. Scan the optional clauses
 
-```typescript
-import { buildRemarkPipeline } from './core/pipeline';
-import { GLOBAL_PLUGIN_REGISTRY } from './plugins/remark';
+`translateClauses` (`src/core/pipeline/optional-clauses.ts`) finds `[text]{condition}` and `[{{key}}text]` with a linear scan over a stack of brackets, with no regular expression over the whole text, and writes each as a block of the template. A `[` without pair in front of a clause is checked against the blocks of the text (`src/core/pipeline/unpaired-brackets.ts`): an error when it has cut the clause, a warning when it may have. A `]{condition}` that has no `[` left is checked in the same way.
 
-const pipeline = buildRemarkPipeline(
-  {
-    enabledPlugins: [
-      'remarkImports',
-      'remarkTemplateFields',
-      'processTemplateLoops',
-    ],
-    metadata: { author: 'Jane Doe' },
-    options: { debug: true },
-    validationMode: 'strict',
-  },
-  GLOBAL_PLUGIN_REGISTRY
-);
-
-// pipeline.names: ['remarkImports', 'remarkTemplateFields', 'processTemplateLoops']
-// pipeline.byPhase: Map { 1 => ['remarkImports'], 2 => ['remarkTemplateFields'], 3 => ['processTemplateLoops'] }
-// pipeline.capabilities: Set { 'content:imported', 'fields:expanded', 'variables:resolved', 'conditionals:evaluated' }
-```
+### 6. One template pass
 
-**Critical Guarantee for Issue #120:**
+`applyStringTransformations` (`src/core/pipeline/string-transformations.ts`) runs Handlebars once over the assembled text (`renderTemplate` in `src/extensions/template-loops.ts`). Clauses and `{{#if}}` share one evaluator. Every printed value comes out as an opaque marker; the value is kept in a `ValueTable` that belongs to the call. The marks of a tracked branch are taken out of the text, with their offsets, so the Markdown is the same with and without field tracking. With `--no-mixins` only the clauses use the template engine, and every other `{{ }}` stays as written.
 
-The phase-based ordering **guarantees** that `remarkTemplateFields` (Phase 2)
-always runs before `processTemplateLoops` (Phase 3), ensuring variables are
-expanded before conditionals evaluate. This prevents the bug where conditionals
-would evaluate against unexpanded `{{variable}}` syntax.
+### 7. Parse with remark and run the plugins
 
-### Template Loop Conditional Evaluation
+`unified().use(remarkParse).use(legalMarkdownSyntax)` parses the text with GitHub Flavored Markdown plus the rules of this project (a run of ten or more underscores is a signature line, never emphasis). Then `remarkSpanBoundaries` puts the limits of the tracked branches in the tree, as data that no other plugin reads, and the plugins run in a fixed order:
 
-The `processTemplateLoops` transformation (Phase 2) supports **dual syntax**:
+1. `remarkLegalHeadersParser`: `l.` to `lllllllll.` lines become headings (levels 1 to 6) or paragraphs (7 to 9), marked with `data.legalHeader`
+2. `remarkHeaderNumbers`: the numbering of every legal header, in `data.legalHeader.prefix`
+3. `remarkSignatureLines`
+4. `remarkCrossReferences`: `|key|` becomes the prefix of the header that defines it
+5. `remarkHeaders`: writes the numbering before each title
+6. the masked code and escapes come back (`literals.restoreTree`)
+7. `remarkValues`
 
-- **Handlebars syntax** (recommended, standard): Uses native Handlebars engine
-- **Legacy syntax** (deprecated): Custom expression evaluation (to be removed in
-  v4.0.0)
+`--no-headers` leaves out 1, 2 and 5; `--no-references` leaves out 4.
 
-**Since v3.5.0**, Legal Markdown automatically detects which syntax is used and
-routes to the appropriate processor. The system logs detailed migration hints
-when legacy syntax is detected.
+### 8. Put the values in the tree
 
-#### Handlebars Engine (New Standard)
+`remarkValues` (`src/plugins/remark/values.ts`) replaces each marker with its value, deciding by the type of the node the marker is in. In text the value is literal text; `{{{field}}}` is read as inline Markdown; in code and in a link destination it is the text alone. With field tracking it makes a second tree from the same reading, the one of the review variant, in `data.highlighted`.
 
-Templates using Handlebars syntax benefit from:
+### 9. Write the outputs
 
-- Industry-standard template features
-- Subexpressions: `{{formatDate (addYears date 2) "legal"}}`
-- Parent context access: `{{../parentVariable}}`
-- Native loop helpers: `{{@index}}`, `{{@first}}`, `{{@last}}`
-- 30+ registered helpers (date, number, string, math)
+- Markdown: `stringifyMarkdown` (`remark-stringify` with the project's handlers) writes the tree
+- HTML: `renderHtmlBody` (`src/core/pipeline/html-body.ts`) writes the same tree with `remark-rehype`. The tree is never written as Markdown and read again.
+- PDF and DOCX start from that HTML
 
-See `docs/helpers/README.md` for complete reference.
+## The Result
 
-#### Legacy Expression Evaluation (Deprecated)
+`processLegalMarkdown` returns a `LegalMarkdownProcessorResult`:
 
-The legacy processor includes **full expression evaluation** for conditional
-blocks, providing features beyond standard Handlebars (these will be removed in
-v4.0.0).
+| Field              | Content                                                                                                 |
+| ------------------ | ------------------------------------------------------------------------------------------------------- |
+| `content`          | The processed Markdown                                                                                  |
+| `metadata`         | The merged front matter                                                                                 |
+| `sourceMap`        | Where each line of the assembled document comes from                                                    |
+| `ast`              | The tree; HTML, PDF and DOCX are made from it                                                           |
+| `warnings`         | Non-fatal problems: replaced options, doubtful clauses, plugin messages, one entry per unresolved field |
+| `unresolvedFields` | Fields (`a.b`), helper calls (`upper a.b`) and references (`\|key\|`) that stay literal                 |
+| `fieldReport`      | With field tracking: every field with its status                                                        |
+| `exportedFiles`    | With `exportMetadata`: the files written                                                                |
+| `stats`            | Time, plugins used, references found, fields tracked                                                    |
 
-#### Supported Operators
+Two early returns skip steps 4 to 9: `yamlOnly` (`--yaml`) and the combination of `noHeaders`, `noReferences` and `noMixins`. Both return the assembled text.
 
-**Comparison Operators:**
+An absent or `null` field stays literal and is reported as unresolved; an empty one prints nothing. With `--strict` the CLI exits with code 7 when `unresolvedFields` is not empty, after writing the outputs.
 
-- `==` - Equal (loose equality, works with strings and numbers)
-- `!=` - Not equal
-- `>` - Greater than
-- `<` - Less than
-- `>=` - Greater than or equal
-- `<=` - Less than or equal
+## Around the Pipeline
 
-**Boolean Operators:**
+`buildProcessingContext` (`src/core/pipeline/context-builder.ts`) is not one of the nine steps. The formatted branch of `CliService` calls it before `processLegalMarkdown`: it parses the front matter, resolves the options with `resolveOptions` and returns a `ProcessingContext` (`rawContent`, `metadata`, `options`). `processLegalMarkdown` does not need it; the library and the Markdown-only branch of the CLI call `processLegalMarkdown` directly.
 
-- `&&` - Logical AND (higher precedence)
-- `||` - Logical OR (lower precedence)
+## Format Generation
 
-#### Examples
-
-**Simple comparison:**
-
-```yaml
----
-city:
-  legal: 'madrid'
----
-```
+`generateAllFormats` (`src/core/pipeline/format-generator.ts`) takes a result and writes the requested files. Before anything is written it asserts that no output is the input and that every planned path is writable. When HTML is requested together with PDF or DOCX, the HTML is rendered once and reused. Each format has a normal and a highlight variant. `renderHtmlContent` renders the HTML in memory, for `--html --stdout`.
 
-```markdown
-{{#if city.legal == "madrid"}} Clausula de Madrid {{/if}}
-```
-
-**Numeric comparison:**
-
-```yaml
----
-contract:
-  amount: 50000
----
-```
-
-```markdown
-{{#if contract.amount > 10000}} High value contract {{/if}}
-```
-
-**Complex boolean expression:**
-
-```yaml
----
-contract:
-  amount: 50000
-  jurisdiction: 'spain'
----
-```
-
-```markdown
-{{#if contract.amount > 10000 && contract.jurisdiction == "spain"}} Spanish
-high-value contract {{/if}}
-```
-
-#### Implementation Details
-
-The evaluation happens in `evaluateCondition()` which:
-
-1. Detects boolean operators (`&&`, `||`) → delegates to
-   `evaluateBooleanExpression()`
-2. Detects comparison operators → delegates to `evaluateComparisonExpression()`
-3. Falls back to truthiness check for simple variables
-
-Value parsing in `parseComparisonValue()` handles:
-
-- String literals (quoted with `"` or `'`)
-- Numeric literals (integers and decimals)
-- Boolean literals (`true`, `false`)
-- Null literal (`null`)
-- Variable references (resolved via `resolveVariablePath()`)
-
-This makes Legal Markdown **more expressive than Handlebars**, which requires
-helper functions for comparisons.
-
-#### Comparison with Other Template Engines
-
-| Feature             | Handlebars                 | Liquid                   | Legal Markdown (Legacy) |
-| ------------------- | -------------------------- | ------------------------ | ----------------------- |
-| Comparison ops      | ❌ (requires helpers)      | ✅                       | ✅                      |
-| Boolean operators   | ❌ (requires helpers)      | ✅                       | ✅                      |
-| Syntax              | `{{#if (eq a b)}}`         | `{% if a == b %}`        | `{{#if a == b}}`        |
-| Numeric comparisons | `{{#if (gt amount 1000)}}` | `{% if amount > 1000 %}` | `{{#if amount > 1000}}` |
-
-**Note:** This comparison applies to the legacy syntax only. Standard Handlebars
-syntax is now recommended and uses Handlebars' own conditional system.
-
-## Phase 4 - Format Generation
-
-Phase 4 is implemented by `src/core/pipeline/format-generator.ts` and focuses on
-artefact creation:
-
-- `generateAllFormats` writes HTML, PDF, Markdown and metadata exports without
-  re-running the remark phase. It orchestrates Html/Pdf generators and simple
-  file writes from the cached AST and processed markdown
-- `processAndGenerateFormats` is a convenience helper that executes Phases 2, 3,
-  and 4 together when Phase 1 already provided a `ProcessingContext`
-- Highlight variants share the same cached AST and differ only by the
-  `includeHighlighting` flag passed into the Html/Pdf generators
-- Output directories are created on demand and comprehensive error messages are
-  thrown when creation fails
-- Every invocation returns both the generated file list and timing statistics so
-  callers can present user feedback or feed telemetry
-
-## Pipeline Entry Points
-
-Two services drive the pipeline at runtime:
-
-- `src/cli/service.ts` - `generateFormattedOutputWithOptions` performs the four
-  phases sequentially, ensuring HTML/PDF/Markdown/metadata artefacts come from a
-  single remark pass and archiving reuses the processed content
-- `src/cli/interactive/service.ts` - the interactive CLI maps user selections to
-  CLI options, builds the processing context, applies string transformations,
-  runs the remark phase once, then calls `generateAllFormats` with the resulting
-  AST
-
-Both services keep their existing single-format behaviour (plain remark output)
-for scenarios where only markdown is requested.
-
-## Performance & Validation
-
-- Integration benchmark tests
-  (`tests/integration/pipeline-3-phase.integration.test.ts`) confirm a ~50-75 %
-  reduction in processing time for multi-format runs by comparing the legacy
-  behaviour with the four-phase pipeline
-- Unit suites in `tests/unit/core/pipeline/context-builder.test.ts` and
-  `tests/unit/core/pipeline/format-generator.test.ts` cover metadata merging,
-  error handling and format generation pathways
-- Additional CLI and remark plugin tests were updated to assert that the AST is
-  preserved across output modes and plugin order validation is enforced when
-  requested (`tests/unit/plugins/remark/imports.unit.test.ts`,
-  `tests/unit/plugins/remark/css-classes.unit.test.ts`)
-
-## Extension & Migration Notes
-
-- The pipeline exports are additive; existing consumers that call
-  `processLegalMarkdownWithRemark` directly remain supported
-- New helpers (`buildProcessingContext`, `applyStringTransformations`,
-  `generateAllFormats`, `processAndGenerateFormats`) provide clear integration
-  points for upcoming API layers or background workers
-- Legacy pipeline code paths tracked in
-  `plans/2026-03-03-phase2-phase3-span-refactor-plan.md` can be migrated
-  incrementally by swapping in the four-phase helpers without touching business
-  logic
-- **Issue #149:** The `remarkClauses` plugin has been removed. Optional clauses
-  are now processed in Phase 2 (String Transformations), enabling proper
-  handling of multi-line content with markdown formatting
+## Errors
+
+| Error                       | Raised by                            | Exit code |
+| --------------------------- | ------------------------------------ | --------- |
+| `YamlParsingError`          | step 2, also for an imported file    | 5         |
+| `ImportProcessingError`     | step 3                               | 3         |
+| `TemplateError`             | steps 3, 5 and 6, with file and line | 6         |
+| `OutputCollisionError`      | `assertOutputsAreNotInput`           | 4         |
+| `OutputWriteError`          | format generation, metadata export   | 4         |
+| `UnresolvedFieldsError`     | the CLI, with `--strict`             | 7         |
+| any other `ProcessingError` | wraps an unknown failure             | 1         |
+
+The mapping is in `src/cli/exit-codes.ts`.

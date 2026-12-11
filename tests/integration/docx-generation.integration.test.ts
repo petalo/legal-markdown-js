@@ -120,12 +120,13 @@ Pending value: {{missing_field}}
     expect(stylesXml).toContain('logicHighlight');
   });
 
-  it('styles raw unresolved placeholders as missing values in highlight mode', async () => {
+  it('styles as missing values what the HTML marks, and not braces that are text', async () => {
     const outputPath = join(testDir, 'raw-placeholder-highlight.docx');
     const htmlContent = `<!doctype html>
 <html>
 <body>
   <p>Company: {{company.name}}</p>
+  <p><span class="legal-field missing-value">{{company.id}}</span></p>
   <div class="signatures">
     <table>
       <tr><td>Signer</td><td>{{signer.full_name}}</td></tr>
@@ -145,7 +146,7 @@ Pending value: {{missing_field}}
 
     expect(documentXml).toContain('{{company.name}}');
     expect(documentXml).toContain('{{signer.full_name}}');
-    expect((documentXml.match(/w:rStyle w:val=\"missingValue\"/g) ?? []).length).toBeGreaterThanOrEqual(2);
+    expect((documentXml.match(/w:rStyle w:val=\"missingValue\"/g) ?? []).length).toBe(1);
   });
 
   it('embeds header logo image when --logo-filename is present in CSS', async () => {
@@ -269,7 +270,7 @@ body { font-family: Arial; font-size: 12pt; }`
     expect(documentXml).toContain('Square bullet');
     expect(documentXml).toContain('Roman numeral');
     expect(documentXml).toContain('Provider');
-    expect(documentXml).not.toContain('Role');
+    expect(documentXml).toContain('Role');
 
     const numberingEntries = (documentXml.match(/<w:numPr>/g) ?? []).length;
     expect(numberingEntries).toBe(2);
@@ -294,8 +295,8 @@ body { font-family: Arial; font-size: 12pt; }`
     const documentXml = await readZipXml(outputPath, 'word/document.xml');
 
     expect(documentXml).toContain('w:orient="landscape"');
-    expect(documentXml).toContain('w:w="12240"');
-    expect(documentXml).toContain('w:h="20160"');
+    expect(documentXml).toContain('w:w="20160"');
+    expect(documentXml).toContain('w:h="12240"');
     expect(documentXml).toContain('w:top="1134"');
     expect(documentXml).toContain('w:right="850"');
     expect(documentXml).toContain('w:bottom="1701"');

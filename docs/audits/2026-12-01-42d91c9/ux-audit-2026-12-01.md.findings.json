@@ -1,0 +1,288 @@
+{
+  "audit": "ux",
+  "snapshot": {
+    "sha": "42d91c97ddfe8dd2381fbdfdc4907eec7f968f52",
+    "dirty": false
+  },
+  "findings": [
+    {
+      "id": "U1",
+      "severity": "Critical",
+      "evidence": "CONFIRMED",
+      "issue": "Asking for a Markdown copy alongside HTML/PDF/DOCX silently overwrites the source document with its processed output and reports it as a \"generated file\".",
+      "scenario": "A user keeps `contract.md` (YAML front matter + `{{fields}}` + `l.` headers) and runs `legal-md contract.md --html --to-markdown` (or `--docx --to-markdown`), or in `legal-md-ui` picks the file, ticks \"Markdown\", and presses Enter through every default (output filename defaults to the input basename, output dir defaults to `.`). The tool writes `<output dir>/<input basename>.md`, which is the source file. Walked: sha1 of `contract.md` changed from cb79870… to 002943e… (CLI) / efe7bf9… (UI); the front matter, template fields and conditionals were gone, and the tool printed \"Files generated successfully!\" listing `contract.md` as output. Nothing warns before or after; there is no backup. With default config (paths.output = `.`) this is the straight-line path, not an edge case. Cost: the template (the user's actual work) is destroyed; a second run then processes the already-flattened file.",
+      "file": "src/cli/service.ts",
+      "line_start": 369,
+      "line_end": 418,
+      "recommended_direction": "Before any write, compare each resolved output path with the resolved input path (and with every imported file) and refuse with a message naming both (\"output would overwrite the source contract.md; pass an output name or directory\"). In the UI, detect the collision at the filename prompt / confirmation summary and default the Markdown output to a non-colliding name (e.g. `<name>.processed.md`). Never overwrite the input without an explicit force flag.",
+      "acceptance_check": "In an empty directory with a template `contract.md`: `shasum contract.md; legal-md contract.md --html --to-markdown; shasum contract.md` -- the hash changes today; it must be unchanged (command either writes a differently named .md or exits non-zero naming the collision). Same for `legal-md-ui` with Markdown ticked and all defaults accepted."
+    },
+    {
+      "id": "U2",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "`--highlight` produces `.HIGHLIGHT.*` files with no highlight styling when run from any directory other than the repo root, and says nothing.",
+      "scenario": "A reviewer runs `legal-md contract.md --pdf --highlight` in their documents folder to spot empty fields before sending a contract. The built ESM CLI resolves the highlight stylesheet as `<cwd>/src/styles/highlight.css` (the \"ESM fallback\"); that path does not exist in a user project, `loadCss` swallows the failure in a `logger.warn` that can never print (U4), and the HIGHLIGHT file is emitted with the tracking spans but none of the CSS. Walked with the built CLI: `contract.HIGHLIGHT.html` was 1,062 bytes vs 1,061 for the normal file (identical rendering); the same command run from the repo root yields 5,896 bytes with the colour rules. The tool prints \"Files generated successfully!\" and lists the HIGHLIGHT file. Cost: the reviewer sees an unmarked document and concludes no field is missing -- the exact failure the feature exists to prevent.",
+      "file": "src/cli/service.ts",
+      "line_start": 63,
+      "line_end": 72,
+      "recommended_direction": "Resolve highlight.css relative to the installed module (`import.meta.url` / the copied `dist/styles/highlight.css`), not `process.cwd()`. Treat a missing highlight stylesheet as an error when `--highlight` was requested rather than a suppressed warning.",
+      "acceptance_check": "From a directory outside the repo containing a template with one undefined field: `legal-md contract.md --html --highlight && grep -c \"missing-value\" contract.HIGHLIGHT.html` -- prints 1 today (only the span); must be >1 (CSS rule present), and `contract.HIGHLIGHT.html` must differ in size from `contract.html` by the stylesheet."
+    },
+    {
+      "id": "U3",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "A YAML front-matter syntax error silently discards all document data; the run exits 0 and reports success.",
+      "scenario": "A user mistypes one line of front matter (unterminated quote) and runs `legal-md bad.md --html` (or the PDF batch loop from the docs). The parser catches the error and returns empty metadata; every `{{field}}` in the contract is left literal. Walked: output was `# 1. A {{title}}`, exit code 0, \"[ok] Files generated successfully!\", no warning on stderr at any log level. The opt-in that would have told them (`--throwOnYamlError`) is off by default and is the only flag in the CLI spelled in camelCase. Cost: a contract with every party name, date and amount missing is produced and labelled successful; in a batch the bad file is indistinguishable from the good ones by exit status.",
+      "file": "src/core/parsers/yaml-parser.ts",
+      "line_start": 210,
+      "line_end": 229,
+      "recommended_direction": "When front matter is present but fails to parse, always print a stderr warning with the YAML line/column (the parser already has it) and exit non-zero by default for file-producing runs; keep a `--lenient-yaml`-style opt-out rather than an opt-in to strictness. Rename/alias the flag to kebab-case (`--strict-yaml`).",
+      "acceptance_check": "`printf -- '---\\ntitle: \"unterminated\\n---\\n\\nl. A {{title}}\\n' > bad.md; legal-md bad.md --html; echo $?` -- prints success and 0 today; must print a message naming the YAML error and its line, and exit non-zero (or at minimum emit the warning on stderr)."
+    },
+    {
+      "id": "U4",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "No warning can ever reach the user: the logger level is frozen at `error` at import time, so missing imports, unreadable CSS and 50+ other warnings are suppressed, and `logging.level` / `LOG_LEVEL` / `--debug` cannot turn them on.",
+      "scenario": "A contract does `@import parts/confidentiality.md`; the file was renamed. `legal-md contract.md --pdf` exits 0 with \"Files generated successfully!\" and the PDF contains the literal text `@import parts/confidentiality.md` where the clause should be. The code does call `logger.warn(\"Import file not found: ...\")`, but `logLevel` is read once from the default config when the module loads and `setLogLevel` is never called anywhere in `src/`. Walked: same silent output with default settings, `LOG_LEVEL=warn`, `DEBUG=true`, `-d`, and after `legal-md config set logging.level debug`. Identical silence for `--css nope.css` (no styling, no message). There are 55 `logger.warn(` call sites in 21 source files that are unreachable from the CLI. Cost: missing clauses and missing styling ship unnoticed; a user who suspects a problem and raises the log level, as the configuration docs instruct, still sees nothing and has to read the source.",
+      "file": "src/utils/logger.ts",
+      "line_start": 54,
+      "line_end": 145,
+      "recommended_direction": "Apply the loaded config/env level to the logger after `loadConfig()` (call `setLogLevel`, or read the level lazily on each call). Default the CLI to `warn`. Promote \"import file not found\" and \"requested CSS not found\" from warnings to errors for the CLI, with the resolved path in the message.",
+      "acceptance_check": "`printf 'l. A\\n\\n@import parts/zzz.md\\n' > imp.md; legal-md imp.md 2>err.txt; cat err.txt` -- err.txt is empty today (also with `LOG_LEVEL=warn`); it must contain a line naming `parts/zzz.md` as not found. `legal-md x.md --html --css nope.css` must likewise report the missing stylesheet."
+    },
+    {
+      "id": "U5",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The npm-installed CLI advertises `legal-md ui` and `legal-md playground` in its own help, but those words are treated as an input filename and fail with \"File not found\".",
+      "scenario": "A user runs `npx legal-md --help`, reads \"Subcommands (pass as first argument before any options): legal-md ui / legal-md playground\", and runs `legal-md ui`. The npm `bin` points at `dist/cli/index.js`, which has no such subcommands (only the compiled binary entry `main.ts` routes them). Walked: \"File not found: ui ... Tip: Use an absolute path, or run from the input directory ... change with: legal-md config set paths.input .\" The recovery advice points at path configuration, not at the real command (`legal-md-ui`). Cost: the first attempt at the interactive mode fails with advice that sends the user to reconfigure paths.",
+      "file": "src/cli/index.ts",
+      "line_start": 758,
+      "line_end": 764,
+      "recommended_direction": "Make the npm `bin` the same router as the binary (point `legal-md` at the built `main.js`), or register `ui` and `playground` as real commander commands. Until then, do not print the subcommand block in the npm build."
+    },
+    {
+      "id": "U6",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`--archive-source` removes the source file from where the user keeps it, with a default destination of the current directory and a help label that never says \"move\"; its optional value also swallows the input filename.",
+      "scenario": "(a) `legal-md contract.md --html --archive-source` with default config: the help says \"Archive source file after successful processing\". Walked: `contract.md` no longer exists; the directory now holds `contract.ORIGINAL.md` and `contract.PROCESSED.md` (or, for a file with no template syntax, `plain_1.md`). The archive destination defaults to `.`, so \"archiving\" is an in-place rename of the user's source. The next `legal-md contract.md` fails with \"File not found\". (b) `legal-md --archive-source contract.md --html` (flags first, as the tool's own help example does for `--export-json`): the optional `[dir]` consumes `contract.md` and the tool answers \"Error: Input file is required\" although one was given. Cost: surprise loss of the working filename, re-work to restore it; a misleading error for (b).",
+      "file": "src/cli/index.ts",
+      "line_start": 484,
+      "line_end": 484,
+      "recommended_direction": "Say \"Move the source file to the archive directory after processing\" in help and in the result line (\"moved contract.md -> ...\"). Refuse (or require an explicit directory) when the resolved archive directory equals the source directory. Make the directory a required value or a separate `--archive-dir <dir>` so it cannot eat the input argument."
+    },
+    {
+      "id": "U7",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The directory part of a relative output path is silently dropped for HTML/PDF/DOCX; the same argument is honoured for Markdown.",
+      "scenario": "A user runs `legal-md contract.md build/final.html --html` (or pipes `--stdin out/page.html --html`). Walked: the file is written to `./final.html`; no `build/` directory is created. `legal-md contract.md build2/final.md` (Markdown) does create `build2/final.md`. The success message prints the real path, so an attentive user notices, but a script that then reads `build/final.html` fails, and stale files accumulate in the wrong directory. Only an absolute output path keeps its directory.",
+      "file": "src/cli/service.ts",
+      "line_start": 162,
+      "line_end": 168,
+      "recommended_direction": "Resolve relative output paths the same way for every format (relative to the configured output dir, keeping subdirectories). If a different rule is intended, reject a relative path containing a directory with a message instead of rewriting it."
+    },
+    {
+      "id": "U8",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "A document with unresolved fields is reported with an unqualified \"Files generated successfully!\"; the count of empty fields the tool already tracks is never shown.",
+      "scenario": "The template references `{{provider}}` but the front matter has no `provider`. `legal-md contract.md --pdf` prints \"[ok] Files generated successfully!\" and the PDF reads \"between Acme Corp and {{provider}}\". Walked: no stderr line mentions the field; with `DEBUG=true` the tracker logs `\"fieldName\":\"provider\",\"status\":\"empty\"`, so the information exists at the moment the success line is printed. Cost: the only way to learn a field is missing is to proof-read the output or to know about `--highlight` (which is itself unstyled outside the repo root, U2).",
+      "file": "src/cli/service.ts",
+      "line_start": 460,
+      "line_end": 518,
+      "recommended_direction": "After processing, print a one-line summary on stderr when any field is empty (\"1 field has no value: provider -- run with --highlight to review\") and offer a strict flag that turns it into a non-zero exit for pipelines."
+    },
+    {
+      "id": "U9",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`config set` always writes `.legalmdrc.yaml`, regardless of which file is the active project config, and accepts unknown keys -- so it can report success while changing nothing, or silently discard the settings in the user's real config file.",
+      "scenario": "Walked three cases. (1) Project config lives in `package.json` (`legalmd` key, first in the search order): `legal-md config set paths.output rc-out` prints \"Updated paths.output in .../.legalmdrc.yaml\", `config show` says \"Project: .legalmdrc.yaml (active)\", but `config get paths.output` still returns the package.json value and output still goes there. (2) Project config is `.legalmdrc.json` with `pdf.connector: weasyprint`: after `config set paths.archive arch`, a new `.legalmdrc.yaml` shadows the JSON file entirely and `config get pdf.connector` returns `auto` -- the user's existing settings stopped applying without a word. (3) Typo: `config set paths.inputs docs` prints \"Updated paths.inputs\"; `config get paths.inputs` then says \"key not found\". Cost: the user believes a setting is in force when it is not, or loses settings they never touched.",
+      "file": "src/cli/index.ts",
+      "line_start": 419,
+      "line_end": 441,
+      "recommended_direction": "Write to the file cosmiconfig actually loaded (or refuse with \"active project config is package.json; edit the legalmd key there\"). Make `config show` report the file that was really loaded, including package.json. Reject keys that are not in the schema, suggesting the nearest valid key."
+    },
+    {
+      "id": "U10",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Several settings the user is asked for, can set, and sees echoed as \"(set)\" have no effect: `pdf.format`, `logging.level`, `processing.highlight`, `processing.enableFieldTracking`, `processing.astFieldTracking`, `processing.logicBranchHighlighting`.",
+      "scenario": "A US firm runs `legal-md config set pdf.format Letter`; `config show` lists `pdf.format Letter (set)`. Walked: the generated PDF MediaBox is still 595x842 pt (A4). There is no `--format` CLI flag either; the only way to get Letter is the `force_commands: --format letter` front-matter key. Likewise `processing.highlight true` produces no HIGHLIGHT files, and `logging.level debug` changes no output. `legal-md init` spends two of its eight questions on these (\"Log level\", \"Validation mode\" -- the latter an internal pipeline-ordering mode offered with no explanation) plus five directory prompts whose defaults are all `.`. Cost: wrong paper size on every PDF until the user discovers the setting is ignored; time spent answering and tuning dead knobs.",
+      "file": "src/config/schema.ts",
+      "line_start": 20,
+      "line_end": 41,
+      "recommended_direction": "Wire the keys to behaviour (use `config.pdf.format` and the `processing.*` defaults when the flag is absent; apply `logging.level`), or remove them from the schema, `config show` and `init`. Add `--format <A4|Letter>` to the CLI. Reduce `init` to the questions whose answers change behaviour, and explain each choice in one line."
+    },
+    {
+      "id": "U11",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`init` overwrites an existing config file without saying one exists, discarding comments and pinning every default (including the machine's locale and any global values) into the project file.",
+      "scenario": "A project already has a hand-written `.legalmdrc.yaml` with a comment and two keys. A teammate runs `legal-md init` expecting a guided check. Walked: no \"file exists\" notice, no confirmation; after eight prompts the file is replaced by a full 24-line dump -- the comment is gone, `processing.locale: en-US` (the answering machine's locale) and every other default are now frozen in the shared project file, and values that came from the global config are copied into the project scope. Cost: lost annotations, and date/number formatting now follows whoever ran `init` rather than each user's locale.",
+      "file": "src/cli/index.ts",
+      "line_start": 255,
+      "line_end": 331,
+      "recommended_direction": "Detect an existing target file first and ask \"update / overwrite / cancel\" (showing the path). Write only the keys the user changed from defaults, and never persist machine-derived defaults such as locale."
+    },
+    {
+      "id": "U12",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "User-level mistakes are answered with the message printed twice plus a raw Node stack trace, and the one tailored PDF error discards the specific cause.",
+      "scenario": "Walked: `--pdf-connector chrome` -> \"Error processing document:\" + stack trace for what is an invalid flag value; `legal-md config set pdf.connector chrome` -> uncaught exception dump from `dist/config/schema.js:105` including \"Node.js v24\"; `legal-md somedir` -> \"EISDIR: illegal operation on a directory, read\" + stack; strict YAML error -> the message, then the message again, then two nested stack traces (about 30 lines); a missing file -> the error twice in two formats. Conversely `--pdf-connector weasyprint` when WeasyPrint is absent throws \"Requested PDF connector \\\"weasyprint\\\" is not available on this system.\" but the handler replaces it with \"PDF support is not currently installed. Install with: npm install puppeteer\" -- on a machine where Puppeteer and Chrome are installed. Cost: the actionable line is buried or replaced; the user has to work out which of the suggestions applies.",
+      "file": "src/cli/index.ts",
+      "line_start": 707,
+      "line_end": 737,
+      "recommended_direction": "One error path: print a single line (what failed, the offending value/path, what to do), exit non-zero, and show the stack only with `--debug`. Validate flag values and `config set` values before processing and report them as usage errors. Print the PdfDependencyError's own message, then the install options relevant to the connector that was requested."
+    },
+    {
+      "id": "U13",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The confirmation summary never states where files will be written, and choosing a custom archive directory silently redirects all outputs into it, removes the source, and drops the requested Markdown output.",
+      "scenario": "Walked in `legal-md-ui`: HTML + Markdown, archive = yes, custom directory `processed`. The summary shows \"Output filename: contract\", \"Output formats: HTML, Markdown\", \"Source archiving: Enabled -> processed / Smart archiving will determine file handling based on content changes\". After confirming: `contract.html` and `contract.HIGHLIGHT.html` are in `processed/` (not the output directory), `contract.md` is gone from the working directory, no `contract.md` output exists (replaced by `contract.ORIGINAL.md` / `contract.PROCESSED.md`). None of this was stated before the \"Proceed?\" question -- the only step where the user can still say no. Cost: outputs and source are not where the user expects; they find out from the result list.",
+      "file": "src/cli/interactive/service.ts",
+      "line_start": 126,
+      "line_end": 161,
+      "recommended_direction": "Show resolved absolute paths in the summary: each file that will be written, and \"source will be MOVED to <dir> as <names>\". Keep outputs in the output directory regardless of archiving, or say explicitly that they go to the archive directory. Flag any path that already exists."
+    },
+    {
+      "id": "U14",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "For a document whose `force_commands` name no output format, the UI writes processed Markdown into a file named `<name>.pdf` and announces \"Files generated successfully!\" above an empty file list; processing failures in this path are relabelled \"No force commands found or error parsing\".",
+      "scenario": "Front matter has `force_commands: --highlight --title \"Deal\"`. In `legal-md-ui` the user selects the file. Walked: \"Found force commands in document. Executing automatic configuration...\", then \"[ok] Output written to: .../fc2.pdf\", then \"Files generated successfully! Generated files:\" with nothing listed. `file fc2.pdf` reports ASCII text -- a PDF viewer refuses it. Separately, the whole forced run sits inside a bare `catch {}`: if generation fails (for example no PDF backend), the error is replaced by \"No force commands found or error parsing. Continuing with interactive mode...\" and the user is walked through all prompts as if nothing had been attempted. Cost: a broken \".pdf\" the user may send on; a failure whose cause is hidden.",
+      "file": "src/cli/interactive/index.ts",
+      "line_start": 57,
+      "line_end": 146,
+      "recommended_direction": "If forced commands select no format, fall through to the normal format prompt (or write `<name>.md`). Build the result list from the files actually generated. Catch only parse errors there; let processing errors surface with their message."
+    },
+    {
+      "id": "U15",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The CLI confirms \"Applied force commands: ... output\" for `--output-name` and then ignores it; the interactive UI honours the same command.",
+      "scenario": "Front matter: `force_commands: --html --highlight --output-name Final_{{client}}`. Walked: `legal-md fc.md` prints \"[ok] Applied force commands: html, highlight, output, title\" and writes `fc.html`; `legal-md-ui` on the same file writes `Final_Acme.html`. The user who relies on the document-declared name gets differently named files depending on which front end ran, while the CLI tells them the name was applied.",
+      "file": "src/cli/service.ts",
+      "line_start": 661,
+      "line_end": 661,
+      "recommended_direction": "Honour `output` from force commands in the CLI path (as the UI does), or list only the commands that took effect and name the ones ignored."
+    },
+    {
+      "id": "U16",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`--version` prints the version of whatever `package.json` is in the current directory, or `0.1.0`, instead of the installed legal-md version.",
+      "scenario": "Walked with the built CLI (package version 4.3.0): in an empty directory `legal-md --version` prints `0.1.0`; in a project whose own package.json says 9.9.9 it prints `9.9.9`; only from the repo root does it print `4.3.0`. `__dirname` is undefined in the ESM build, so the lookup falls back to `process.cwd()`. Cost: a user checking whether an upgrade took effect, or filing a bug, reports a wrong version; the re-run/upgrade journey has no trustworthy confirmation.",
+      "file": "src/cli/utils/version.ts",
+      "line_start": 31,
+      "line_end": 46,
+      "recommended_direction": "Embed the version at build time (generated module, as is already done for llms.txt) or resolve package.json from `import.meta.url`; never read the working directory. Fail loudly rather than print a placeholder."
+    },
+    {
+      "id": "U17",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Three documented flags are accepted and do nothing on the common path: `--headers` with a file input, `--no-indent`, and `--to-markdown` on its own.",
+      "scenario": "Walked: `legal-md contract.md --headers` output is byte-identical to no flag (the auto-populate branch exists only in the `--stdin` path; `cat contract.md | legal-md --stdin --headers` does emit the populated front matter). `legal-md h.md --no-indent` is identical to the default (the service hard-codes `noIndent: false`), while `--no-reset` next to it works. `legal-md c.md --to-markdown` is identical to no flag (and with a format flag it triggers U1). No message says a flag was ignored. Cost: the user repeats runs and diff outputs to work out whether the flag, the document or the tool is at fault.",
+      "file": "src/cli/service.ts",
+      "line_start": 212,
+      "line_end": 233,
+      "recommended_direction": "Implement each flag on the file path or remove it from help. When a flag cannot apply in the current mode, say so on stderr (\"--headers has no effect without --stdin\")."
+    },
+    {
+      "id": "U18",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "With `--stdin`, the argument labelled `[input]` becomes the output path and the `[output]` argument is ignored, with no notice.",
+      "scenario": "Help reads \"input  Input file path / output  Output file path\". A user adds `--stdin` to an existing command line: `cat data.md | legal-md --stdin contract.md result.md`. Walked: the tool prints \"Output written to: contract.md\" -- it overwrote `contract.md` with the processed stdin content and never created `result.md`. Cost: an existing file named in the \"input\" position is overwritten.",
+      "file": "src/cli/index.ts",
+      "line_start": 569,
+      "line_end": 616,
+      "recommended_direction": "Under `--stdin`, reject two positionals (\"--stdin takes a single output path\") and document the single-argument form in help; refuse to overwrite an existing file that was passed in the input position without an explicit output flag."
+    },
+    {
+      "id": "U19",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The Node package's playground launcher depends on `python3`; without it the launcher prints a URL, claims to be \"trying next option\", and exits without serving anything.",
+      "scenario": "On a machine with Node but no `python3` on PATH (typical Windows, slim containers), the user runs `legal-md-playground`. Walked with PATH restricted to node: it prints \"Starting web server on port 7955...\", \"Open your browser at: http://localhost:7955\", then \"python3 not found, trying next option...\" and the process ends; nothing listens on the port (curl: connection refused). The loop `return`s right after the first `spawn`, so the `python` and built-in Node fallbacks are never tried. The URL is also printed before any server has started, and when the asset directory is missing the server starts anyway and answers 404. Cost: the browser shows \"connection refused\" while the terminal's last word was that a fallback is being tried.",
+      "file": "scripts/web-serve.cjs",
+      "line_start": 67,
+      "line_end": 158,
+      "recommended_direction": "Serve with the in-process Node HTTP server (the same handler `legal-md playground` uses) and drop the Python dependency. Print the URL only after `listen` succeeds; check that the web assets exist first and say how to get them if not."
+    },
+    {
+      "id": "U20",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The \".pdf\" button (download icon, next to \".docx\") opens the browser print dialog instead of downloading a PDF, and does nothing at all when the popup is blocked.",
+      "scenario": "The user clicks \".docx\" and gets a file; they click \".pdf\" expecting the same. The handler is `printDocument` -- identical to the separate \"Print document\" icon -- which calls `window.open` and, if the browser blocks the popup, hits `if (!win) return;` with no toast. Verified against the code; not rendered in a browser (see coverage). Cost: with a popup blocker the button appears dead; without one the user gets a print dialog and has to discover \"Save as PDF\" themselves.",
+      "file": "src/web/src/hooks/useLegalMarkdown.ts",
+      "line_start": 112,
+      "line_end": 132,
+      "recommended_direction": "Label the control for what it does (\"Print / Save as PDF\") and remove the duplicate, or generate a real PDF. When `window.open` returns null, show a toast telling the user to allow popups for the page."
+    },
+    {
+      "id": "U21",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Choosing an entry in the example dropdown replaces the whole editor content immediately, with no confirmation, and nothing the user typed is persisted anywhere.",
+      "scenario": "A user pastes their own agreement into the playground, edits it for a while, then opens the example list to look up header syntax. `handleExampleChange` calls `setContent(example.content)` directly; the previous text exists only in React state (no localStorage, no draft, no undo affordance), and a page reload has the same effect. Verified against the code; not rendered in a browser. Cost: the edited document is gone and must be re-entered.",
+      "file": "src/web/src/App.tsx",
+      "line_start": 141,
+      "line_end": 147,
+      "recommended_direction": "Ask before replacing content that differs from the loaded example (\"Replace your current document?\"), or open the example in a way that can be undone. Persist the editor text and CSS to localStorage and restore on load."
+    },
+    {
+      "id": "U22",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The same options carry contradictory names across the live surfaces: `yamlOnly` is \"Process only YAML front matter\" in the CLI and \"Skip YAML\" in the playground; strict YAML is `--throwOnYamlError` vs \"Strict YAML\"; highlighting is \"review highlighting\", \"Field highlighting\" and \"Field tracking ... for debugging\".",
+      "scenario": "A user prototypes in the playground with \"Skip YAML\" on and looks for the CLI equivalent: the only YAML flag, `-y, --yaml`, promises the opposite (\"Process only YAML front matter\"); walked, it returns the body with fields unresolved, i.e. the playground's description. For highlighting, the CLI offers `--highlight` (\"review highlighting\") and `--enable-field-tracking` (\"field tracking spans to markdown output\"), the interactive UI \"Field highlighting in HTML/PDF/DOCX output\" and \"Field tracking in Markdown output\", and the playground a single \"Field tracking -- Adds spans around variables for debugging\" switch that also turns the highlight colours on. Cost: the user cannot map a setting from one surface to another without experimenting.",
+      "file": "src/web/src/components/OptionsPopover.tsx",
+      "line_start": 91,
+      "line_end": 168,
+      "recommended_direction": "Pick one user-facing name per option and use it on every surface (flag, UI label, playground label, config key): e.g. \"Skip template processing (--no-template)\", \"Strict YAML (--strict-yaml)\", \"Review highlighting (--highlight)\". Keep old flags as hidden aliases."
+    },
+    {
+      "id": "U23",
+      "severity": "Medium",
+      "evidence": "PLAUSIBLE",
+      "issue": "Installing the package can run `apt-get update` / `apt-get install -y` (37 packages) and a Chrome download into `~/.cache/puppeteer-global` without asking; the first PDF run can start the same download with its announcement suppressed.",
+      "scenario": "A user runs `npm install -g legal-markdown-js` in a Debian container as root to convert Markdown to HTML. The postinstall script detects apt-get and installs system libraries; on macOS it \"always force[s] download\" of Chrome when Puppeteer sits under the package's own node_modules (global installs), up to a 10-minute timeout. None of this is opt-in and there is no documented switch to skip it. Later, on a machine with no Chrome, `legal-md x.md --pdf` spawns `npx puppeteer browsers install chrome`; the two lines that explain it (\"Chrome not found...\", \"Trying to install Chrome ... may take a few minutes\") are `logger.info` and therefore never shown (U4). Not walked: both paths mutate the system and need the network (BLOCKED -- would have run `npm install -g <packed tarball>` in a disposable Linux container, and `legal-md x.md --pdf --pdf-connector puppeteer` with Chrome absent). In a hoisted local install the Puppeteer path check fails and the script prints \"Puppeteer not found in node_modules\" instead.",
+      "file": "scripts/postinstall.cjs",
+      "line_start": 89,
+      "line_end": 241,
+      "recommended_direction": "Remove system-package installation from postinstall. Make the browser download an explicit step (`legal-md setup-pdf` or a consent prompt on first `--pdf`), honour a skip env var, and print what will be downloaded, where, and how large before starting. Cross-reference: security audit (install-time privilege), process audit (install mechanics)."
+    },
+    {
+      "id": "U24",
+      "severity": "Medium",
+      "evidence": "PLAUSIBLE",
+      "issue": "The curl-pipe installer moves the binary into `/usr/local/bin` with no existence or permission check and no recovery message.",
+      "scenario": "On an Apple Silicon Mac without Homebrew-on-Intel history, `/usr/local/bin` may not exist or be root-owned. The script prints \"Installing to /usr/local/bin/legal-md...\" and `mv` fails; `set -e` ends the script with only mv's raw error. The downloaded binary is left at `/tmp/legal-md`, which the script does not mention, and there is no hint to re-run with sudo or choose another directory. Not walked (BLOCKED: downloads a release asset and writes to a system directory; would have run `sh scripts/install.sh`).",
+      "file": "scripts/install.sh",
+      "line_start": 28,
+      "line_end": 36,
+      "recommended_direction": "Check that the install directory exists and is writable before downloading; fall back to `~/.local/bin` or tell the user the exact `sudo mv /tmp/legal-md ...` command. Allow `INSTALL_DIR` to be overridden and print PATH advice at the end."
+    },
+    {
+      "id": "U25",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "Small message defects: the file-not-found tip suggests a no-op command, the folder browser prints a literal `\\n`, the metadata choice promises \"YAML/JSON\" but only YAML is written, and every default interactive run shows a \"No CSS files found\" warning.",
+      "scenario": "Walked: with default config, a missing file yields \"Configured input dir: ./ (change with: legal-md config set paths.input .)\" -- the suggested command sets the value it already has. \"Browse other folder...\" prints \"Searching for files in: <path>\\n\" with the backslash-n visible (escaped in source). The format checkbox reads \"Export metadata (YAML/JSON)\" but the UI hard-codes YAML and never asks. With the default styles directory (`.`), any HTML/PDF/DOCX selection prints \"Warning: No CSS files found in <cwd>\" although nothing is wrong.",
+      "file": "src/cli/index.ts",
+      "line_start": 714,
+      "line_end": 725,
+      "recommended_direction": "Show the `config set` hint only when the configured input dir differs from `.`; fix the escaped newline; label the choice \"Export metadata (YAML)\" or add the format question; downgrade the CSS notice to a neutral \"no custom stylesheets found; using the default style\"."
+    }
+  ]
+}

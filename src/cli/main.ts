@@ -8,8 +8,9 @@
  *
  * Usage:
  *   legal-md [options] [input] [output]  - standard processing CLI
- *   legal-md ui                          - interactive UI mode
+ *   legal-md ui                          - interactive UI mode (experimental)
  *   legal-md playground                  - local web playground
+ *   legal-md install-browser             - download Chrome for PDF output
  */
 
 const [, , rawFirstArg] = process.argv;
@@ -23,7 +24,10 @@ if (firstArg === 'ui') {
 } else if (firstArg === 'playground') {
   process.argv.splice(2, 1);
   const { main } = await import('./playground/index.js');
-  await main();
+  await main('legal-md playground');
+} else if (firstArg === 'install-browser') {
+  const { runInstallBrowser } = await import('./install-browser.js');
+  process.exitCode = await runInstallBrowser(process.argv.slice(3));
 } else {
   await import('./index.js');
 }

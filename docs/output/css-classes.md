@@ -1,364 +1,204 @@
 # CSS Classes Reference
 
-Legal Markdown JS automatically adds CSS classes to the HTML output to enhance
-visual control and document review. These classes fall into two main categories:
-**formatting classes** for document structure and **review classes** for field
-validation.
+The HTML output (and the PDF and DOCX made from it) carries CSS classes you can
+style. They fall in three groups: classes of **legal headers**, classes of the
+**review markup**, and classes of the **layout**.
 
-## 📋 Overview
+Everything here can be checked on the output of `legal-md document.md --html`.
 
-Legal Markdown adds CSS classes under specific conditions to help you:
+## Table of Contents
 
-- **Format documents** with consistent legal document styling
-- **Review contracts** by highlighting field states and data integration
+- [Legal Header Classes](#legal-header-classes)
+- [Review Classes](#review-classes)
+- [Layout Classes](#layout-classes)
+- [Classes you write yourself](#classes-you-write-yourself)
+- [Styling](#styling)
+- [Stylesheets in the package](#stylesheets-in-the-package)
 
-## 📄 DOCX Compatibility Matrix
+## Legal Header Classes
 
-The table below summarizes classes with explicit DOCX behavior.
+A legal header (`l.`, `ll.`, `lll.`, ... up to nine `l`) gets the class
+`legal-header-level-N`, where N is its level.
 
-| Class                   | HTML/PDF | DOCX                                           |
-| ----------------------- | -------- | ---------------------------------------------- |
-| `.legal-header-level-*` | ✅       | ✅ (mapped via heading styles)                 |
-| `.imported-value`       | ✅       | ✅ (run style)                                 |
-| `.missing-value`        | ✅       | ✅ (run style)                                 |
-| `.highlight`            | ✅       | ✅ (run style)                                 |
-| `.text-center`          | ✅       | ✅ (paragraph alignment)                       |
-| `.text-muted`           | ✅       | ✅ (run color)                                 |
-| `.confidential`         | ✅       | ✅ (banner paragraph style)                    |
-| `.separator`            | ✅       | ✅ (banner paragraph style)                    |
-| `.algorithm`            | ✅       | ✅ (algorithm block style)                     |
-| `.table-of-contents`    | ✅       | ✅ (container style + list marker suppression) |
-| `.signatures` (table)   | ✅       | ✅ (signature table adaptation)                |
-| `.page-break-before`    | ✅       | ✅                                             |
-| `.page-break-after`     | ✅       | ✅                                             |
-| `.page-break`           | ✅       | ✅ (page break before)                         |
+| Level | Element | Class                  |
+| ----- | ------- | ---------------------- |
+| 1     | `<h1>`  | `legal-header-level-1` |
+| 2     | `<h2>`  | `legal-header-level-2` |
+| 3     | `<h3>`  | `legal-header-level-3` |
+| 4     | `<h4>`  | `legal-header-level-4` |
+| 5     | `<h5>`  | `legal-header-level-5` |
+| 6     | `<h6>`  | `legal-header-level-6` |
+| 7     | `<p>`   | `legal-header-level-7` |
+| 8     | `<p>`   | `legal-header-level-8` |
+| 9     | `<p>`   | `legal-header-level-9` |
 
-## 🎨 Legal Header Classes
+Levels 7 to 9 are numbered paragraphs, because HTML has no `<h7>`. A Markdown
+heading (`#`, `##`) is a plain element with no class.
 
-These classes are automatically applied to legal headers (created with `l.`,
-`ll.`, `lll.`, etc. syntax) based on their hierarchy level, providing consistent
-formatting for legal documents.
+The default stylesheet tells the two apart. A Markdown heading is a title: bold, a
+little larger than the text (a `#` heading is centered, as a title), and kept on the page of the
+text that follows it. A legal header is a provision:
 
-### Header Level Classes
+| Level  | In the default stylesheet                                                                      |
+| ------ | ---------------------------------------------------------------------------------------------- |
+| 1      | Bold, left-aligned, a little larger than the text, no rule; kept with what follows it          |
+| 2 to 9 | Like the text (size, weight, color, justified), indented 1.5em more at each level from level 3 |
 
-Legal Markdown automatically adds CSS classes to headers to identify their level
-in the document hierarchy. These classes are added to the HTML output when
-generating HTML or PDF files.
+The page may break before, after and inside a header of level 2 or below.
 
-| Class                   | Purpose                           | Applied To            | Legal Syntax          |
-| ----------------------- | --------------------------------- | --------------------- | --------------------- |
-| `.legal-header-level-1` | Top-level headers (Articles)      | Level 1 legal headers | `l.` or `l1.`         |
-| `.legal-header-level-2` | Second-level headers (Sections)   | Level 2 legal headers | `ll.` or `l2.`        |
-| `.legal-header-level-3` | Third-level headers (Subsections) | Level 3 legal headers | `lll.` or `l3.`       |
-| `.legal-header-level-4` | Fourth-level headers              | Level 4 legal headers | `llll.` or `l4.`      |
-| `.legal-header-level-5` | Fifth-level headers (Paragraphs)  | Level 5 legal headers | `lllll.` or `l5.`     |
-| `.legal-header-level-6` | Sixth-level headers               | Level 6 legal headers | `llllll.` or `l6.`    |
-| `.legal-header-level-7` | Seventh-level headers             | Level 7 legal headers | `lllllll.` or `l7.`   |
-| `.legal-header-level-8` | Eighth-level headers              | Level 8 legal headers | `llllllll.` or `l8.`  |
-| `.legal-header-level-9` | Ninth-level headers               | Level 9 legal headers | `lllllllll.` or `l9.` |
-
-**Note:** Regular markdown headers (created with `#`, `##`, etc.) do **not**
-receive these CSS classes. Only headers created using the legal markdown syntax
-(`l.`, `ll.`, etc.) get the `legal-header-level-X` classes.
-
-## 🔍 Field Review Classes
-
-These classes are added when using the `--highlight` flag and help identify
-field states during document review.
-
-### Field State Classes
-
-These classes are automatically applied to fields when using the `--highlight`
-flag:
-
-| Class             | Purpose                        | Color     | When Applied                                       |
-| ----------------- | ------------------------------ | --------- | -------------------------------------------------- |
-| `.imported-value` | Successfully populated fields  | 🔵 Blue   | Fields filled from YAML frontmatter or JSON data   |
-| `.missing-value`  | Required fields without values | 🔴 Red    | Empty or undefined required fields                 |
-| `.highlight`      | Fields with conditional logic  | 🟠 Orange | Fields with mixins, conditionals, or complex logic |
-
-**Additional Classes:** Some processing modes may also add a `.legal-field` base
-class. CSS targeting either pattern will work correctly.
-
-## 🚀 Usage Examples
-
-### Basic Document Formatting
+So a run of clauses (`ll.` after `ll.`) flows from one page to the next like the
+paragraphs around it.
 
 ```markdown
 ---
 level-one: 'Article %n.'
 level-two: 'Section %n.'
-level-three: '%n.'
 ---
 
 l. General Provisions
 
 ll. Definitions
 
-lll. Interpretation
-```
+lllllll. Seventh level
 
-**Generated HTML:**
+# A Markdown heading
+```
 
 ```html
 <h1 class="legal-header-level-1">Article 1. General Provisions</h1>
 <h2 class="legal-header-level-2">Section 1. Definitions</h2>
-<h3 class="legal-header-level-3">1. Interpretation</h3>
+<p class="legal-header-level-7">1. Seventh level</p>
+<h1>A Markdown heading</h1>
 ```
 
-**With noIndent option (recommended for HTML/PDF output):**
+The number formats and the header syntax are in
+[Headers and Numbering](../features/headers-numbering.md).
+
+## Review Classes
+
+Only the review variant (`<name>.HIGHLIGHT.html`, see
+[Field Highlighting](field-highlighting.md)) has them. A tracked value is wrapped
+in `<span class="legal-field KIND" data-field="NAME">`:
+
+| Class            | Meaning                                                |
+| ---------------- | ------------------------------------------------------ |
+| `legal-field`    | On every tracked value                                 |
+| `imported-value` | The field has a value from the data                    |
+| `missing-value`  | The field has no value and is printed as `{{name}}`    |
+| `highlight`      | A helper result, a cross-reference or a winning branch |
+
+`data-field`, `data-logic-helper` and `data-logic-result` are described in
+[Field Tracking](../processing/field-tracking.md).
+
+## Layout Classes
+
+Some classes come from the HTML step, others you write in the document.
+
+Added to the output for you:
+
+| Class               | Added to                                                           |
+| ------------------- | ------------------------------------------------------------------ |
+| `no-break`          | A list with four items or fewer, so it does not split across pages |
+| `table-responsive`  | A `<div>` that wraps every `<table>`                               |
+| `page-break-before` | Every element that has the class `page-break`                      |
+| `footnotes`         | The `<div>` with the footnotes at the end of the document          |
+
+`<img>` elements without `alt` get `alt=""`.
+
+Classes the default stylesheet defines, for HTML you write in the document (see
+[Classes you write yourself](#classes-you-write-yourself)):
+
+| Class                | Effect                                                       |
+| -------------------- | ------------------------------------------------------------ |
+| `.text-center`       | Centered text                                                |
+| `.text-muted`        | Muted color                                                  |
+| `.confidential`      | Full-width banner, white uppercase text on the accent color  |
+| `.separator`         | Full-width banner, white uppercase text on the primary color |
+| `.algorithm`         | Monospace block with an accent left border                   |
+| `.table-of-contents` | Table of contents container, with no list marker             |
+| `.signatures`        | Signature table layout                                       |
+| `.page-break`        | A page break before the element                              |
+| `.page-break-before` | A page break before the element                              |
+| `.page-break-after`  | A page break after the element                               |
+
+### In DOCX
+
+DOCX does not run CSS. It maps these classes to Word styles when it builds the
+file, so the effect is close to the HTML one, not identical:
+
+| Class                                          | In the `.docx`                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------ |
+| `legal-header-level-1` to `-6`                 | The Word heading styles, and the formatting the class adds to them |
+| `legal-header-level-7` to `-9`                 | The body style, and the formatting the class adds to it            |
+| `imported-value`, `missing-value`, `highlight` | Run formatting, in the review variant only                         |
+| `text-center`                                  | Centered paragraph                                                 |
+| `text-muted`                                   | Muted run color                                                    |
+| `confidential`, `separator`, `algorithm`       | Their own paragraph styles                                         |
+| `table-of-contents`                            | Container style with no list markers                               |
+| `signatures` (on a table)                      | Signature table layout and borders                                 |
+| `page-break`, `page-break-before`              | Page break before                                                  |
+| `page-break-after`                             | Page break after                                                   |
+
+## Classes you write yourself
+
+The document can contain HTML, and it is kept as written. This is how you use the
+layout classes:
 
 ```markdown
----
-level-one: 'Article %n.'
-level-two: 'Section %n.'
-level-three: '%n.'
-noIndent: true
----
+<div class="page-break"></div>
 
-l. General Provisions ll. Definitions lll. Interpretation
+<p class="confidential">CONFIDENTIAL</p>
 ```
 
-### Field Highlighting for Review
+Signature lines have their own syntax and markup: see
+[Signature Lines](../features/signature-lines.md).
 
-```bash
-# Enable field highlighting for contract review
-legal-md contract.md --highlight --html -o review.html
-```
+## Styling
 
-**Generated HTML (v2.14+ with remark-based processing):**
-
-```html
-<span class="legal-field imported-value" data-field="client_name"
-  >John Doe</span
->
-<!-- Successfully filled -->
-<span class="legal-field missing-value" data-field="client_address"
-  >{{client_address}}</span
->
-<!-- Missing required field -->
-<span class="legal-field highlight" data-field="crossref.payment"
-  >Article 1.5</span
->
-<!-- Cross-reference with logic -->
-```
-
-## 🎯 Custom Styling
-
-### Basic Header Styling
+A stylesheet you pass with `--css` (`cssPath` in the API) replaces the default
+one. Style the classes above as you would any HTML:
 
 ```css
-/* Level 1 - Articles */
 .legal-header-level-1 {
   font-size: 1.6em;
-  font-weight: bold;
-  color: #1a1a1a;
-  margin-top: 2em;
-  margin-bottom: 1em;
-  page-break-after: avoid;
+  break-after: avoid;
 }
 
-/* Level 2 - Sections */
+/* Clauses that read as headings again */
 .legal-header-level-2 {
-  font-size: 1.3em;
   font-weight: 600;
-  color: #333;
-  margin-top: 1.5em;
-  margin-bottom: 0.75em;
-  page-break-after: avoid;
 }
 
-/* Level 3 - Subsections */
-.legal-header-level-3 {
-  font-size: 1.15em;
-  font-weight: 600;
-  color: #444;
-  margin-top: 1.2em;
-  margin-bottom: 0.6em;
-}
-
-/* Levels 4-9 - Deeper nesting */
-.legal-header-level-4,
-.legal-header-level-5,
-.legal-header-level-6,
 .legal-header-level-7,
 .legal-header-level-8,
 .legal-header-level-9 {
-  font-size: 1em;
-  font-weight: 500;
-  color: #555;
-  margin-top: 1em;
-  margin-bottom: 0.5em;
-}
-```
-
-### Review Mode Styling
-
-```css
-/* Universal field styling - works for both systems */
-.imported-value,
-.legal-field.imported-value {
-  background-color: #e3f2fd;
-  border: 1px solid #2196f3;
-  color: #0d47a1;
-  padding: 2px 4px;
-  border-radius: 3px;
-  display: inline;
-  vertical-align: baseline;
-  white-space: normal;
+  margin-left: 2em;
 }
 
-.missing-value,
-.legal-field.missing-value {
-  background-color: #ffebee;
-  border: 1px solid #f44336;
-  color: #c62828;
-  padding: 2px 4px;
-  border-radius: 3px;
-  display: inline;
-  vertical-align: baseline;
-  white-space: normal;
-  font-weight: 500;
-}
-
-.highlight,
-.legal-field.highlight {
-  background-color: #fff3e0;
-  border: 1px solid #ff9800;
-  color: #e65100;
-  padding: 2px 4px;
-  border-radius: 3px;
-  display: inline;
-  vertical-align: baseline;
-  white-space: normal;
-}
-
-/* Optional: Base class for modern system */
-.legal-field {
-  border-radius: 3px;
-  border: 1px solid transparent;
-  padding: 2px 4px;
-  display: inline;
-  vertical-align: baseline;
-  white-space: normal;
-}
-```
-
-### Print-Friendly Styling
-
-```css
 @media print {
-  /* Prevent page breaks after headers */
-  .legal-header-level-1,
-  .legal-header-level-2,
-  .legal-header-level-3,
-  .legal-header-level-4,
-  .legal-header-level-5,
-  .legal-header-level-6,
-  .legal-header-level-7,
-  .legal-header-level-8,
-  .legal-header-level-9 {
-    page-break-after: avoid;
-    page-break-inside: avoid;
-  }
-
-  /* Hide review classes in print */
-  .imported-value,
-  .missing-value,
-  .highlight {
-    background: transparent !important;
-    border: none !important;
-    padding: 0 !important;
+  .no-break {
+    break-inside: avoid;
   }
 }
 ```
 
-## 📚 Integration with CLI
+Colors of the review markup are CSS variables; see
+[Field Highlighting](field-highlighting.md#styling-the-highlights).
 
-### Document Generation
+## Stylesheets in the package
 
-```bash
-# Generate formatted document
-legal-md contract.md --html --css styles.css -o contract.html
+| File                       | Purpose                                               |
+| -------------------------- | ----------------------------------------------------- |
+| `src/styles/default.css`   | Default document stylesheet; embedded in every output |
+| `src/styles/highlight.css` | Review stylesheet; added to the `.HIGHLIGHT` variants |
 
-# Generate PDF with styling
-legal-md contract.md --pdf --css styles.css -o contract.pdf
-```
+Both are embedded in the package when it is built, so they do not depend on the
+current directory. A stylesheet can define `--logo-filename` for the logo of PDF
+and DOCX output: see [PDF Generation](pdf-generation.md#logo) and
+[DOCX Generation](docx-generation.md#header-footer-and-logo).
 
-### Review Mode
+## See Also
 
-```bash
-# Generate review version with field highlighting
-legal-md contract.md --highlight --html --css review-styles.css -o review.html
-
-# Generate highlighted PDF for review
-legal-md contract.md --highlight --pdf -o review.pdf
-```
-
-## 💡 Best Practices
-
-### Document Formatting
-
-- Use the `legal-header-level-X` classes to style headers by their hierarchy
-  level
-- Apply consistent styling across all 9 header levels
-- Consider print-friendly styles for PDF generation
-- Use `noIndent: true` in YAML frontmatter when generating HTML/PDF output to
-  avoid markdown formatting artifacts
-
-### Review Workflow
-
-- Use `--highlight` flag during contract review and validation
-- Style `.missing-value` prominently to catch required fields
-- Use different colors for different field states to improve review efficiency
-
-### Custom CSS Integration
-
-- Create separate CSS files for document formatting vs. review styling
-- Use CSS variables for consistent color schemes
-- Test styles across different output formats (HTML, PDF)
-
-## 🔧 Technical Implementation
-
-### Class Application Logic
-
-Legal header classes are automatically applied during the remark processing
-pipeline:
-
-```javascript
-// Header classes are applied based on legal header level (1-9)
-// Only legal headers (l., ll., lll., etc.) receive these classes
-const headerLevel = node.depth; // 1-9
-const cssClass = `legal-header-level-${headerLevel}`;
-node.data.hProperties = { className: cssClass };
-
-// Field classes are applied based on field state (when using --highlight)
-if (fieldHasValue(field)) {
-  element.className = 'imported-value';
-} else if (fieldIsRequired(field)) {
-  element.className = 'missing-value';
-} else if (fieldHasLogic(field)) {
-  element.className = 'highlight';
-}
-```
-
-**Note:** CSS classes are added via the `hProperties` data attribute in the
-remark AST, which is then converted to HTML by `remark-rehype`.
-
-### CSS File Locations
-
-| File                           | Purpose                                           |
-| ------------------------------ | ------------------------------------------------- |
-| `src/styles/default.css`       | Default document and header styling               |
-| `src/styles/headers.css`       | Enhanced legal header styles with data attributes |
-| `src/styles/highlight.css`     | Field highlighting and review styles              |
-| `examples/styles/contract.css` | Contract-specific styling example                 |
-| `src/web/src/index.css`        | Web interface specific styles                     |
-
-## 📖 See Also
-
-- [Headers Numbering Guide](../features/headers-numbering.md) - Learn about
-  header numbering systems
-- [Features Guide](../features/README.md) - Complete feature documentation
-- [CLI Reference](../cli_reference.md) - Command-line options and flags
-- [Getting Started](../getting_started.md) - Basic usage examples
+- [Field Highlighting](field-highlighting.md)
+- [Headers and Numbering](../features/headers-numbering.md)
+- [CLI Reference](../cli_reference.md)

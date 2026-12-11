@@ -6,31 +6,25 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('Headers Empty String Handling', () => {
@@ -39,7 +33,7 @@ describe('Headers Empty String Handling', () => {
 ll. Second Level
 lll. Third Level`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': 'Article %n.',
         'level-2': '', // Empty string - should be treated as valid
@@ -53,7 +47,7 @@ lll. Third Level`;
     expect(result).toContain('# Article 1. First Level');
     // Should NOT contain undefined-level-2, should just have empty prefix
     expect(result).not.toContain('{{undefined-level-2}}');
-    expect(result).toContain('## &#x20;Second Level'); // Empty string becomes encoded space
+    expect(result).toContain('##  Second Level'); // Empty string becomes encoded space
     expect(result).toContain('### Section 1. Third Level');
   });
 
@@ -63,7 +57,7 @@ ll. Two
 lll. Three
 llll. Four`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': 'Chapter %n:',
         'level-2': '', // Empty string
@@ -76,7 +70,7 @@ llll. Four`;
     const result = await processMarkdownWithHeaders(input, options);
 
     expect(result).toContain('# Chapter 1: One');
-    expect(result).toContain('## &#x20;Two'); // Empty string prefix becomes encoded space
+    expect(result).toContain('##  Two'); // Nothing before the title
     expect(result).not.toContain('## {{undefined-level-2}}');
     expect(result).toContain('### 1. Three');
     expect(result).toContain('####     Four'); // Whitespace preserved
@@ -87,7 +81,7 @@ llll. Four`;
 ll. Sub One
 ll. Sub Two`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': 'Part %n:',
         'level-2': '%n. ', // Just the number and dot
@@ -109,7 +103,7 @@ lll. Test Three
 llll. Test Four
 lllll. Test Five`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': '', // Empty string
         'level-2': null, // Explicit null
@@ -123,7 +117,7 @@ lllll. Test Five`;
     const result = await processMarkdownWithHeaders(input, options);
 
     // Empty string - encoded space prefix
-    expect(result).toContain('# &#x20;Test One');
+    expect(result).toContain('#  Test One');
     expect(result).not.toContain('# {{undefined-level-1}}');
 
     // Null - undefined template
@@ -143,7 +137,7 @@ lllll. Test Five`;
     const input = `l. Header One
 ll. Header Two`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-one': '', // Empty string with dash format
         level_two: '', // Empty string with underscore format
@@ -153,8 +147,8 @@ ll. Header Two`;
 
     const result = await processMarkdownWithHeaders(input, options);
 
-    expect(result).toContain('# &#x20;Header One');
-    expect(result).toContain('## &#x20;Header Two');
+    expect(result).toContain('#  Header One');
+    expect(result).toContain('##  Header Two');
     expect(result).not.toContain('{{undefined-level-');
   });
 
@@ -163,7 +157,7 @@ ll. Header Two`;
 ll. Section
 lll. Subsection with reference |key|`;
 
-    const options: RemarkHeadersOptions = {
+    const options: HeaderOptions = {
       metadata: {
         'level-1': '%n. ',
         'level-2': '',
@@ -175,7 +169,7 @@ lll. Subsection with reference |key|`;
     const result = await processMarkdownWithHeaders(input, options);
 
     expect(result).toContain('# 1.  Article'); // Note extra space after dot
-    expect(result).toContain('## &#x20;Section');
+    expect(result).toContain('##  Section');
     expect(result).toContain('### -  Subsection with reference');
   });
 });

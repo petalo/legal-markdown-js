@@ -11,8 +11,8 @@ import { select, input } from '@inquirer/prompts';
 import * as path from 'path';
 import * as fs from 'fs';
 import chalk from 'chalk';
-import { scanDirectory, isValidFile } from './file-scanner';
-import { formatWarningMessage } from './format-helpers';
+import { scanDirectory, isValidFile } from './file-scanner.js';
+import { formatWarningMessage } from './format-helpers.js';
 
 /** Option for manual path entry */
 const MANUAL_OPTION = '📝 Enter path manually...';
@@ -45,7 +45,7 @@ export async function handleBrowseFolder(): Promise<string> {
   });
 
   const resolvedPath = path.resolve(folderPath);
-  console.log(chalk.cyan(`🔍 Searching for files in: ${resolvedPath}\\n`));
+  console.log(chalk.cyan(`🔍 Searching for files in: ${resolvedPath}\n`));
 
   const files = scanDirectory(resolvedPath, resolvedPath);
 

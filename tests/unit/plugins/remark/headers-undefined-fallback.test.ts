@@ -6,31 +6,25 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('Headers Undefined Fallback', () => {
@@ -40,7 +34,7 @@ describe('Headers Undefined Fallback', () => {
 ll. Undefined Level
 lll. Another Undefined Level`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           // level-2 and level-3 not defined
@@ -66,7 +60,7 @@ llll. Level Four
 
 lllll. Level Five`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Chapter %n:',
           'level-3': 'Section %n.',
@@ -90,7 +84,7 @@ lllll. Level Five`;
 ll. Level Two
 lll. Level Three`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           // No level definitions
         },
@@ -117,7 +111,7 @@ lllllll. Level 7
 llllllll. Level 8
 lllllllll. Level 9`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           'level-5': '(%A)',
@@ -135,9 +129,10 @@ lllllllll. Level 9`;
       expect(result).toMatch(/^####\s+.*Level 4/m);
       expect(result).toContain('##### (A) Level 5');
       expect(result).toMatch(/^######\s+.*Level 6/m);
-      expect(result).toMatch(/^######\s+.*Level 7/m); // Capped at h6
-      expect(result).toMatch(/^######\s+.*Level 8/m); // Capped at h6
-      expect(result).toContain('###### Appendix 1. Level 9'); // Capped at h6
+      // Markdown has six levels of headings: the others are paragraphs
+      expect(result).toMatch(/^1\\\. Level 7$/m);
+      expect(result).toMatch(/^1\\\. Level 8$/m);
+      expect(result).toMatch(/^Appendix 1\. Level 9$/m);
     });
   });
 
@@ -147,7 +142,7 @@ lllllllll. Level 9`;
 ll. Test Two
 lll. Test Three`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           level_one: 'Part %n:',
           'level-three': 'Subsection %n.',
@@ -167,7 +162,7 @@ lll. Test Three`;
       const input = `l. Priority Test
 ll. Priority Test Two`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Dash-Based %n.',
           level_one: 'Underscore-Based %n.',
@@ -191,7 +186,7 @@ ll. Sub Two
 l. Second Main
 ll. Sub Three`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           // level-2 undefined
@@ -216,7 +211,7 @@ ll. Sub Two
 l. Second Main
 ll. Sub Three`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           // level-2 undefined
@@ -240,7 +235,7 @@ ll. Sub Three`;
 ll. Undefined Sub
 lll. Defined Sub with Variables`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Chapter %n:',
           'level-3': '%l1.%n.%A',
@@ -261,7 +256,7 @@ lll. Defined Sub with Variables`;
     it('should handle empty metadata object', async () => {
       const input = `l. Header One`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {},
         noIndent: true,
       };
@@ -275,7 +270,7 @@ lll. Defined Sub with Variables`;
       // Regular markdown headers are not processed by the legal headers plugin
       const input = `l. Legal Header`;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {},
         noIndent: true,
       };
@@ -290,7 +285,7 @@ lll. Defined Sub with Variables`;
 
 ll.    Another Spaced Header    `;
 
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {},
         noIndent: true,
       };

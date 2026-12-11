@@ -95,16 +95,16 @@ describe('HTML Generator', () => {
       expect(result).toContain('<meta name="description" content="Test document">');
     });
 
-    it('should handle empty CSS file gracefully', async () => {
+    it('should fail when the stylesheet cannot be read', async () => {
       const markdown = '# Test';
       mockedFs.readFile.mockRejectedValue(new Error('File not found'));
 
-      const result = await htmlGenerator.generateHtml(markdown, {
-        cssPath: '/nonexistent.css'
+      await expect(
+        htmlGenerator.generateHtml(markdown, { cssPath: '/nonexistent.css' })
+      ).rejects.toMatchObject({
+        code: 'INPUT_READ_ERROR',
+        message: expect.stringContaining('/nonexistent.css'),
       });
-
-      expect(result).toContain('<h1');
-      expect(result).not.toContain('File not found');
     });
 
     it('should preserve code blocks', async () => {

@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { FileItem } from '../types';
+import { FileItem } from '../types.js';
 
 /**
  * Supported input file extensions for Legal Markdown processing

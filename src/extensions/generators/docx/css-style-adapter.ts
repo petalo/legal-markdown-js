@@ -6,6 +6,7 @@ import {
   ShadingType,
   UnderlineType,
   type ICharacterStyleOptions,
+  type IBaseParagraphStyleOptions,
   type IParagraphStyleOptions,
   type IStylesOptions,
 } from 'docx';
@@ -39,6 +40,9 @@ const NAMED_COLORS: Record<string, string> = {
   transparent: 'FFFFFF',
 };
 
+/** The color of a link with no stylesheet */
+const BROWSER_LINK = '0000EE';
+
 export interface DocxStylesPreset {
   styles: IStylesOptions;
   styleIds: {
@@ -53,13 +57,23 @@ export interface DocxStylesPreset {
     importedValue: string;
     missingValue: string;
     logicHighlight: string;
+    link: string;
   };
   colors: {
     primary: string;
     text: string;
     muted: string;
     inverse: string;
+    link: string;
   };
+  /** Whether the stylesheet underlines the links, as a browser does if it says nothing */
+  linkUnderline: boolean;
+  /**
+   * What the stylesheet says of the class `legal-header-level-N`, by level (index 1 to 9),
+   * over the style of the element. A legal header keeps the Heading N style of its element,
+   * so that Word lists it in its navigation pane, and has this as its own formatting.
+   */
+  legalHeaders: LegalHeaderFormat[];
   lists: {
     ordered: 'decimal' | 'lowerLetter' | 'upperLetter' | 'lowerRoman' | 'upperRoman';
     bullet: 'disc' | 'circle' | 'square' | 'dash';
@@ -71,6 +85,29 @@ export interface DocxStylesPreset {
     cellFill: string;
   };
 }
+
+/**
+ * The formatting of a legal header that its class gives it over the style of its element.
+ * Only what the stylesheet declares for the class is here.
+ */
+export interface LegalHeaderFormat {
+  run: {
+    bold?: boolean;
+    /** Half-points */
+    size?: number;
+    color?: string;
+  };
+  paragraph: {
+    spacing?: { before?: number; after?: number };
+    indent?: { left: number };
+    alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
+    keepNext?: boolean;
+    keepLines?: boolean;
+  };
+}
+
+/** The deepest level of a legal header */
+const LEGAL_HEADER_LEVELS = 9;
 
 interface RuleMap {
   selectors: Map<string, Map<string, string>>;
@@ -220,6 +257,42 @@ function getDeclaration(
   }
 
   return fallback;
+}
+
+/**
+ * A margin of the selectors: its own property, or its side of the `margin` shorthand.
+ * Empty if neither says it.
+ */
+function getMargin(
+  rules: RuleMap,
+  selectors: readonly string[],
+  side: 'top' | 'right' | 'bottom' | 'left'
+): string {
+  for (const selector of selectors) {
+    const own = getDeclaration(rules, [selector], `margin-${side}`, '');
+    if (own) return own;
+    const shorthand = getDeclaration(rules, [selector], 'margin', '');
+    if (!shorthand) continue;
+    const [top, right = top, bottom = top, left = right] = shorthand.split(/\s+/);
+    return { top, right, bottom, left }[side];
+  }
+  return '';
+}
+
+/**
+ * Whether a break property keeps the element with the next one (`avoid`) or lets the page
+ * break there; `undefined` if the selectors do not say.
+ */
+function getKeep(
+  rules: RuleMap,
+  selectors: readonly string[],
+  properties: readonly string[]
+): boolean | undefined {
+  for (const property of properties) {
+    const value = getDeclaration(rules, selectors, property, '').trim().toLowerCase();
+    if (value) return value.startsWith('avoid');
+  }
+  return undefined;
 }
 
 function normalizeColor(rawColor: string, fallback: string): string {
@@ -420,15 +493,20 @@ function parseBulletListStyle(rawValue: string): DocxStylesPreset['lists']['bull
   return 'disc';
 }
 
+/**
+ * What the CSS says of a heading, for the built-in style of its level. It is the built-in
+ * one, and not one of our own, that makes Word take the paragraph for a heading. The
+ * element (`h2`) gives the style; what the class of a legal header adds is in
+ * {@link buildLegalHeaderFormat}.
+ */
 function buildHeadingStyle(
   level: number,
   rules: RuleMap,
   baseFontPt: number,
   fallbackColor: string,
   fallbackAccent: string
-): IParagraphStyleOptions {
-  const tag = `h${level}`;
-  const selectors = [tag, `.legal-header-level-${level}`];
+): IBaseParagraphStyleOptions {
+  const selectors = [`h${level}`];
   const fontSize = parseFontSizeToHalfPoints(
     getDeclaration(rules, selectors, 'font-size', `${Math.max(10, 24 - level * 2)}pt`),
     baseFontPt
@@ -439,26 +517,28 @@ function buildHeadingStyle(
   );
   const bold = parseFontWeight(getDeclaration(rules, selectors, 'font-weight', '600'));
   const marginTop = parseSpacingToTwips(
-    getDeclaration(rules, selectors, 'margin-top', level <= 2 ? '24pt' : '12pt'),
+    getMargin(rules, selectors, 'top') || (level <= 2 ? '24pt' : '12pt'),
     baseFontPt
   );
   const marginBottom = parseSpacingToTwips(
-    getDeclaration(rules, selectors, 'margin-bottom', level <= 2 ? '12pt' : '8pt'),
+    getMargin(rules, selectors, 'bottom') || (level <= 2 ? '12pt' : '8pt'),
     baseFontPt
   );
 
   const borderBottom = getDeclaration(rules, selectors, 'border-bottom', '').trim();
+  const hasBorder = borderBottom !== '' && !/^(none|0)\b/i.test(borderBottom);
   const paragraph = {
     spacing: {
       before: marginTop,
       after: marginBottom,
     },
-    keepLines: true,
-    keepNext: true,
+    keepLines: getKeep(rules, selectors, ['break-inside', 'page-break-inside']) ?? true,
+    keepNext: getKeep(rules, selectors, ['break-after', 'page-break-after']) ?? true,
+    outlineLevel: level - 1,
     alignment: parseAlignment(
       getDeclaration(rules, selectors, 'text-align', level === 1 ? 'center' : 'left')
     ),
-    border: borderBottom
+    border: hasBorder
       ? {
           bottom: {
             style: BorderStyle.SINGLE,
@@ -472,21 +552,78 @@ function buildHeadingStyle(
       : undefined,
   };
 
-  const style: IParagraphStyleOptions = {
-    id: `heading${level}Legal`,
-    name: `Heading ${level} Legal`,
-    basedOn: 'Normal',
-    next: 'Normal',
-    quickFormat: true,
-    run: {
-      bold,
-      size: fontSize,
-      color,
-    },
-    paragraph,
-  };
+  return { run: { bold, size: fontSize, color }, paragraph };
+}
 
-  return style;
+/** What a legal header has before its class: the style of its element. */
+interface LegalHeaderBase {
+  bold: boolean;
+  size: number;
+  color: string;
+  before?: number;
+  after?: number;
+  alignment?: (typeof AlignmentType)[keyof typeof AlignmentType];
+  keepNext?: boolean;
+  keepLines?: boolean;
+}
+
+/**
+ * What the class `legal-header-level-N` declares, as formatting over the style of the
+ * element. A property the class does not declare, or declares as the style has it, is left
+ * to the style, as in CSS.
+ */
+function buildLegalHeaderFormat(
+  level: number,
+  rules: RuleMap,
+  baseFontPt: number,
+  colorText: string,
+  base: LegalHeaderBase
+): LegalHeaderFormat {
+  const selectors = [`.legal-header-level-${level}`];
+  const declared = (property: string) => getDeclaration(rules, selectors, property, '').trim();
+  const run: LegalHeaderFormat['run'] = {};
+  const paragraph: LegalHeaderFormat['paragraph'] = {};
+
+  const fontSize = declared('font-size');
+  const size = fontSize ? parseFontSizeToHalfPoints(fontSize, baseFontPt) : base.size;
+  if (size !== base.size) run.size = size;
+  const fontWeight = declared('font-weight');
+  const bold = fontWeight ? parseFontWeight(fontWeight) : base.bold;
+  if (bold !== base.bold) run.bold = bold;
+  const colorCss = declared('color');
+  const color = !colorCss
+    ? base.color
+    : /^(inherit|currentcolor)\b/i.test(colorCss)
+      ? colorText
+      : normalizeColor(colorCss, colorText);
+  if (color !== base.color) run.color = color;
+
+  const top = getMargin(rules, selectors, 'top');
+  const bottom = getMargin(rules, selectors, 'bottom');
+  const before = top ? parseSpacingToTwips(top, baseFontPt) : base.before;
+  const after = bottom ? parseSpacingToTwips(bottom, baseFontPt) : base.after;
+  if (before !== base.before || after !== base.after) {
+    paragraph.spacing = {
+      ...(before !== undefined ? { before } : {}),
+      ...(after !== undefined ? { after } : {}),
+    };
+  }
+  const left = getMargin(rules, selectors, 'left');
+  const indent = left ? parseSpacingToTwips(left, baseFontPt) : 0;
+  if (indent) paragraph.indent = { left: indent };
+  const textAlign = declared('text-align');
+  const alignment = textAlign ? parseAlignment(textAlign) : base.alignment;
+  if (alignment !== base.alignment) paragraph.alignment = alignment;
+  const keepNext = getKeep(rules, selectors, ['break-after', 'page-break-after']);
+  if (keepNext !== undefined && keepNext !== (base.keepNext ?? false)) {
+    paragraph.keepNext = keepNext;
+  }
+  const keepLines = getKeep(rules, selectors, ['break-inside', 'page-break-inside']);
+  if (keepLines !== undefined && keepLines !== (base.keepLines ?? false)) {
+    paragraph.keepLines = keepLines;
+  }
+
+  return { run, paragraph };
 }
 
 function buildHighlightCharacterStyle(
@@ -539,9 +676,23 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     '64748B'
   );
   const colorInverse = normalizeColor('#FFFFFF', 'FFFFFF');
-  const colorLink = normalizeColor(
-    rules.variables.get('--color-link') ?? getDeclaration(rules, ['a'], 'color', '#0891b2'),
-    '0891B2'
+  const linkSelectors = ['a', 'a:link'];
+  const linkCss = getDeclaration(
+    rules,
+    linkSelectors,
+    'color',
+    rules.variables.get('--color-link') ?? BROWSER_LINK
+  );
+  const colorLink = /^(inherit|currentcolor)\b/i.test(linkCss)
+    ? colorText
+    : normalizeColor(linkCss, BROWSER_LINK);
+  const linkUnderline = /\bunderline\b/i.test(
+    getDeclaration(
+      rules,
+      linkSelectors,
+      'text-decoration',
+      getDeclaration(rules, linkSelectors, 'text-decoration-line', 'underline')
+    )
   );
   const tableBorderColor = normalizeColor(
     rules.variables.get('--docx-table-border-color') ??
@@ -588,20 +739,26 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     bodyFontSizePt
   );
 
+  const bodyAlignment = parseAlignment(getDeclaration(rules, ['body'], 'text-align', 'left'));
+
+  const bodyParagraphAlignment = parseAlignment(
+    getDeclaration(rules, ['p'], 'text-align', 'justify')
+  );
+  const bodyParagraphAfter = parseSpacingToTwips(
+    getDeclaration(rules, ['p'], 'margin-bottom', '10pt'),
+    bodyFontSizePt
+  );
   const paragraphStyles: IParagraphStyleOptions[] = [
     {
       id: 'legalBody',
       name: 'Legal Body',
       basedOn: 'Normal',
-      next: 'Legal Body',
+      next: 'legalBody',
       quickFormat: true,
       paragraph: {
-        alignment: parseAlignment(getDeclaration(rules, ['p'], 'text-align', 'justify')),
+        alignment: bodyParagraphAlignment,
         spacing: {
-          after: parseSpacingToTwips(
-            getDeclaration(rules, ['p'], 'margin-bottom', '10pt'),
-            bodyFontSizePt
-          ),
+          after: bodyParagraphAfter,
           line: bodyLineHeight,
           lineRule: LineRuleType.AUTO,
         },
@@ -730,8 +887,10 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     {
       id: 'blockQuote',
       name: 'Block Quote',
-      basedOn: 'Legal Body',
+      basedOn: 'legalBody',
       paragraph: {
+        alignment: bodyAlignment,
+        spacing: { after: 0 },
         indent: {
           left: 720,
         },
@@ -806,8 +965,9 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     {
       id: 'tocContainer',
       name: 'Table Of Contents Container',
-      basedOn: 'Legal Body',
+      basedOn: 'legalBody',
       paragraph: {
+        alignment: bodyAlignment,
         spacing: {
           before: parseSpacingToTwips(
             getDeclaration(rules, ['.table-of-contents'], 'margin-top', '8pt'),
@@ -831,9 +991,6 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
         color: colorText,
       },
     },
-    ...Array.from({ length: 6 }, (_, index) =>
-      buildHeadingStyle(index + 1, rules, bodyFontSizePt, colorPrimary, colorAccent)
-    ),
   ];
 
   const characterStyles: ICharacterStyleOptions[] = [
@@ -905,12 +1062,34 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
     ),
   ];
 
-  const heading1 = paragraphStyles.find(style => style.id === 'heading1Legal');
-  const heading2 = paragraphStyles.find(style => style.id === 'heading2Legal');
-  const heading3 = paragraphStyles.find(style => style.id === 'heading3Legal');
-  const heading4 = paragraphStyles.find(style => style.id === 'heading4Legal');
-  const heading5 = paragraphStyles.find(style => style.id === 'heading5Legal');
-  const heading6 = paragraphStyles.find(style => style.id === 'heading6Legal');
+  const heading = (level: number) =>
+    buildHeadingStyle(level, rules, bodyFontSizePt, colorPrimary, colorAccent);
+
+  const headings = [1, 2, 3, 4, 5, 6].map(heading);
+  // Levels 1 to 6 are headings, and 7 to 9 paragraphs of the body
+  const bodyBase: LegalHeaderBase = {
+    bold: false,
+    size: bodyFontSize,
+    color: colorText,
+    after: bodyParagraphAfter,
+    alignment: bodyParagraphAlignment,
+  };
+  const legalHeaders = Array.from({ length: LEGAL_HEADER_LEVELS + 1 }, (_, level) => {
+    const style = headings[level - 1];
+    const base: LegalHeaderBase = style
+      ? {
+          bold: Boolean(style.run?.bold),
+          size: Number(style.run?.size),
+          color: String(style.run?.color),
+          before: style.paragraph?.spacing?.before,
+          after: style.paragraph?.spacing?.after,
+          alignment: style.paragraph?.alignment,
+          keepNext: style.paragraph?.keepNext,
+          keepLines: style.paragraph?.keepLines,
+        }
+      : bodyBase;
+    return buildLegalHeaderFormat(level, rules, bodyFontSizePt, colorText, base);
+  });
 
   const styles: IStylesOptions = {
     default: {
@@ -925,42 +1104,21 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
             line: bodyLineHeight,
             lineRule: LineRuleType.AUTO,
           },
-          alignment: parseAlignment(getDeclaration(rules, ['body'], 'text-align', 'left')),
+          alignment: bodyAlignment,
         },
       },
       hyperlink: {
         run: {
           color: colorLink,
-          underline: {
-            type: UnderlineType.SINGLE,
-            color: colorLink,
-          },
+          ...(linkUnderline ? { underline: { type: UnderlineType.SINGLE, color: colorLink } } : {}),
         },
       },
-      heading1: {
-        run: heading1?.run,
-        paragraph: heading1?.paragraph,
-      },
-      heading2: {
-        run: heading2?.run,
-        paragraph: heading2?.paragraph,
-      },
-      heading3: {
-        run: heading3?.run,
-        paragraph: heading3?.paragraph,
-      },
-      heading4: {
-        run: heading4?.run,
-        paragraph: heading4?.paragraph,
-      },
-      heading5: {
-        run: heading5?.run,
-        paragraph: heading5?.paragraph,
-      },
-      heading6: {
-        run: heading6?.run,
-        paragraph: heading6?.paragraph,
-      },
+      heading1: headings[0],
+      heading2: headings[1],
+      heading3: headings[2],
+      heading4: headings[3],
+      heading5: headings[4],
+      heading6: headings[5],
       strong: {
         run: {
           bold: true,
@@ -992,13 +1150,17 @@ export function adaptCssToDocxStyles(cssContent: string): DocxStylesPreset {
       importedValue: 'importedValue',
       missingValue: 'missingValue',
       logicHighlight: 'logicHighlight',
+      link: 'Hyperlink',
     },
     colors: {
       primary: colorPrimary,
       text: colorText,
       muted: colorMuted,
       inverse: colorInverse,
+      link: colorLink,
     },
+    linkUnderline,
+    legalHeaders,
     lists: {
       ordered: parseOrderedListStyle(getDeclaration(rules, ['ol'], 'list-style-type', 'decimal')),
       bullet: parseBulletListStyle(getDeclaration(rules, ['ul'], 'list-style-type', 'disc')),

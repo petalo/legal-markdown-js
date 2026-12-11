@@ -7,8 +7,10 @@
  */
 
 import chalk from 'chalk';
-import * as path from 'path';
-import { InteractiveConfig, ProcessingResult } from '../types';
+import * as fs from 'fs';
+import { groupByFormat } from '../../generated-files.js';
+import { InteractiveConfig, PlannedRun, ProcessingResult } from '../types.js';
+import { COMMAND_FLAGS, type ForceCommands } from '../../../core/parsers/force-commands-parser.js';
 
 /**
  * Format the configuration summary for confirmation display
@@ -20,7 +22,7 @@ import { InteractiveConfig, ProcessingResult } from '../types';
  * @param config Complete interactive configuration to summarize
  * @returns Formatted configuration summary string with colors and icons
  */
-export function formatConfigSummary(config: InteractiveConfig): string {
+export function formatConfigSummary(config: InteractiveConfig, plan?: PlannedRun): string {
   const { inputFile, outputFilename, outputFormats, processingOptions, archiveOptions, cssFile } =
     config;
 
@@ -30,7 +32,7 @@ export function formatConfigSummary(config: InteractiveConfig): string {
   summary += `📄 ${chalk.bold('Input file:')} ${inputFile}\n`;
 
   // Output filename
-  summary += `📝 ${chalk.bold('Output filename:')} ${outputFilename}\n`;
+  if (outputFilename) summary += `📝 ${chalk.bold('Output filename:')} ${outputFilename}\n`;
 
   // Output formats
   const formats = [];
@@ -61,15 +63,44 @@ export function formatConfigSummary(config: InteractiveConfig): string {
 
   // Archive options
   if (archiveOptions.enabled) {
-    const archiveDir = archiveOptions.directory || 'default archive directory';
+    const archiveDir = plan?.archiveDir || archiveOptions.directory || 'default archive directory';
     summary += `📦 ${chalk.bold('Source archiving:')} Enabled → ${chalk.cyan(archiveDir)}\n`;
-    summary += `   ${chalk.gray('Smart archiving will determine file handling based on content changes')}\n`;
+    summary += `   ${chalk.gray('The source file will be MOVED there after processing')}\n`;
   } else {
     summary += `📦 ${chalk.bold('Source archiving:')} Disabled\n`;
   }
 
+  if (plan) {
+    if (plan.applied.length > 0) {
+      summary += `📜 ${chalk.bold('From the document:')} ${plan.applied.join(', ')}\n`;
+    }
+    summary += `💾 ${chalk.bold('Files that will be written:')}\n`;
+    for (const file of plan.files) {
+      const exists = fs.existsSync(file) ? ` ${chalk.yellow('(exists, will be overwritten)')}` : '';
+      summary += `   ${chalk.cyan(file)}${exists}\n`;
+    }
+  }
+
   summary += '\n';
   return summary;
+}
+
+/**
+ * Format what a document asks for in its `force_commands`
+ *
+ * @param request - The commands of the document
+ * @returns Formatted list
+ */
+export function formatDocumentRequest({ commands, ignored }: ForceCommands): string {
+  let text = chalk.bold.cyan('\n📋 This document asks for (force_commands):\n\n');
+  // Quoted: a value comes from the document and must not be able to fake the prompt
+  for (const [key, value] of Object.entries(commands)) {
+    const flag = COMMAND_FLAGS[key as keyof typeof COMMAND_FLAGS];
+    text += `   ${flag}${value === true ? '' : ` ${JSON.stringify(value)}`}\n`;
+  }
+  if (ignored.length > 0)
+    text += `   ${chalk.gray(`Not applied: ${JSON.stringify(ignored.join(', '))}`)}\n`;
+  return text;
 }
 
 /**
@@ -96,48 +127,9 @@ export function formatSuccessMessage(
   const hasHighlight = outputFiles.some(file => file.includes('.HIGHLIGHT.'));
 
   if (hasHighlight) {
-    // Group files by extension
-    const grouped = new Map<string, { normal?: string; highlight?: string }>();
-
-    for (const file of outputFiles) {
-      const ext = path.extname(file);
-      const basename = path.basename(file, ext);
-      const isHighlight = basename.includes('.HIGHLIGHT');
-
-      if (isHighlight) {
-        const normalBasename = basename.replace('.HIGHLIGHT', '');
-        const key = `${normalBasename}${ext}`;
-        const existing = grouped.get(key) || {};
-        existing.highlight = file;
-        grouped.set(key, existing);
-      } else {
-        const key = `${basename}${ext}`;
-        const existing = grouped.get(key) || {};
-        existing.normal = file;
-        grouped.set(key, existing);
-      }
-    }
-
-    // Show grouped files by extension
-    const extensions = new Set(
-      Array.from(grouped.keys()).map(key => key.split('.').pop()?.toLowerCase())
-    );
-
-    for (const ext of ['md', 'html', 'pdf', 'docx']) {
-      if (!extensions.has(ext)) continue;
-
-      message += chalk.gray(`\n   ${ext.toUpperCase()}:\n`);
-
-      for (const [key, fileGroup] of grouped) {
-        if (!key.endsWith(`.${ext}`)) continue;
-
-        if (fileGroup.normal) {
-          message += `   ${chalk.cyan(fileGroup.normal)}\n`;
-        }
-        if (fileGroup.highlight) {
-          message += `   ${chalk.cyan(fileGroup.highlight)}\n`;
-        }
-      }
+    for (const group of groupByFormat(outputFiles)) {
+      message += chalk.gray(`\n   ${group.label}:\n`);
+      for (const file of group.files) message += `   ${chalk.cyan(file)}\n`;
     }
   } else {
     // Simple list when no highlight

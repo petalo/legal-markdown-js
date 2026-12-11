@@ -11,10 +11,20 @@
  */
 
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import { glob } from 'glob';
-import { expect } from 'vitest';
-import { processLegalMarkdown } from '../../src/index';
+import { afterAll, expect } from 'vitest';
+import { processLegalMarkdown as processLegalMarkdownImpl } from '../../src/index';
+import type { LegalMarkdownOptions } from '../../src/types';
+
+// Some examples carry force_commands that export metadata. Send those files to a
+// private temp directory so running the suite leaves the working tree untouched.
+const exportDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lmd-examples-'));
+afterAll(() => fs.rmSync(exportDir, { recursive: true, force: true }));
+
+const processLegalMarkdown = (content: string, options: LegalMarkdownOptions = {}) =>
+  processLegalMarkdownImpl(content, { exportPath: exportDir, ...options });
 
 // Import fail function from vitest
 const fail = (message: string) => {
@@ -32,6 +42,11 @@ function getExampleFiles(): string[] {
   );
 }
 
+// templates/ of this example imports from its sibling components/
+const importRoots = [
+  path.resolve(__dirname, '../../examples/imports/frontmatter-merging/components'),
+];
+
 describe('Comprehensive Examples Validation', () => {
   const EXAMPLES_DIR = path.join(__dirname, '../../examples');
   const exampleFiles = getExampleFiles();
@@ -48,7 +63,7 @@ describe('Comprehensive Examples Validation', () => {
         const content = fs.readFileSync(filePath, 'utf8');
         const basePath = path.dirname(filePath);
 
-        const result = await processLegalMarkdown(content, { basePath });
+        const result = await processLegalMarkdown(content, { basePath, importRoots });
         expect(result).toBeDefined();
         expect(result.content).toBeDefined();
         expect(typeof result.content).toBe('string');
@@ -69,7 +84,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Should convert l. to proper numbering (when using legal markdown syntax)
           if (content.match(/^l{1,6}\.\s/m)) {
@@ -94,7 +109,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Check for basic mixin resolution (title, common variables)
           const hasMetadata = content.includes('---') && content.indexOf('---', 1) > 0;
@@ -136,12 +151,12 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
-          // Find internal reference definitions (headers with |key|)
-          const internalDefs = content.match(/^l{1,3}\.\s+.*?\s+\|(\w+)\|$/gm);
+          // Find internal reference definitions (|key| at the start of a title)
+          const internalDefs = content.match(/^l{1,9}\.\s+\|\w+\|\s/gm);
           const definedKeys = internalDefs
-            ? internalDefs.map(def => def.match(/\|(\w+)\|$/)?.[1]).filter(Boolean)
+            ? internalDefs.map(def => def.match(/\|(\w+)\|/)?.[1]).filter(Boolean)
             : [];
 
           if (definedKeys.length > 0) {
@@ -154,8 +169,8 @@ describe('Comprehensive Examples Validation', () => {
               const contentUsages = usagesInContent.length - 1; // -1 for definition
 
               if (contentUsages > 0) {
-                // Should be resolved to Article/Section numbers in content
-                expect(result.content).toMatch(/Article \d+\.|Section \d+\.|\(\d+\)/);
+                // Resolved to what the header prints
+                expect(result.unresolvedFields).not.toContain(`|${key}|`);
               }
             });
           }
@@ -174,7 +189,7 @@ describe('Comprehensive Examples Validation', () => {
         async (relativePath, filePath) => {
           const content = fs.readFileSync(filePath, 'utf8');
           const basePath = path.dirname(filePath);
-          const result = await processLegalMarkdown(content, { basePath });
+          const result = await processLegalMarkdown(content, { basePath, importRoots });
 
           // Should not contain unprocessed optional clause syntax
           expect(result.content).not.toMatch(/\[[^\]]*\]\{[^}]*\}/);
@@ -202,7 +217,7 @@ describe('Comprehensive Examples Validation', () => {
           async (relativePath, filePath) => {
             const content = fs.readFileSync(filePath, 'utf8');
             const basePath = path.dirname(filePath);
-            const result = await processLegalMarkdown(content, { basePath });
+            const result = await processLegalMarkdown(content, { basePath, importRoots });
             expect(result.content.length).toBeGreaterThan(0);
           }
         );
@@ -216,7 +231,7 @@ describe('Comprehensive Examples Validation', () => {
       async (relativePath, filePath) => {
         const content = fs.readFileSync(filePath, 'utf8');
         const basePath = path.dirname(filePath);
-        const result = await processLegalMarkdown(content, { basePath });
+        const result = await processLegalMarkdown(content, { basePath, importRoots });
 
         // Should not contain syntax errors or malformed output
         const allowsUndefined = relativePath.startsWith('imports/frontmatter-merging/');
@@ -240,7 +255,7 @@ describe('Comprehensive Examples Validation', () => {
       async (relativePath, filePath) => {
         const content = fs.readFileSync(filePath, 'utf8');
         const basePath = path.dirname(filePath);
-        const result = await processLegalMarkdown(content, { basePath });
+        const result = await processLegalMarkdown(content, { basePath, importRoots });
 
         // Count approximate content sections (paragraphs/headers)
         const inputSections = content.split(/\n\s*\n/).filter(s => s.trim().length > 0).length;
@@ -264,7 +279,7 @@ describe('Comprehensive Examples Validation', () => {
           const basePath = path.dirname(filePath);
           return {
             file: path.relative(EXAMPLES_DIR, filePath),
-            result: await processLegalMarkdown(content, { basePath }),
+            result: await processLegalMarkdown(content, { basePath, importRoots }),
           };
         })
       );
@@ -292,7 +307,7 @@ describe('Comprehensive Examples Validation', () => {
 level-one: "Article %n."
 ---
 
-l. **Test Section** |test|
+l. |test| **Test Section**
 
 Reference to |test| should work.`;
 
@@ -300,8 +315,7 @@ Reference to |test| should work.`;
       expect(result.content).toContain('Reference to Article 1. should work.');
     });
 
-    test('should handle metadata fallback for cross-references', async () => {
-      // Test metadata fallback (backward compatibility)
+    test('should not replace a reference with metadata', async () => {
       const metadataRefContent = `---
 client_name: "ACME Corp"
 ---
@@ -309,7 +323,7 @@ client_name: "ACME Corp"
 Reference to |client_name| should work.`;
 
       const result = await processLegalMarkdown(metadataRefContent);
-      expect(result.content).toContain('Reference to ACME Corp should work.');
+      expect(result.content).toContain('Reference to |client_name| should work.');
     });
 
     test('should handle mixed syntax correctly', async () => {
@@ -319,13 +333,13 @@ client_name: "ACME Corp"
 level-one: "Article %n."
 ---
 
-l. **Test Section** |test|
+l. |test| **Test Section**
 
-Reference to |test| (internal) and {{client_name}} (mixin) and |client_name| (metadata fallback).`;
+Reference to |test| (internal) and {{client_name}} (mixin) and |client_name| (not a reference).`;
 
       const result = await processLegalMarkdown(mixedContent);
       expect(result.content).toContain(
-        'Reference to Article 1. (internal) and ACME Corp (mixin) and ACME Corp (metadata fallback).'
+        'Reference to Article 1. (internal) and ACME Corp (mixin) and |client_name| (not a reference).'
       );
     });
   });

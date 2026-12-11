@@ -2,8 +2,11 @@ import { cosmiconfig } from 'cosmiconfig';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema';
-import { getRuntimeConfig, setRuntimeConfig } from './runtime';
+import { DEFAULT_CONFIG, LegalMdConfig, validateConfig } from './schema.js';
+import { getRuntimeConfig, setRuntimeConfig } from './runtime.js';
+import { logger } from '../utils/logger.js';
+import { ConfigurationError } from '../errors/index.js';
+import { hasFileSystem } from '../utils/runtime-environment.js';
 
 type ConfigPrimitive = string | number | boolean | null | undefined;
 type PartialDeep<T> = {
@@ -23,6 +26,54 @@ export const SEARCH_PLACES = [
   'legalmd.config.js',
   'legalmd.config.ts',
 ];
+
+/** Places that run code when they are read. */
+const EXECUTABLE_PLACES = ['legalmd.config.js', 'legalmd.config.ts'];
+const DATA_PLACES = SEARCH_PLACES.filter(place => !EXECUTABLE_PLACES.includes(place));
+
+/** A project configuration as found on disk. */
+export interface ProjectConfigFile {
+  filepath: string;
+  config: Record<string, unknown>;
+}
+
+/** The error of a configuration file that cannot be read, with the file and what to do. */
+function unreadable(error: unknown, file?: string): ConfigurationError {
+  const { message, filepath } = error as { message?: string; filepath?: string };
+  const source = filepath ?? file;
+  if (
+    source?.endsWith('.ts') &&
+    /Cannot find (?:package|module) 'typescript'/.test(message ?? '')
+  ) {
+    return new ConfigurationError(
+      `${source} needs the typescript package, which is not installed. Install it next to legal-md (npm install typescript, with -g for a global legal-md), or write the configuration as legalmd.config.js or .legalmdrc.yaml`,
+      { cause: error }
+    );
+  }
+  return new ConfigurationError(
+    `Cannot read the legal-md configuration${source ? ` ${source}` : ''}: ${message ?? String(error)}`,
+    { cause: error }
+  );
+}
+
+/** What a file holds has to be a set of settings. */
+function assertSettings(config: unknown, file: string): void {
+  if (isObject(config)) return;
+  throw new ConfigurationError(
+    `Invalid legal-md configuration: ${file} must hold settings, such as "pdf: { format: Letter }"`
+  );
+}
+
+async function searchIn(dir: string, searchPlaces: string[]): Promise<ProjectConfigFile | null> {
+  let found: Awaited<ReturnType<ReturnType<typeof cosmiconfig>['search']>>;
+  try {
+    found = await cosmiconfig(MODULE_NAME, { searchPlaces }).search(dir);
+  } catch (error) {
+    throw unreadable(error);
+  }
+  if (found) assertSettings(found.config, found.filepath);
+  return found as ProjectConfigFile | null;
+}
 
 let cachedConfig: LegalMdConfig | null = null;
 
@@ -53,7 +104,7 @@ function deepMerge<T>(...objects: Array<Partial<T>>): T {
 /**
  * Apply process.env overrides for developer convenience.
  * Supports: LOG_LEVEL, DEBUG, IMAGES_DIR, STYLES_DIR, DEFAULT_INPUT_DIR,
- * DEFAULT_OUTPUT_DIR, ARCHIVE_DIR, LEGAL_MD_VALIDATION_MODE, LEGAL_MD_PDF_CONNECTOR
+ * DEFAULT_OUTPUT_DIR, ARCHIVE_DIR, LEGAL_MD_PDF_CONNECTOR
  */
 function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfig> {
   if (typeof process === 'undefined' || !process.env) return config;
@@ -79,17 +130,6 @@ function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfi
     overrides.paths = { ...overrides.paths, output: env.DEFAULT_OUTPUT_DIR };
   if (env.ARCHIVE_DIR) overrides.paths = { ...overrides.paths, archive: env.ARCHIVE_DIR };
 
-  // Processing
-  if (
-    env.LEGAL_MD_VALIDATION_MODE &&
-    ['strict', 'permissive', 'auto'].includes(env.LEGAL_MD_VALIDATION_MODE)
-  ) {
-    overrides.processing = {
-      ...overrides.processing,
-      validationMode: env.LEGAL_MD_VALIDATION_MODE as LegalMdConfig['processing']['validationMode'],
-    };
-  }
-
   // PDF
   if (
     env.LEGAL_MD_PDF_CONNECTOR &&
@@ -109,6 +149,69 @@ function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfi
     : config;
 }
 
+/** The parent directories of `start`, up to the home directory or the root. */
+function parentDirs(start: string): string[] {
+  const home = os.homedir();
+  const dirs: string[] = [];
+  let dir = start;
+  while (dir !== home && path.dirname(dir) !== dir) {
+    dir = path.dirname(dir);
+    dirs.push(dir);
+  }
+  return dirs;
+}
+
+/**
+ * Finds the project configuration: in the current directory or, failing that,
+ * in the nearest parent that has one, up to the home directory.
+ *
+ * Configuration files that are code (`legalmd.config.js`/`.ts`) only count in
+ * the current directory: being somewhere below a file is not a reason to run it.
+ *
+ * @throws {ConfigurationError} When a configuration file cannot be read
+ */
+export async function findProjectConfig(): Promise<ProjectConfigFile | null> {
+  const cwd = process.cwd();
+  const here = await searchIn(cwd, SEARCH_PLACES);
+  if (here) return here;
+
+  for (const dir of parentDirs(cwd)) {
+    const found = await searchIn(dir, DATA_PLACES);
+    if (found) return found;
+
+    const code = EXECUTABLE_PLACES.map(place => path.join(dir, place)).find(f => fs.existsSync(f));
+    if (code) {
+      logger.warn(
+        `Ignored ${code}: a configuration that runs code is only read from its directory`
+      );
+      return null;
+    }
+  }
+  return null;
+}
+
+/**
+ * Relative paths in a configuration found in a parent directory are relative to
+ * that file. `.` keeps meaning the current directory, as in the defaults;
+ * `paths.imports` has no such default and is always relative to the file.
+ */
+function rebasePaths(config: PartialDeep<LegalMdConfig>, dir: string): PartialDeep<LegalMdConfig> {
+  if (!isObject(config.paths) || dir === process.cwd()) return config;
+
+  const paths = Object.fromEntries(
+    Object.entries(config.paths).map(([key, value]: [string, unknown]) => {
+      if (typeof value === 'string' && path.resolve(dir, value) !== dir) {
+        return [key, path.resolve(dir, value)];
+      }
+      if (Array.isArray(value)) {
+        return [key, value.map(v => (typeof v === 'string' ? path.resolve(dir, v) : v))];
+      }
+      return [key, value];
+    })
+  );
+  return { ...config, paths };
+}
+
 /**
  * Load and cache Legal Markdown configuration.
  *
@@ -116,13 +219,13 @@ function applyEnvOverrides(config: Partial<LegalMdConfig>): Partial<LegalMdConfi
  * then validates and caches the merged result.
  *
  * @returns Promise resolving to validated runtime configuration.
- * @throws {Error} When discovered configuration fails schema validation.
+ * @throws {ConfigurationError} When a configuration file cannot be read or holds an invalid value.
  * @example
  * ```ts
  * import { loadConfig } from './config';
  *
  * const config = await loadConfig();
- * console.log(config.processing.validationMode);
+ * console.log(config.processing.locale);
  * ```
  */
 export async function loadConfig(): Promise<LegalMdConfig> {
@@ -130,13 +233,9 @@ export async function loadConfig(): Promise<LegalMdConfig> {
     return cachedConfig;
   }
 
-  if (typeof process === 'undefined' || !process.versions?.node) {
+  if (!hasFileSystem()) {
     return getRuntimeConfig();
   }
-
-  const explorer = cosmiconfig(MODULE_NAME, {
-    searchPlaces: SEARCH_PLACES,
-  });
 
   const globalConfigPath = path.join(os.homedir(), '.config', 'legal-md', 'config.yaml');
 
@@ -144,12 +243,23 @@ export async function loadConfig(): Promise<LegalMdConfig> {
   let projectConfig: PartialDeep<LegalMdConfig> = {};
 
   if (fs.existsSync(globalConfigPath)) {
-    const globalResult = await explorer.load(globalConfigPath);
-    globalConfig = (globalResult?.config ?? {}) as PartialDeep<LegalMdConfig>;
+    let loaded: unknown;
+    try {
+      loaded = (await cosmiconfig(MODULE_NAME).load(globalConfigPath))?.config ?? {};
+    } catch (error) {
+      throw unreadable(error, globalConfigPath);
+    }
+    assertSettings(loaded, globalConfigPath);
+    globalConfig = loaded as PartialDeep<LegalMdConfig>;
   }
 
-  const projectResult = await explorer.search(process.cwd());
-  projectConfig = (projectResult?.config ?? {}) as PartialDeep<LegalMdConfig>;
+  const projectFile = await findProjectConfig();
+  if (projectFile) {
+    projectConfig = rebasePaths(
+      projectFile.config as PartialDeep<LegalMdConfig>,
+      path.dirname(projectFile.filepath)
+    );
+  }
 
   // DEFAULT_CONFIG is ReadonlyDeep; globalConfig/projectConfig are PartialDeep.
   // Both are structurally compatible with Partial<LegalMdConfig> but TypeScript
@@ -201,5 +311,5 @@ export function clearConfigCache(): void {
   setRuntimeConfig(DEFAULT_CONFIG);
 }
 
-export type { LegalMdConfig } from './schema';
-export { DEFAULT_CONFIG, validateConfig } from './schema';
+export type { LegalMdConfig } from './schema.js';
+export { DEFAULT_CONFIG, validateConfig } from './schema.js';

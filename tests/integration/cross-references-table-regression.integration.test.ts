@@ -72,7 +72,7 @@ products:
     const doc = `---
 level-1: "Article %n."
 ---
-# Payment Terms |payment|
+l. |payment| Payment Terms
 
 See |payment| for details.
 `;

@@ -85,29 +85,35 @@ async function checkPuppeteer() {
   async function launchWithOptions(puppeteer, executablePath) {
     return puppeteer.launch({
       headless: true,
-      executablePath: executablePath || undefined,
+      executablePath,
       args: ['--no-sandbox', '--disable-setuid-sandbox'],
     });
   }
 
   let puppeteer;
+  let downloadedChrome;
   try {
-    puppeteer = require('puppeteer');
+    puppeteer = require('puppeteer-core');
+    downloadedChrome = require('@puppeteer/browsers').computeExecutablePath({
+      browser: 'chrome',
+      buildId: require('puppeteer-core/internal/revisions.js').PUPPETEER_REVISIONS.chrome,
+      cacheDir: process.env.PUPPETEER_CACHE_DIR,
+    });
   } catch (error) {
     return {
       ok: false,
-      message: `puppeteer package missing: ${error && error.message ? error.message : String(error)}`,
+      message: `puppeteer-core package missing: ${error && error.message ? error.message : String(error)}`,
     };
   }
 
   let browser = null;
   try {
     try {
-      browser = await launchWithOptions(puppeteer, null);
+      browser = await launchWithOptions(puppeteer, downloadedChrome);
     } catch {
       const systemChrome = detectChromeExecutable();
       if (!systemChrome) {
-        throw new Error('No system Chrome/Chromium executable found and bundled browser is missing.');
+        throw new Error('No system Chrome/Chromium executable found and the one of install-browser is missing.');
       }
       browser = await launchWithOptions(puppeteer, systemChrome);
     }

@@ -94,7 +94,7 @@ l. Header with [inline link](https://example.com)`;
 
       expect(result.content).toContain('[Link text](https://example.com)');
       expect(result.content).toContain('![Alt text](image.png)');
-      expect(result.content).toContain('# Article 1. Header with inline link');
+      expect(result.content).toContain('# Article 1. Header with [inline link](https://example.com)');
     });
   });
 
@@ -140,7 +140,7 @@ ll. Subsection with symbols: @#$%^&*()`;
 
       expect(result.content).toContain('àáâãäåæçèéêë');
       expect(result.content).toContain('Article 1. Section with special chars: ñóôõöø');
-      expect(result.content).toContain('Section 1. Subsection with symbols: @#$%^&*()');
+      expect(result.content).toContain('Section 1. Subsection with symbols: @#$%^&\\*()');
     });
 
     it('should handle ASCII with line breaks and spacing', async () => {
@@ -220,16 +220,14 @@ l. Text file header`;
       const result = await processLegalMarkdown('');
 
       expect(result.content).toBe('');
-      expect(result.metadata).toHaveProperty("_cross_references");
-      expect(result.metadata).toHaveProperty("_field_mappings");
+      expect(result.metadata).toEqual({});
     });
 
     it('should handle files with only whitespace', async () => {
       const result = await processLegalMarkdown('   \n\n  \t  \n  ');
 
       expect(result.content.trim()).toBe('');
-      expect(result.metadata).toHaveProperty("_cross_references");
-      expect(result.metadata).toHaveProperty("_field_mappings");
+      expect(result.metadata).toEqual({});
     });
 
     it('should handle files without YAML front matter', async () => {
@@ -242,8 +240,7 @@ ll. Subsection`;
 
       expect(result.content).toContain('# Regular Document');
       expect(result.content).toContain('Article 1. Header without YAML');
-      expect(result.metadata).toHaveProperty("_cross_references");
-      expect(result.metadata).toHaveProperty("_field_mappings");
+      expect(result.metadata).toEqual({});
     });
   });
 });

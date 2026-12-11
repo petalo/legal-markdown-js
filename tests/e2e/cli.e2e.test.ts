@@ -106,7 +106,7 @@ Content for stdout.`;
         await execAsync(`node ${cliPath} "${nonexistentPath}"`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
-        expect(error.code).toBe(1);
+        expect(error.code).toBe(3);
         expect(error.stderr).toContain('File not found:');
       }
     });
@@ -186,8 +186,8 @@ Regular content should remain unchanged.`;
     });
   });
 
-  describe('--headers flag to process only headers', () => {
-    it('should process only headers when headers flag is used', async () => {
+  describe('--headers flag to fill in the header patterns', () => {
+    it('should write the source with its front matter filled in, unprocessed', async () => {
       const inputContent = `---
 title: Headers Only Test
 level-1: "Article %n."
@@ -208,9 +208,10 @@ ll. This subheader should be processed
       await execAsync(`node ${cliPath} --headers --no-mixins "${inputPath}" "${outputPath}"`);
 
       const outputContent = fs.readFileSync(outputPath, 'utf8');
-      expect(outputContent).toContain('Article 1. This header should be processed');
-      expect(outputContent).toContain('  Section 1. This subheader should be processed');
-      expect(outputContent).toContain('should not be processed.');
+      expect(outputContent).toContain('# Structured Headers');
+      expect(outputContent).toContain('level-1: "Article %n."');
+      expect(outputContent).toContain('l. This header should be processed');
+      expect(outputContent).toContain('[Optional clause]{condition} should not be processed.');
       expect(outputContent).toContain('|reference|');
     });
   });
@@ -338,7 +339,7 @@ level-1: "Article %n."
 
 l. Main Section
 [Optional content]{condition}
-Reference: |reference_value|`;
+Reference: {{reference_value}}`;
 
       const inputPath = path.join(testDir, 'complex.md');
       const outputPath = path.join(testDir, 'complex-output.md');
@@ -436,7 +437,7 @@ Cross reference: |client|
         await execAsync(`node ${cliPath}`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
-        expect(error.code).toBe(1);
+        expect(error.code).toBe(2);
         expect(error.stderr).toContain('Input file is required');
       }
     });
@@ -448,7 +449,7 @@ Cross reference: |client|
         await execAsync(`node ${cliPath} "${invalidPath}"`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
-        expect(error.code).toBe(1);
+        expect(error.code).toBe(3);
         expect(error.stderr).toContain('File not found:');
       }
     });
@@ -466,12 +467,12 @@ Content with invalid YAML.`;
       fs.writeFileSync(inputPath, inputContent);
 
       try {
-        await execAsync(`node ${cliPath} --throwOnYamlError "${inputPath}" "${outputPath}"`);
+        await execAsync(`node ${cliPath} "${inputPath}" "${outputPath}"`);
         throw new Error('Should have thrown an error');
       } catch (error: any) {
         // Check if the command failed (error.code is the exit code)
-        expect(error.code || error.exitCode).toBe(1);
-        expect(error.stderr || error.message).toContain('Error');
+        expect(error.code || error.exitCode).toBe(5);
+        expect(error.stderr).toContain('[error] YAML_PARSING_ERROR');
       }
     });
   });

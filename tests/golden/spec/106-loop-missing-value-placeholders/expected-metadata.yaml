@@ -1,0 +1,12 @@
+company: \[Acme Corp\]
+insurance:
+  lessee_requirements:
+    - ''
+    - ''
+    - ''
+    - Workers' compensation insurance
+other_party: '[Other Party]'
+services:
+  - Integration testing
+  - ''
+  - Quality assurance

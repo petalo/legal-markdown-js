@@ -1,0 +1,4 @@
+level-four: (%r)
+level-one: Article %R.
+level-three: (%a)
+level-two: Section %A.

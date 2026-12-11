@@ -7,9 +7,10 @@
  *
  * Processing Flow:
  * - Phase 1: Context building (YAML parsing, metadata merging) - done in context-builder.ts
- * - Phase 2: String transformations (field normalization, clauses, loops) - done in string-transformations.ts
+ * - Assembly: line endings, frontmatter and imports become one text - done in assemble-document.ts
+ * - Phase 2: String transformations (literal text, clauses, templates) - done in string-transformations.ts
  * - Phase 3: AST processing (THIS MODULE - remark plugins)
- * - Phase 4: Format generation (HTML, PDF) - done in format-generator.ts
+ * - Phase 4: Format generation (HTML, PDF) from the tree - done in format-generator.ts
  *
  * Features:
  * - Complete remark pipeline with all Legal Markdown plugins
@@ -21,7 +22,7 @@
  *
  * @example
  * ```typescript
- * import { processLegalMarkdownWithRemark } from './legal-markdown-processor';
+ * import { processLegalMarkdownWithRemark } from './legal-markdown-processor.js';
  *
  * const result = await processLegalMarkdownWithRemark(content, {
  *   basePath: './documents',
@@ -39,248 +40,49 @@
  * @module
  */
 
+import { withDocumentDates } from '../../core/dates/calendar-date.js';
 import { unified } from 'unified';
 import remarkParse from 'remark-parse';
-import remarkGfm from 'remark-gfm';
-import remarkStringify from 'remark-stringify';
 import type { Root } from 'mdast';
-import type { Unsafe } from 'mdast-util-to-markdown';
 import {
   remarkCrossReferences,
-  remarkTemplateFields,
+  remarkHeaderNumbers,
   remarkHeaders,
-  remarkMixins,
-  remarkImports,
   remarkLegalHeadersParser,
-  remarkDates,
   remarkSignatureLines,
-} from '../../plugins/remark/index';
-import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator';
-import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry';
-import { fieldTracker, FieldStatus } from '../tracking/field-tracker';
-import { flattenObject } from '../../core/utils/object-flattener';
-import { parseYamlFrontMatter } from '../../core/parsers/yaml-parser';
-import { exportMetadata } from '../../core/exporters/metadata-exporter';
-import type { MarkdownString } from '../../types/content-formats';
-import { asMarkdown } from '../../types/content-formats';
-import type { YamlValue } from '../../types';
-import { applyStringTransformations } from '../../core/pipeline/string-transformations';
-import { detectSyntaxType } from '../template-loops';
-import { parseForceCommands, applyForceCommands } from '../../core/parsers/force-commands-parser';
-import { logger } from '../../utils/logger';
-
-/**
- * Unsafe patterns for markdown serialization, excluding underscore patterns.
- *
- * Based on mdast-util-to-markdown@2.1.2 default unsafe patterns, with
- * underscore patterns removed since we use asterisks for emphasis/strong.
- *
- * Why hardcoded instead of imported:
- * - The lib/unsafe.js file is not exported in package.json exports
- * - Dynamic import would fail in ESM environments
- * - These patterns are stable across mdast-util-to-markdown versions
- *
- * According to CommonMark spec 0.31.2, underscores between alphanumeric
- * characters or between other underscores cannot create emphasis (they are
- * both left-flanking AND right-flanking), so they don't need to be escaped.
- *
- * Source: https://github.com/syntax-tree/mdast-util-to-markdown/blob/2.1.2/lib/unsafe.js
- * Last reviewed: 2025-01-02 (mdast-util-to-markdown@2.1.2)
- *
- * Excluded patterns:
- * - {atBreak: true, character: '_'}
- * - {character: '_', inConstruct: 'phrasing', notInConstruct: ['autolink', 'destinationLiteral', ...]}
- */
-const unsafeWithoutUnderscores: Array<Unsafe> = [
-  { character: '\t', after: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: '\t', before: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: '\t', inConstruct: ['codeFencedLangGraveAccent', 'codeFencedLangTilde'] },
-  {
-    character: '\r',
-    inConstruct: [
-      'codeFencedLangGraveAccent',
-      'codeFencedLangTilde',
-      'codeFencedMetaGraveAccent',
-      'codeFencedMetaTilde',
-      'destinationLiteral',
-      'headingAtx',
-    ],
-  },
-  {
-    character: '\n',
-    inConstruct: [
-      'codeFencedLangGraveAccent',
-      'codeFencedLangTilde',
-      'codeFencedMetaGraveAccent',
-      'codeFencedMetaTilde',
-      'destinationLiteral',
-      'headingAtx',
-    ],
-  },
-  { character: ' ', after: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: ' ', before: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: ' ', inConstruct: ['codeFencedLangGraveAccent', 'codeFencedLangTilde'] },
-  {
-    character: '!',
-    after: '\\[',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { character: '"', inConstruct: 'titleQuote' },
-  { atBreak: true, character: '#' },
-  { character: '#', inConstruct: 'headingAtx', after: '(?:[\r\n]|$)' },
-  { character: '&', after: '[#A-Za-z]', inConstruct: 'phrasing' },
-  { character: "'", inConstruct: 'titleApostrophe' },
-  { character: '(', inConstruct: 'destinationRaw' },
-  {
-    before: '\\]',
-    character: '(',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { atBreak: true, before: '\\d+', character: ')' },
-  { character: ')', inConstruct: 'destinationRaw' },
-  { atBreak: true, character: '*', after: '(?:[ \t\r\n*])' },
-  {
-    character: '*',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { atBreak: true, character: '+', after: '(?:[ \t\r\n])' },
-  { atBreak: true, character: '-', after: '(?:[ \t\r\n-])' },
-  { atBreak: true, before: '\\d+', character: '.', after: '(?:[ \t\r\n]|$)' },
-  { atBreak: true, character: '<', after: '[!/?A-Za-z]' },
-  {
-    character: '<',
-    after: '[!/?A-Za-z]',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { character: '<', inConstruct: 'destinationLiteral' },
-  { atBreak: true, character: '=' },
-  { atBreak: true, character: '>' },
-  { character: '>', inConstruct: 'destinationLiteral' },
-  { atBreak: true, character: '[' },
-  {
-    character: '[',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { character: '[', inConstruct: ['label', 'reference'] },
-  { character: '\\', after: '[\\r\\n]', inConstruct: 'phrasing' },
-  { character: ']', inConstruct: ['label', 'reference'] },
-  // NOTE: Underscore patterns are intentionally excluded here
-  // Original patterns were:
-  // {atBreak: true, character: '_'},
-  // {character: '_', inConstruct: 'phrasing', notInConstruct: fullPhrasingSpans},
-  { atBreak: true, character: '`' },
-  { character: '`', inConstruct: ['codeFencedLangGraveAccent', 'codeFencedMetaGraveAccent'] },
-  {
-    character: '`',
-    inConstruct: 'phrasing',
-    notInConstruct: [
-      'autolink',
-      'destinationLiteral',
-      'destinationRaw',
-      'reference',
-      'titleQuote',
-      'titleApostrophe',
-    ],
-  },
-  { atBreak: true, character: '~' },
-];
-
-/**
- * Pre-process content to escape underscores inside {{}} to prevent
- * markdown parser from interpreting them as italic delimiters
- *
- * **Problem**: Field names with underscores like `{{counterparty.legal_name}}`
- * would be parsed by remark as `{{counterparty.legal*name}}` because markdown
- * treats `_text_` as emphasis (converted to `*text*` during parsing).
- *
- * **Solution**: Escape underscores to `\_` before markdown parsing. The escaped
- * underscores are later unescaped in:
- * - `remarkTemplateFields` (src/plugins/remark/template-fields.ts)
- * - `parseMarkdownInlineFormatting` (src/plugins/remark/legal-headers-parser.ts)
- *
- * @see https://github.com/petalo/legal-markdown-js/issues/139
- * @see src/plugins/remark/template-fields.ts - Unescapes underscores during field extraction
- * @see src/plugins/remark/legal-headers-parser.ts - Excludes template fields from emphasis parsing
- *
- * @param content - Raw markdown content
- * @returns Content with underscores escaped for legacy syntax, unchanged for Handlebars
- *
- * @example
- * ```typescript
- * // Legacy syntax - escapes underscores
- * escapeTemplateUnderscores('{{legal_name}}') // => '{{legal\_name}}'
- *
- * // Handlebars syntax - no escaping needed
- * escapeTemplateUnderscores('{{titleCase section_name}}') // => '{{titleCase section_name}}'
- * escapeTemplateUnderscores('{{#if test}}')  // => '{{#if test}}' (unchanged)
- * ```
- */
-function escapeTemplateUnderscores(content: string): string {
-  const syntaxType = detectSyntaxType(content);
-
-  if (syntaxType === 'handlebars' || syntaxType === 'mixed') {
-    return content;
-  }
-
-  return content.replace(/\{\{([^}]+)\}\}/g, (match, inner) => {
-    const trimmed = inner.trim();
-
-    // Don't escape loop/conditional markers - these are processed by processTemplateLoops
-    // and should not have their syntax modified
-    if (
-      trimmed.startsWith('#') || // {{#if}}, {{#each}}, etc.
-      trimmed.startsWith('/') || // {{/if}}, {{/each}}, etc.
-      trimmed === 'else' // {{else}}
-    ) {
-      return match;
-    }
-
-    // Escape underscores to prevent markdown parser from interpreting them as
-    // italic delimiters. These will be unescaped during template field expansion.
-    const escaped = inner.replace(/_/g, '\\_');
-    return `{{${escaped}}}`;
-  });
-}
+  remarkValues,
+} from '../../plugins/remark/index.js';
+import remarkSpanBoundaries from '../../plugins/remark/span-boundaries.js';
+import { getUnresolved } from '../../plugins/remark/diagnostics.js';
+import { PluginOrderValidator } from '../../plugins/remark/plugin-order-validator.js';
+import { GLOBAL_PLUGIN_REGISTRY } from '../../plugins/remark/plugin-metadata-registry.js';
+import { FieldTracker, FieldStatus, type TrackedField } from '../tracking/field-tracker.js';
+import { flattenObject } from '../../core/utils/object-flattener.js';
+import {
+  assembleDocument,
+  locateLine,
+  type SourceMap,
+} from '../../core/imports/assemble-document.js';
+import { mergeSequentially } from '../../core/utils/frontmatter-merger.js';
+import type { DocumentSource } from '../../utils/path-confinement.js';
+import { readsKey } from '../template-scopes.js';
+import { exportMetadata } from '../../core/exporters/metadata-exporter.js';
+import type { MarkdownString } from '../../types/content-formats.js';
+import { asMarkdown } from '../../types/content-formats.js';
+import type { ExportFormat, YamlValue } from '../../types.js';
+import { applyStringTransformations } from '../../core/pipeline/string-transformations.js';
+import { stringifyMarkdown } from '../../core/pipeline/markdown-options.js';
+import { legalMarkdownSyntax, parseMarkdown } from '../../core/pipeline/markdown-syntax.js';
+import type { LiteralText } from '../../core/pipeline/literal-text.js';
+import type { BoundaryAt, ValueTable } from '../../core/pipeline/value-table.js';
+import {
+  describeIgnoredCommands,
+  readForceCommands,
+} from '../../core/parsers/force-commands-parser.js';
+import { resolveOptions } from '../../core/options/resolve-options.js';
+import { logger } from '../../utils/logger.js';
+import { documentLocaleWarning } from '../../utils/locale.js';
+import { LegalMarkdownError, ProcessingError, YamlParsingError } from '../../errors/index.js';
 
 /**
  * Configuration options for the Legal Markdown processor
@@ -290,14 +92,29 @@ export interface LegalMarkdownProcessorOptions {
   /** Base path for resolving relative imports */
   basePath?: string;
 
+  /** Directories outside `basePath` the document may also reach (`paths.imports`) */
+  importRoots?: readonly string[];
+
+  /** The document, to name file and line when a path is rejected. Default: the content */
+  source?: DocumentSource;
+
+  /** Apply the `force_commands` of the document. Default: they are ignored */
+  honorForceCommands?: boolean;
+
   /** Enable field tracking and highlighting */
   enableFieldTracking?: boolean;
 
-  /** Use AST-first field tracking pipeline */
+  /** Whether the Markdown has the tracking spans too. Default: with `enableFieldTracking`, yes */
+  enableFieldTrackingInMarkdown?: boolean;
+
+  /** With field tracking, let the branches be marked. Default: `true` */
   astFieldTracking?: boolean;
 
-  /** Highlight winner branch content for conditional blocks */
+  /** With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true` */
   logicBranchHighlighting?: boolean;
+
+  /** Treat a value such as `[To be defined]` as still pending: the field is unresolved */
+  bracketedAsPending?: boolean;
 
   /** Enable debug logging */
   debug?: boolean;
@@ -308,16 +125,13 @@ export interface LegalMarkdownProcessorOptions {
   /** Additional metadata to merge with document metadata */
   additionalMetadata?: Record<string, YamlValue>;
 
-  /** Custom field patterns for field tracking */
-  fieldPatterns?: string[];
-
   /** Disable specific processing steps */
   disableCrossReferences?: boolean;
   disableFieldTracking?: boolean;
 
   /** Metadata export options */
   exportMetadata?: boolean;
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
   exportPath?: string;
 
   /** Processing flags (for compatibility with legacy processor) */
@@ -329,15 +143,11 @@ export interface LegalMarkdownProcessorOptions {
   noMixins?: boolean;
   noReset?: boolean;
   noIndent?: boolean;
-  throwOnYamlError?: boolean;
 
   /** Whether to add HTML comments showing import boundaries in output */
   importTracing?: boolean;
 
-  /** Whether to validate type compatibility during frontmatter merging */
-  validateImportTypes?: boolean;
-
-  /** Whether to log detailed frontmatter merge operations */
+  /** Whether to log what the frontmatter merge drops, adds and keeps */
   logImportOperations?: boolean;
 
   /** Disable automatic frontmatter merging from imported files */
@@ -355,8 +165,11 @@ export interface LegalMarkdownProcessorResult {
   /** Extracted and processed metadata */
   metadata: Record<string, YamlValue>;
 
-  /** Cached AST for Phase 3 format generation (optional) */
-  ast?: Root;
+  /** Where each line of the assembled document (imports resolved) comes from */
+  sourceMap: SourceMap;
+
+  /** The document as a tree: what the HTML, PDF and DOCX outputs are made from */
+  ast: Root;
 
   /** Array of exported metadata files */
   exportedFiles?: string[];
@@ -365,7 +178,7 @@ export interface LegalMarkdownProcessorResult {
   fieldReport?: {
     totalFields: number;
     uniqueFields: number;
-    fields: Map<string, import('../../extensions/tracking/field-tracker').TrackedField>;
+    fields: Map<string, TrackedField>;
   };
 
   /** Processing statistics and debugging info */
@@ -376,25 +189,63 @@ export interface LegalMarkdownProcessorResult {
     fieldsTracked: number;
   };
 
-  /** Any warnings or non-fatal errors encountered */
+  /**
+   * Non-fatal problems, in order: options that `force_commands` replaces (with
+   * `honorForceCommands`), an unknown `locale`, optional clauses that may not be what they
+   * seem, what the plugins reported, then one entry per unresolved field. Fatal problems are thrown instead.
+   */
   warnings: string[];
+
+  /** Fields (`a.b`), helper calls (`upper a.b`) and cross-references (`|key|`) that stay literal */
+  unresolvedFields: string[];
 }
 
-function resolveTrackingOptions(options: {
-  enableFieldTracking?: boolean;
-  astFieldTracking?: boolean;
-  logicBranchHighlighting?: boolean;
-}): { astFieldTracking: boolean; logicBranchHighlighting: boolean } {
-  const trackingEnabled = options.enableFieldTracking ?? false;
-  const explicitAst = options.astFieldTracking;
-  const explicitLogic = options.logicBranchHighlighting;
-  const astFieldTracking = explicitAst ?? (explicitLogic === true ? true : trackingEnabled);
-  const logicBranchHighlighting = explicitLogic ?? astFieldTracking;
+/** Whether the branches of the conditions are marked: they are, unless an option says no. */
+function marksBranches({
+  astFieldTracking = true,
+  logicBranchHighlighting = true,
+}: LegalMarkdownProcessorOptions): boolean {
+  return astFieldTracking && logicBranchHighlighting;
+}
 
-  return {
-    astFieldTracking,
-    logicBranchHighlighting,
-  };
+/**
+ * The report of the tracked fields, with the keys of the front matter that are not printed:
+ * the ones that only decide something, and the ones that the document never reads.
+ */
+function reportFields(
+  fields: Map<string, TrackedField>,
+  metadata: Record<string, YamlValue>,
+  totalFields: number,
+  reads: string[][] = []
+): NonNullable<LegalMarkdownProcessorResult['fieldReport']> {
+  for (const [key, value] of Object.entries(flattenObject(metadata))) {
+    if (!key.startsWith('_') && !fields.has(key)) {
+      const hasLogic = reads.some(path => readsKey(path, key, Array.isArray(value)));
+      fields.set(key, {
+        name: key,
+        status: hasLogic ? FieldStatus.LOGIC : FieldStatus.DECLARED,
+        value: value as YamlValue,
+        hasLogic,
+      });
+    }
+  }
+  return { totalFields, uniqueFields: fields.size, fields };
+}
+
+/** What the steps of one document share. */
+interface DocumentState {
+  literals: LiteralText;
+  values: ValueTable;
+  boundaries: BoundaryAt[];
+  tracker: FieldTracker;
+  /** Names the origin of a line of the assembled document */
+  locate: (line: number) => string;
+  /** The text of a line of the assembled document */
+  lineText: (line: number) => string | undefined;
+  /** How many reference keys are defined */
+  crossReferences: number;
+  /** The tree that the Markdown is written from, once the plugins have run */
+  tree?: Root;
 }
 
 /**
@@ -405,18 +256,18 @@ function resolveTrackingOptions(options: {
  * proper processing dependencies:
  *
  * **CRITICAL PLUGIN ORDER:**
- * 1. Imports - MUST be first to load all content before any transformation
- * 2. Legal Headers Parser - MUST be after imports to convert headers in imported files
- * 3. Mixins - Content expansion before other processing
- * 4. Clauses - Conditional content
- * 5. Template fields - Field processing and tracking
- * 6. Cross-references - Reference resolution
- * 7. Headers - Final structure processing and numbering
+ * 1. Legal Headers Parser - recognises `l.`, `ll.`, etc.
+ * 2. Header numbers - The numbering of every legal header, in `data.legalHeader.prefix`
+ * 3. Signature lines
+ * 4. Cross-references - Reference resolution
+ * 5. Headers - Writes the numbering
+ * 6. The masked code and escapes, and then the printed values, in place of their markers
+ *
+ * The template has already run: the tree has no `{{fields}}`, except with `noMixins`.
+ * Imports are not here: the document is assembled before any template runs.
  *
  * **WARNING:** Changing this order can break functionality:
- * - If Legal Headers Parser runs before Imports, headers in imported files won't be converted
- * - If Cross-references runs before Headers, section numbering won't be available
- * - If Mixins runs before Imports, variable expansion won't work for imported content
+ * - If Cross-references runs before Header numbers, the numbering is not available
  *
  * @param metadata - Document metadata from YAML frontmatter and additional sources
  * @param options - Configuration options for processing
@@ -425,143 +276,78 @@ function resolveTrackingOptions(options: {
  */
 function createLegalMarkdownProcessor(
   metadata: Record<string, YamlValue>,
-  options: LegalMarkdownProcessorOptions
+  options: LegalMarkdownProcessorOptions,
+  document: DocumentState
 ) {
-  const trackingOptions = resolveTrackingOptions(options);
-  const processor = unified().use(remarkParse).use(remarkGfm);
+  const { literals, values, tracker, locate, lineText } = document;
+  const processor = unified()
+    .use(remarkParse)
+    .use(legalMarkdownSyntax)
+    .use(remarkSpanBoundaries, { boundaries: document.boundaries });
 
   // Track plugin names for order validation
   const pluginOrder: string[] = [];
 
-  // Step 1: Add imports plugin FIRST - must load all content before any transformation
-  // This ensures that imported files are loaded before any other processing
-  if (!options.noImports) {
-    processor.use(remarkImports, {
-      basePath: options.basePath || '.',
-      mergeMetadata: true,
-      debug: options.debug,
-      maxDepth: 10,
-      timeoutMs: 30000,
-      filterReserved: true,
-      validateTypes: options.validateImportTypes ?? true,
-      logImportOperations: options.logImportOperations ?? options.debug,
-      importTracing: options.importTracing,
-    });
-  }
-
-  // Step 2: Add legal headers parser AFTER imports to convert l., ll., etc. to proper headers
-  // This ensures headers in imported files are also converted
-  // WARNING: Do not move this before imports or headers in imported files won't be processed
+  // Convert l., ll., etc. to proper headers, the ones of imported files included
   // NOTE: Optional clauses are processed in Phase 2 (string transformations) before AST parsing
   if (!options.noHeaders) {
-    processor.use(remarkLegalHeadersParser, {
-      debug: options.debug,
-    });
-  }
-
-  // Add mixins plugin (should be processed early for content expansion)
-  if (!options.noMixins) {
-    processor.use(remarkMixins, {
-      metadata,
-      basePath: options.basePath || '.',
-      debug: options.debug,
-      maxDepth: 5,
-    });
-  }
-
-  // Skip loop processing plugins since we pre-process loops
-  // Consolidation and loop processing now happen before remark parsing
-
-  // Add dates plugin (processes @today tokens with arithmetic and formatting)
-  processor.use(remarkDates, {
-    metadata,
-    debug: options.debug,
-    enableFieldTracking: options.enableFieldTracking,
-  });
-
-  // Add signature lines plugin (wraps long underscore sequences with CSS class)
-  processor.use(remarkSignatureLines, {
-    minUnderscores: 10,
-    addCssClass: true,
-    cssClassName: 'signature-line',
-    debug: options.debug,
-  });
-
-  // Add template fields plugin (processes {{field}} patterns)
-  processor.use(remarkTemplateFields, {
-    metadata,
-    fieldPatterns: options.fieldPatterns,
-    enableFieldTracking: options.enableFieldTracking,
-    astFieldTracking: trackingOptions.astFieldTracking,
-    logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
-    debug: options.debug,
-  });
-
-  // Add cross-references plugin BEFORE headers (needs to extract |key| patterns before headers removes them)
-  if (!options.disableCrossReferences && !options.noReferences) {
-    processor.use(remarkCrossReferences, {
-      metadata,
-      enableFieldTracking: options.enableFieldTracking,
-      debug: options.debug,
-    });
-  }
-
-  // Add headers plugin AFTER cross-references (processes headers after cross-reference extraction)
-  if (!options.noHeaders) {
-    processor.use(remarkHeaders, {
+    processor.use(remarkLegalHeadersParser);
+    processor.use(remarkHeaderNumbers, {
       metadata,
       noReset: options.noReset,
       noIndent: options.noIndent,
-      debug: options.debug,
     });
   }
 
-  // Add stringify plugin with proper markdown formatting
-  processor.use(remarkStringify, {
-    emphasis: '*', // Use * for _italic_
-    strong: '*', // Use ** for __bold__ (asterisks, not underscores)
-    bullet: '-', // Use - for bullets
-    fence: '`', // Use ` for code blocks
-    fences: true, // Use fenced code blocks
-    incrementListMarker: true, // Increment list markers (1. 2. 3.)
-    rule: '-', // Use --- for horizontal rules (not ***)
-    ruleRepetition: 3, // Use exactly 3 dashes for horizontal rules
-    unsafe: unsafeWithoutUnderscores, // Filtered unsafe patterns (no underscore rules)
-    handlers: {
-      // Override text node serialization to prevent underscore escaping.
-      // mdast-util-to-markdown's `unsafe` option is ADDITIVE - it merges with
-      // hardcoded defaults that include underscore escaping rules. There is no
-      // public API to REMOVE default unsafe patterns. Since we configure
-      // emphasis:'*' and strong:'*', underscores in output text are never
-      // markdown syntax - escaped \_  is always a serialization artifact.
-      // See: https://github.com/syntax-tree/mdast-util-to-markdown/blob/2.1.2/lib/unsafe.js
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any -- mdast-util-to-markdown handler parameters are not publicly typed
-      text(node: any, _parent: any, state: any, info: any) {
-        const result = state.safe(node.value, {
-          before: info.before,
-          after: info.after,
-          encode: info.encode,
-        });
-        // Strip backslash escapes that are not valid markdown syntax:
-        // - \_ : underscores never form emphasis when using emphasis:'*' / strong:'*'
-        // - \@ : email @-signs are plain text in legal docs (not GFM @mentions)
-        return result.replaceAll('\\_', '_').replaceAll('\\@', '@');
+  // Add signature lines plugin
+  processor.use(remarkSignatureLines);
+
+  // Add cross-references plugin BEFORE headers, which write the numbering before the titles
+  if (!options.disableCrossReferences && !options.noReferences) {
+    processor.use(remarkCrossReferences, {
+      onDefinitions: count => {
+        document.crossReferences = count;
       },
-    },
+      values,
+      fieldTracker: tracker,
+      locate,
+      lineText,
+    });
+  }
+
+  // Add headers plugin AFTER cross-references, which read the titles without their numbering
+  if (!options.noHeaders) {
+    processor.use(remarkHeaders);
+  }
+
+  // The values, once no other plugin reads the text. Before it, the code and the escapes
+  // come back: until here, no step has seen them either.
+  processor.use(() => literals.restoreTree);
+  processor.use(remarkValues, {
+    values,
+    enableFieldTracking: options.enableFieldTracking,
+  });
+
+  processor.use(function () {
+    this.compiler = tree => {
+      document.tree = tree as Root;
+      const tracked =
+        options.enableFieldTrackingInMarkdown === false
+          ? undefined
+          : document.tree.data?.highlighted;
+      return stringifyMarkdown(tracked ?? document.tree);
+    };
   });
 
   // Build plugin order list for validation (must match actual processor.use() order above)
   // NOTE: Optional clauses (remarkClauses) are now processed in Phase 2 (string transformations)
-  if (!options.noImports) pluginOrder.push('remarkImports');
-  if (!options.noHeaders) pluginOrder.push('remarkLegalHeadersParser');
-  if (!options.noMixins) pluginOrder.push('remarkMixins');
-  pluginOrder.push('remarkDates');
+  if (!options.noHeaders) pluginOrder.push('remarkLegalHeadersParser', 'remarkHeaderNumbers');
   pluginOrder.push('remarkSignatureLines');
-  pluginOrder.push('remarkTemplateFields');
   if (!options.disableCrossReferences && !options.noReferences) {
     pluginOrder.push('remarkCrossReferences');
   }
   if (!options.noHeaders) pluginOrder.push('remarkHeaders');
+  pluginOrder.push('remarkValues');
 
   // Validate plugin order
   if (options.debug || options.validatePluginOrder) {
@@ -611,7 +397,8 @@ function createLegalMarkdownProcessor(
  *
  * @param content - Raw Legal Markdown content to process
  * @param options - Processing options and configuration
- * @returns Promise resolving to processed content, metadata, and statistics
+ * @returns Promise resolving to processed content, metadata, statistics and warnings
+ * @throws {LegalMarkdownError} Always a typed error: its subclass and `code` say what failed
  *
  * @example
  * ```typescript
@@ -630,12 +417,11 @@ export async function processLegalMarkdown(
   options: LegalMarkdownProcessorOptions = {}
 ): Promise<LegalMarkdownProcessorResult> {
   const startTime = Date.now();
-  const warnings: string[] = [];
   const pluginsUsed: string[] = ['remarkParse', 'remarkStringify'];
 
   try {
-    // Clear field tracker at the beginning
-    fieldTracker.clear();
+    // Everything the call records is its own: calls can run at once
+    const tracker = new FieldTracker();
 
     if (options.debug) {
       logger.debug('Starting Legal Markdown processing with remark pipeline');
@@ -647,23 +433,41 @@ export async function processLegalMarkdown(
       logger.debug('Raw content first 500 chars', content.substring(0, 500));
     }
 
-    const { content: contentWithoutYaml, metadata: yamlMetadata } = parseYamlFrontMatter(
-      content,
-      options.throwOnYamlError
-    );
+    // Steps 1 to 3 of the pipeline: one text with its imports resolved
+    const assembled = assembleDocument(content, {
+      basePath: options.basePath,
+      importRoots: options.importRoots,
+      source: options.source,
+      noImports: options.noImports || options.yamlOnly,
+      importTracing: options.importTracing,
+    });
+    const { content: contentWithoutYaml, metadata: yamlMetadata, sourceMap } = assembled;
+    for (const message of assembled.warnings) logger.warn(message);
 
     if (options.debug) {
       logger.debug('YAML parsed', Object.keys(yamlMetadata));
       logger.debug('Sample metadata', yamlMetadata);
     }
 
-    // Pre-process: Escape underscores inside {{}} to prevent markdown italic parsing
-    // This prevents {{_field}} from being parsed as {{*field}}
-    const contentWithEscapedTemplates = escapeTemplateUnderscores(contentWithoutYaml);
+    const withDates = (metadata: Record<string, YamlValue>): Record<string, YamlValue> => {
+      try {
+        return withDocumentDates(metadata);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        throw new YamlParsingError(`Invalid "date-format": ${reason}`);
+      }
+    };
 
-    if (options.debug && contentWithEscapedTemplates !== contentWithoutYaml) {
-      logger.debug('Escaped template underscores');
-    }
+    // The main document wins over its imports, and what the caller gives counts as
+    // the main document. Dates take the format of the document after the merge.
+    const mergeImported = (metadata: Record<string, YamlValue>): Record<string, YamlValue> =>
+      withDates(
+        options.disableFrontmatterMerge
+          ? metadata
+          : mergeSequentially(metadata, assembled.importedMetadata, {
+              logOperations: options.logImportOperations ?? options.debug,
+            }).metadata
+      );
 
     // If key processing is disabled, return original content without remark processing
     // Check if the main content-altering features are disabled
@@ -679,55 +483,71 @@ export async function processLegalMarkdown(
       });
     }
 
-    if (keyProcessingDisabled && !options.enableFieldTracking) {
+    if (keyProcessingDisabled) {
       if (options.debug) {
         logger.debug('Key processing disabled, returning original content');
       }
 
+      const metadata = mergeImported({ ...yamlMetadata, ...options.additionalMetadata });
       return {
-        content: asMarkdown(contentWithEscapedTemplates),
-        metadata: { ...yamlMetadata, ...options.additionalMetadata },
+        content: asMarkdown(contentWithoutYaml),
+        metadata,
+        // Nothing is tracked, and the document is the same as without tracking
+        fieldReport: options.enableFieldTracking ? reportFields(new Map(), metadata, 0) : undefined,
+        sourceMap,
+        ast: parseMarkdown(contentWithoutYaml),
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
           crossReferencesFound: 0,
           fieldsTracked: 0,
         },
-        warnings: [],
+        warnings: assembled.warnings,
+        unresolvedFields: [],
       };
     }
 
     // If only processing YAML, return early
     if (options.yamlOnly) {
       return {
-        content: asMarkdown(contentWithEscapedTemplates),
-        metadata: yamlMetadata,
+        content: asMarkdown(contentWithoutYaml),
+        metadata: withDates(yamlMetadata),
+        sourceMap,
+        ast: parseMarkdown(contentWithoutYaml),
         stats: {
           processingTime: Date.now() - startTime,
           pluginsUsed: [],
           crossReferencesFound: 0,
           fieldsTracked: 0,
         },
-        warnings: [],
+        warnings: assembled.warnings,
+        unresolvedFields: [],
       };
     }
 
     // Merge metadata sources
-    const combinedMetadata = {
+    const combinedMetadata = mergeImported({
       ...yamlMetadata,
       ...options.additionalMetadata,
+    });
+
+    let updatedOptions = {
+      ...options,
+      source: sourceMap.files[0],
     };
 
-    // Process force commands and metadata options
-
-    let updatedOptions = { ...options };
-
-    // Parse force_commands from metadata if present (higher precedence)
-    if (combinedMetadata.force_commands && typeof combinedMetadata.force_commands === 'string') {
-      const forceCommands = parseForceCommands(combinedMetadata.force_commands, combinedMetadata);
-      if (forceCommands) {
-        updatedOptions = applyForceCommands(updatedOptions, forceCommands);
-      }
+    let overridden: string[] = [];
+    const forceCommands = options.honorForceCommands ? readForceCommands(combinedMetadata) : null;
+    if (forceCommands) {
+      const resolved = resolveOptions({
+        given: updatedOptions,
+        commands: forceCommands.commands,
+      });
+      updatedOptions = resolved.options;
+      overridden = resolved.overridden;
+      const ignored = describeIgnoredCommands([...forceCommands.ignored, ...resolved.unused]);
+      if (ignored) logger.warn(ignored);
+      for (const message of overridden) logger.warn(message);
     }
 
     if (updatedOptions.debug) {
@@ -737,33 +557,37 @@ export async function processLegalMarkdown(
       logger.debug('Milestones structure', JSON.stringify(combinedMetadata.milestones, null, 2));
     }
 
-    const trackingOptions = resolveTrackingOptions(updatedOptions);
+    const localeWarning = documentLocaleWarning(combinedMetadata);
+    if (localeWarning) logger.warn(localeWarning);
 
     // ──────────────────────────────────────────────────────────────────────────
     // Phase 2: String Transformations
     // ──────────────────────────────────────────────────────────────────────────
     // Apply all string-level transformations BEFORE remark AST parsing
-    // This includes: field normalization, optional clauses, template loops
+    // This includes: masking of code and escapes, optional clauses, the template
     // See: docs/architecture/string-transformations.md
     if (updatedOptions.debug) {
       logger.debug('Starting Phase 2: String Transformations');
     }
 
-    const stringTransformResult = await applyStringTransformations(contentWithEscapedTemplates, {
+    const locate = (line: number): string => locateLine(sourceMap, line);
+    const stringTransformResult = await applyStringTransformations(contentWithoutYaml, {
       metadata: combinedMetadata,
       debug: updatedOptions.debug,
       enableFieldTracking: updatedOptions.enableFieldTracking,
-      astFieldTracking: trackingOptions.astFieldTracking,
-      logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
+      fieldTracker: tracker,
+      logicBranchHighlighting: marksBranches(updatedOptions),
       noClauses: updatedOptions.noClauses,
-      fieldPatterns: updatedOptions.fieldPatterns,
+      noFields: updatedOptions.noMixins,
+      bracketedAsPending: updatedOptions.bracketedAsPending,
+      locate,
     });
 
+    const lines = contentWithoutYaml.split('\n');
     const preprocessedContent = stringTransformResult.content;
-    const escapedTemplates = stringTransformResult.escapedTemplates;
-
-    // Merge updated metadata from string transformations (includes field mappings)
-    Object.assign(combinedMetadata, stringTransformResult.metadata);
+    const { literals, values } = stringTransformResult;
+    for (const message of stringTransformResult.warnings) logger.warn(message);
+    const restore = (text: string): string => values.toText(literals.restore(text));
 
     if (updatedOptions.debug) {
       logger.debug('Phase 2 complete. Content length', preprocessedContent.length);
@@ -772,23 +596,21 @@ export async function processLegalMarkdown(
       }
     }
 
-    // Ensure default pattern is always included for template field processing
-    // since preprocessing normalizes all patterns to {{field}} format
-    const processingOptions = {
-      ...updatedOptions,
-      astFieldTracking: trackingOptions.astFieldTracking,
-      logicBranchHighlighting: trackingOptions.logicBranchHighlighting,
-      fieldPatterns:
-        updatedOptions.fieldPatterns && updatedOptions.fieldPatterns.length > 0
-          ? ['{{(.+?)}}', ...updatedOptions.fieldPatterns]
-          : undefined,
-    };
-
     // Create and configure processor
-    const processor = createLegalMarkdownProcessor(combinedMetadata, processingOptions);
+    const { boundaries } = stringTransformResult;
+    const document: DocumentState = {
+      literals,
+      values,
+      boundaries,
+      tracker,
+      locate,
+      lineText: line => lines[line - 1],
+      crossReferences: 0,
+    };
+    const processor = createLegalMarkdownProcessor(combinedMetadata, updatedOptions, document);
 
     // Track which plugins are being used
-    pluginsUsed.push('remarkTemplateFields');
+    if (!updatedOptions.noMixins) pluginsUsed.push('remarkValues');
     if (!updatedOptions.disableCrossReferences && !updatedOptions.noReferences) {
       pluginsUsed.push('remarkCrossReferences');
     }
@@ -799,96 +621,59 @@ export async function processLegalMarkdown(
 
     // Process the content (field highlighting is now done during AST processing)
     const result = await processor.process(preprocessedContent);
-    let processedContent = String(result);
-
-    // Restore escaped template literals: __LMESC_N__ → {{...}}
-    // These were collected from \{{...}} patterns before Phase 2 string transformations.
-    if (escapedTemplates.length > 0) {
-      for (let i = 0; i < escapedTemplates.length; i++) {
-        processedContent = processedContent.replace(
-          new RegExp(`__LMESC_${i}__`, 'g'),
-          escapedTemplates[i]
-        );
-      }
-    }
-    // Cache the AST for Phase 3 format generation
-    // The AST is available in result.data (after processing)
-    const processedTree = result.value as unknown as Root;
-
-    // Extract imported metadata from the processed tree
-    const importedMetadata =
-      (result.history[0] as unknown as Record<string, unknown>)?._importedMetadata || {};
-
-    // Merge imported metadata with combined metadata (imported metadata has lower priority)
-    const finalMetadata = {
-      ...importedMetadata,
-      ...combinedMetadata,
-    };
-
-    if (updatedOptions.debug && Object.keys(importedMetadata).length > 0) {
-      logger.debug(
-        `Merged ${Object.keys(importedMetadata).length} imported metadata fields`,
-        Object.keys(importedMetadata)
-      );
-    }
-
+    const processedContent = String(result);
     // Extract processing statistics
-    const crossRefsValue = combinedMetadata['_cross_references'];
-    const crossReferencesFound = Array.isArray(crossRefsValue) ? crossRefsValue.length : 0;
-    const fieldsTracked = updatedOptions.enableFieldTracking
-      ? fieldTracker.getTotalOccurrences()
-      : 0;
+    const crossReferencesFound = document.crossReferences;
+    const fieldsTracked = updatedOptions.enableFieldTracking ? tracker.getTotalOccurrences() : 0;
 
     // Generate field report if field tracking is enabled
     let fieldReport;
     if (updatedOptions.enableFieldTracking) {
-      const fields = fieldTracker.getFields();
+      const fields = new Map(
+        [...tracker.getFields()].map(([name, field]) => [
+          restore(name),
+          { ...field, name: restore(field.name) },
+        ])
+      );
 
-      // Add YAML keys that were declared but never used as template fields
-      const flatMeta = flattenObject(finalMetadata);
-      for (const [key, value] of Object.entries(flatMeta)) {
-        if (!key.startsWith('_') && !fields.has(key)) {
-          fields.set(key, {
-            name: key,
-            status: FieldStatus.DECLARED,
-            value: value as YamlValue,
-            hasLogic: false,
-          });
-        }
-      }
-
-      fieldReport = {
-        totalFields: fieldsTracked,
-        uniqueFields: fields.size,
-        fields: fields,
-      };
+      const reads = stringTransformResult.fieldReads.map(path => path.map(restore));
+      fieldReport = reportFields(fields, combinedMetadata, fieldsTracked, reads);
     }
 
     // Handle metadata export if requested
     let exportedFiles: string[] = [];
     if (updatedOptions.exportMetadata) {
-      try {
-        const exportResult = exportMetadata(
-          finalMetadata,
-          updatedOptions.exportFormat,
-          updatedOptions.exportPath
-        );
-        exportedFiles = exportResult.exportedFiles;
+      const exportResult = exportMetadata(
+        combinedMetadata,
+        updatedOptions.exportFormat,
+        updatedOptions.exportPath,
+        {
+          dir: updatedOptions.basePath || '.',
+          roots: updatedOptions.importRoots,
+          source: updatedOptions.source,
+        }
+      );
+      exportedFiles = exportResult.exportedFiles;
 
-        if (updatedOptions.debug) {
-          logger.debug(`Exported metadata files: ${exportedFiles.join(', ')}`);
-        }
-      } catch (error) {
-        const errorMessage = error instanceof Error ? error.message : String(error);
-        warnings.push(`Failed to export metadata: ${errorMessage}`);
-        if (updatedOptions.debug) {
-          logger.warn(
-            'Metadata export failed',
-            error instanceof Error ? error.message : String(error)
-          );
-        }
+      if (updatedOptions.debug) {
+        logger.debug(`Exported metadata files: ${exportedFiles.join(', ')}`);
       }
     }
+
+    const unresolvedFields = [
+      ...stringTransformResult.unresolvedFields.map(literals.restore),
+      ...getUnresolved(result).map(restore),
+    ];
+    const warnings = [
+      ...assembled.warnings,
+      ...overridden,
+      ...(localeWarning ? [localeWarning] : []),
+      ...stringTransformResult.warnings,
+      ...result.messages.map(message => restore(message.reason)),
+      ...unresolvedFields.map(name =>
+        name.startsWith('|') ? `Unresolved reference: ${name}` : `Unresolved field: {{${name}}}`
+      ),
+    ];
 
     if (updatedOptions.debug) {
       logger.debug(`Processing completed in ${Date.now() - startTime}ms`);
@@ -898,8 +683,9 @@ export async function processLegalMarkdown(
 
     return {
       content: asMarkdown(processedContent),
-      metadata: finalMetadata,
-      ast: processedTree, // Cached AST for Phase 3
+      metadata: combinedMetadata,
+      sourceMap,
+      ast: document.tree!,
       exportedFiles: exportedFiles.length > 0 ? exportedFiles : undefined,
       fieldReport,
       stats: {
@@ -909,6 +695,7 @@ export async function processLegalMarkdown(
         fieldsTracked,
       },
       warnings,
+      unresolvedFields,
     };
   } catch (error) {
     if (options.debug) {
@@ -918,13 +705,14 @@ export async function processLegalMarkdown(
       );
     }
 
-    // Re-throw with additional context
-    const enhancedError = new Error(
-      `Legal Markdown processing failed: ${error instanceof Error ? error.message : String(error)}`
+    // Typed errors reach the caller as they are; only unknown ones are wrapped
+    if (error instanceof LegalMarkdownError) throw error;
+    throw new ProcessingError(
+      `Legal Markdown processing failed: ${error instanceof Error ? error.message : String(error)}`,
+      undefined,
+      undefined,
+      { cause: error }
     );
-    // Store the original error for debugging (avoiding .cause for compatibility)
-    (enhancedError as unknown as Record<string, unknown>).originalError = error;
-    throw enhancedError;
   }
 }
 
@@ -969,9 +757,3 @@ export function createReusableLegalMarkdownProcessor(options: LegalMarkdownProce
 }
 
 // Types are already exported inline, no need for separate export
-
-// Exported for testing - not part of public API
-export {
-  escapeTemplateUnderscores as _escapeTemplateUnderscores,
-  createLegalMarkdownProcessor as _createLegalMarkdownProcessor,
-};

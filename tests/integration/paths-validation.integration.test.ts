@@ -99,7 +99,7 @@ describe('Path Validation Integration Tests', () => {
       await fs.writeFile(testFile, '# Test\n\nContent');
 
       // Should handle missing base path gracefully
-      await expect(cliService.processFile(testFile)).resolves.toBeUndefined();
+      await expect(cliService.processFile(testFile)).resolves.toMatchObject({ files: [] });
     });
 
     it('should create output directory if it does not exist', async () => {
@@ -163,12 +163,13 @@ describe('Path Validation Integration Tests', () => {
         },
       });
 
-      // Should be able to read CSS file even from read-only directory
-      await expect(
-        htmlGenerator.generateHtml('# Test' as any, {
-          cssPath: cssFile,
-        })
-      ).resolves.toBeDefined();
+      // 0444 removes the directory's search bit: the stylesheet cannot be opened (root can)
+      const generated = htmlGenerator.generateHtml('# Test' as any, { cssPath: cssFile });
+      if (process.platform === 'win32' || process.getuid?.() === 0) {
+        await expect(generated).resolves.toBeDefined();
+      } else {
+        await expect(generated).rejects.toMatchObject({ code: 'INPUT_READ_ERROR' });
+      }
 
       // Restore permissions for cleanup
       if (process.platform !== 'win32') {

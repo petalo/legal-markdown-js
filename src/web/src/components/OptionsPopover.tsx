@@ -50,7 +50,6 @@ function countActiveOptions(options: ProcessingOptions): number {
   if (options.noMixins) count++;
   if (options.noReset) count++;
   if (options.noIndent) count++;
-  if (options.throwOnYamlError) count++;
   return count;
 }
 
@@ -137,7 +136,7 @@ export function OptionsPopover({ options, onChange }: OptionsPopoverProps) {
             <OptionRow
               id="noMixins"
               label="No mixins"
-              description="Disables @include mixin expansion"
+              description="Leaves {{fields}} as written"
               options={options}
               onChange={onChange}
             />
@@ -156,13 +155,6 @@ export function OptionsPopover({ options, onChange }: OptionsPopoverProps) {
               id="noIndent"
               label="No indent"
               description="Disables nested header indentation"
-              options={options}
-              onChange={onChange}
-            />
-            <OptionRow
-              id="throwOnYamlError"
-              label="Strict YAML"
-              description="Stops processing on malformed YAML"
               options={options}
               onChange={onChange}
             />

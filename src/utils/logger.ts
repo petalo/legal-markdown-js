@@ -9,13 +9,14 @@
  * - Multiple log levels (debug, info, warn, error)
  * - Debug mode controlled by environment variable
  * - Structured logging with contextual data
- * - stderr output via process.stderr.write (debug/info) and console.warn/error (warn/error)
+ * - All output goes to stderr via process.stderr.write, so stdout stays clean
+ *   for `--stdout`; the level is resolved at write time (default: warn)
  * - Optional data parameter for detailed logging
  * - Lightweight with no external dependencies
  *
  * @example
  * ```typescript
- * import { logger } from './logger';
+ * import { logger } from './logger.js';
  *
  * // Basic logging
  * logger.info('Processing legal document');
@@ -37,7 +38,7 @@
  * {Object} logger
  * @example
  * ```typescript
- * import { logger } from './logger';
+ * import { logger } from './logger.js';
  *
  * // Set DEBUG=true in environment to see debug logs
  * logger.debug('Processing started', { file: 'contract.md' });
@@ -46,16 +47,39 @@
  * logger.error('Processing failed', { error: 'Invalid syntax' });
  * ```
  */
-import { getRuntimeConfig } from '../config/runtime';
+import { getRuntimeConfig } from '../config/runtime.js';
 
 // Global debug state for browser compatibility
 let debugEnabled = false;
 
-let logLevel: 'debug' | 'info' | 'warn' | 'error' | 'none' = getConfig().logging.level;
+type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'none';
+
+const LEVEL_ORDER: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3, none: 4 };
+
+/** Explicit override set through `logger.setLogLevel`; wins over env and config. */
+let levelOverride: LogLevel | undefined;
+
+/**
+ * Resolves the effective level at write time, never at module load, so a
+ * config loaded (or an env var set) after this module was imported still counts.
+ * Precedence: explicit override, then LOG_LEVEL, then the runtime config.
+ */
+function currentLevel(): LogLevel {
+  if (levelOverride) return levelOverride;
+  const fromEnv = typeof process !== 'undefined' ? process.env?.LOG_LEVEL : undefined;
+  if (fromEnv && fromEnv in LEVEL_ORDER) return fromEnv as LogLevel;
+  return getConfig().logging.level;
+}
+
+function isEnabled(severity: Exclude<LogLevel, 'none'>): boolean {
+  return LEVEL_ORDER[severity] >= LEVEL_ORDER[currentLevel()];
+}
 
 function safeSerialize(data: unknown): string {
   try {
-    return JSON.stringify(data);
+    return JSON.stringify(data, (_key, value) =>
+      value instanceof Error ? { name: value.name, message: value.message } : value
+    );
   } catch {
     try {
       return String(data);
@@ -67,7 +91,9 @@ function safeSerialize(data: unknown): string {
 
 function writeToStderr(prefix: string, message: string, data?: unknown): void {
   const dataPart = data !== undefined ? ` ${safeSerialize(data)}` : '';
-  process.stderr.write(`${prefix} ${message}${dataPart}\n`);
+  const line = `${prefix} ${message}${dataPart}`;
+  if (typeof process !== 'undefined' && process.stderr) process.stderr.write(`${line}\n`);
+  else console.warn(line); // A browser has no stderr
 }
 
 export const logger = {
@@ -80,11 +106,12 @@ export const logger = {
   },
 
   /**
-   * Set the logging level
-   * @param {string} level - The log level ('debug', 'info', 'warn', 'error', 'none')
+   * Set an explicit logging level that wins over LOG_LEVEL and the config.
+   * Pass `undefined` to go back to resolving it from env and config.
+   * @param {string | undefined} level - 'debug', 'info', 'warn', 'error', 'none' or undefined
    */
-  setLogLevel: (level: 'debug' | 'info' | 'warn' | 'error' | 'none') => {
-    logLevel = level;
+  setLogLevel: (level: LogLevel | undefined) => {
+    levelOverride = level;
   },
 
   /**
@@ -102,7 +129,7 @@ export const logger = {
    * ```
    */
   debug: (message: string, data?: unknown) => {
-    const isDebugEnabled = debugEnabled || getConfig().logging.debug;
+    const isDebugEnabled = debugEnabled || getConfig().logging.debug || isEnabled('debug');
     if (isDebugEnabled) {
       writeToStderr('[DEBUG]', message, data);
     }
@@ -122,7 +149,7 @@ export const logger = {
    * ```
    */
   info: (message: string, data?: unknown) => {
-    if (logLevel === 'none' || logLevel === 'warn' || logLevel === 'error') return;
+    if (!isEnabled('info')) return;
     writeToStderr('[INFO]', message, data);
   },
 
@@ -140,8 +167,8 @@ export const logger = {
    * ```
    */
   warn: (message: string, data?: unknown) => {
-    if (logLevel === 'none' || logLevel === 'error') return;
-    console.warn(`[WARN] ${message}`, data || '');
+    if (!isEnabled('warn')) return;
+    writeToStderr('[WARN]', message, data);
   },
 
   /**
@@ -158,8 +185,8 @@ export const logger = {
    * ```
    */
   error: (message: string, data?: unknown) => {
-    if (logLevel === 'none') return;
-    console.error(`[ERROR] ${message}`, data || '');
+    if (!isEnabled('error')) return;
+    writeToStderr('[ERROR]', message, data);
   },
 };
 

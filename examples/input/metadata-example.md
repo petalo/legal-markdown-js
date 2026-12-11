@@ -32,34 +32,20 @@ This agreement is governed by {{jurisdiction}} law.
 
 ## Usage Examples
 
-### With JSON Metadata
+The CLI has no option to read a metadata file: the keys go in the YAML front
+matter of the document. `merge_data` of `examples/lib.sh` copies the keys of a
+JSON file there:
 
 ```bash
-# Use the agreement-metadata.json file
-legal-md metadata-example.md output.md --metadata agreement-metadata.json
+. examples/lib.sh
+merge_data examples/data/agreement-metadata.json examples/input/metadata-example.md merged.output.md
+legal-md merged.output.md merged.processed.output.md
 ```
 
-This will process the document using:
-
-- `client_name`: "ClientCorp LLC"
-- `effective_date`: "2024-01-01"
-- `payment_days`: 30
-- `late_fees_apply`: true
-- `include_warranty`: false
-
-### With YAML Metadata
-
-```bash
-# Use the metadata.yaml file
-legal-md metadata-example.md output.md --metadata metadata.yaml
-```
-
-### Advanced Features
-
-```bash
-# Use advanced metadata with complex numbering
-legal-md metadata-example.md output.md --metadata advanced-metadata.json
-```
+This fills `effective_date`, `payment_days`, `jurisdiction`, and decides the two
+optional clauses from `late_fees_apply` and `include_warranty`. `client_name`
+and `provider_name` are not keys of that file, so they stay unresolved and the
+CLI warns about them.
 
 ## Creating Custom Metadata
 
@@ -75,7 +61,7 @@ Create a JSON file with your variables:
   "late_fees_apply": false,
   "include_warranty": true,
   "level-one": "Section %n.",
-  "level-two": "%n.%s"
+  "level-two": "%l1.%l2"
 }
 ```
 
@@ -90,5 +76,5 @@ payment_days: 15
 late_fees_apply: false
 include_warranty: true
 level-one: 'Section %n.'
-level-two: '%n.%s'
+level-two: '%l1.%l2'
 ```

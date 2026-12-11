@@ -1,561 +1,120 @@
-# Handlebars Migration Guide
+# Migrating Templates to the Handlebars Syntax
 
-## Overview
+A template written for 3.x with function calls, operators, ternaries or `||` fallbacks does not run
+in 4.x and 5.0: the first such expression stops the run with exit code 6 and a message that names
+the line.
 
-Legal Markdown now supports **Handlebars template syntax** as the standard.
-Legacy custom syntax is no longer supported in v4+. This guide will help you
-migrate older templates to the modern Handlebars standard.
+```text
+[error] TEMPLATE_ERROR: contract.md:12: {{formatCurrency(license_fee, currency)}}: Legacy template syntax detected. Please migrate to Handlebars syntax.
+```
 
-> **As of v4, legacy syntax is no longer supported. Use Handlebars syntax
-> exclusively.**
+This page translates each old form. The other incompatible changes of 5.0 are in
+[Migrating from 4.x to 5.0](migration-5.0.md). Helpers are described in the [helpers section](helpers/README.md).
+Every example with an output on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`).
 
-## Why Migrate?
+## Translation table
 
-### Benefits of Handlebars Syntax
+| Old form                             | Now                                                  |
+| ------------------------------------ | ---------------------------------------------------- |
+| `{{formatDate(start, "legal")}}`     | `{{formatDate start "legal"}}`                       |
+| `{{formatCurrency(fee, currency)}}`  | `{{formatCurrency fee currency}}`                    |
+| `{{price * quantity}}`               | `{{multiply price quantity}}`                        |
+| `{{subtotal + tax}}`                 | `{{add subtotal tax}}`                               |
+| `{{"$" + price}}`                    | `{{concat "$" price}}`                               |
+| `{{(price * quantity) * (1 + tax)}}` | `{{multiply (multiply price quantity) (add 1 tax)}}` |
+| `{{vip ? "Premium" : "Standard"}}`   | `{{#if vip}}Premium{{else}}Standard{{/if}}`          |
+| `{{name \|\| "n/a"}}`                | `{{default name "n/a"}}`                             |
+| `{{items[0].name}}`                  | `{{items.0.name}}`                                   |
+| `{{@parent.@index}}`                 | `{{../field}}` for a field of the enclosing level    |
+| `{{#if price > 100}}`                | still valid; `{{#if (gt price 100)}}` is the same    |
+| `@include file.md`                   | removed: use `@import file.md`                       |
 
-- ✅ **Industry Standard**: Handlebars is used by millions of developers
-  worldwide
-- ✅ **Bug Fixes**: Nested conditionals, loop context, and subexpressions work
-  correctly
-- ✅ **Better Ecosystem**: VS Code extensions, syntax highlighting, and linters
-- ✅ **Future-Proof**: Handlebars is the only supported syntax in v4.0.0+
-- ✅ **More Features**: Subexpressions, parent context access (`{{../parent}}`),
-  and more
+An expression that is not a call of a helper, a field or a block is an error: there is no fallback
+that prints it as text.
 
-### Bugs Fixed Automatically
+## Patterns
 
-1. **Nested Conditionals**: Now work correctly
+**Date arithmetic.** Helpers nest in parentheses:
 
-   ```handlebars
-   {{#if isPremium}}
-     {{#if hasDiscount}}
-       Special discount applied!
-     {{/if}}
-   {{/if}}
-   ```
-
-2. **Loop Context**: Variables properly inherit from parent scopes
-3. **Array Iteration**: `{{this}}` works in loops
-4. **Subexpressions**: Chain helper functions
-   ```handlebars
-   {{formatDate (addYears startDate 2) 'legal'}}
-   ```
-
+```markdown
+---
+start: 2025-01-15
+term: 24
 ---
 
-## Syntax Comparison
-
-### Helper Function Calls
-
-| Legacy (Deprecated)                 | Handlebars (Recommended)          |
-| ----------------------------------- | --------------------------------- |
-| `{{formatDate(@today, "long")}}`    | `{{formatDate @today "long"}}`    |
-| `{{addYears(startDate, 2)}}`        | `{{addYears startDate 2}}`        |
-| `{{formatCurrency(amount, "USD")}}` | `{{formatCurrency amount "USD"}}` |
-| `{{capitalize(title)}}`             | `{{capitalize title}}`            |
-
-**Key Change**: Remove parentheses `()` and commas `,` from helper calls.
-
-### Mathematical Expressions
-
-| Legacy (Deprecated)     | Handlebars (Recommended)       |
-| ----------------------- | ------------------------------ |
-| `{{price * quantity}}`  | `{{multiply price quantity}}`  |
-| `{{total + tax}}`       | `{{add total tax}}`            |
-| `{{amount - discount}}` | `{{subtract amount discount}}` |
-| `{{price / 2}}`         | `{{divide price 2}}`           |
-
-**Available Math Helpers**: `multiply`, `divide`, `add`, `subtract`
-
-### String Concatenation
-
-| Legacy (Deprecated)              | Handlebars (Recommended)            |
-| -------------------------------- | ----------------------------------- |
-| `{{"$" + price}}`                | `{{concat "$" price}}`              |
-| `{{firstName + " " + lastName}}` | `{{concat firstName " " lastName}}` |
-
-**Helper**: `concat` - joins all arguments together
-
-### Loops
-
-| Legacy (Compatible)       | Handlebars (Recommended)      |
-| ------------------------- | ----------------------------- |
-| `{{#items}}...{{/items}}` | `{{#each items}}...{{/each}}` |
-
-Both syntaxes work, but `{{#each}}` is the Handlebars standard.
-
-### Conditionals
-
-Both syntaxes are compatible:
-
-```handlebars
-{{#if condition}}
-  Content when true
-{{else}}
-  Content when false
-{{/if}}
+Ends on {{formatDate (addMonths start term) "legal"}}.
 ```
 
-### Variables
-
-Simple variable substitution works the same in both:
-
-```handlebars
-{{variable}}
-{{client.name}}
-{{client.contact.email}}
+```text
+Ends on January 15, 2027.
 ```
 
+**Calculated amounts.**
+
+```markdown
+---
+price: 100
+quantity: 5
+tax: 0.08
 ---
 
-## New Features (Handlebars Only)
-
-### 1. Subexpressions
-
-Chain helper functions together:
-
-```handlebars
-{{formatDate (addYears @today 2) 'legal'}}
+Total: {{formatCurrency (multiply (multiply price quantity) (add 1 tax)) "USD"}}
 ```
 
-Output: `January 15, 2027`
+```text
+Total: $540.00
+```
 
-**Legacy Equivalent**: Not possible - requires intermediate steps
+**A choice and a fallback.**
 
-### 2. Parent Context Access
+```markdown
+---
+vip: true
+nickname: ""
+---
 
-Access variables from outer scopes:
+Status: {{#if vip}}Premium Member{{else}}Standard Member{{/if}}. Nickname: {{default nickname "none"}}.
+```
 
-```handlebars
+```text
+Status: Premium Member. Nickname: none.
+```
+
+**A loop with the enclosing level.**
+
+```markdown
+---
+company: ACME Corp
+departments:
+  - name: Engineering
+    members: [Alice, Bob]
+---
+
 {{#each departments}}
-  {{name}} department at {{../company}}:
-  {{#each employees}}
-    - {{this}} (works for {{../../company}})
-  {{/each}}
+{{#each members}}
+- {{this}}, {{../name}}, {{../../company}}
+{{/each}}
 {{/each}}
 ```
 
-### 3. Loop Variables
-
-Standard Handlebars loop variables:
-
-```handlebars
-{{#each items}}
-  {{@index}}
-  -
-  {{name}}
-  {{#if @first}}(First item){{/if}}
-  {{#if @last}}(Last item){{/if}}
-{{/each}}
+```text
+- Alice, Engineering, ACME Corp
+- Bob, Engineering, ACME Corp
 ```
 
----
-
-## ISO Date Support
-
-**NEW**: You can now use ISO date strings directly in YAML frontmatter:
-
-```yaml
----
-startDate: 2025-01-15 # ← Automatically parsed as Date object
-endDate: 2027-12-31
----
-Contract expires: { { formatDate (addYears startDate 2) "legal" } }
-```
-
-**Before** (still works):
-
-```yaml
----
-startDate: @today
----
-```
-
----
-
-## Migration Steps
-
-### Step 1: Identify Legacy Syntax
-
-When you process a document with legacy syntax, you'll get a `ProcessingError`
-that includes migration instructions:
-
-```
-╔════════════════════════════════════════════════════════════════════════════╗
-║  ⚠️  DEPRECATED: Legacy Template Syntax Detected                           ║
-╚════════════════════════════════════════════════════════════════════════════╝
-
-Found 3 legacy syntax pattern(s) that should be migrated to Handlebars:
-
-1. Line 15:
-   ❌ Legacy:     {{formatDate(@today, "long")}}
-   ✅ Handlebars: {{formatDate @today "long"}}
-
-2. Line 23:
-   ❌ Legacy:     {{price * quantity}}
-   ✅ Handlebars: {{multiply price quantity}}
-
-3. Line 31:
-   ❌ Legacy:     {{"$" + total}}
-   ✅ Handlebars: {{concat "$" total}}
-```
-
-### Step 2: Update Templates
-
-Use the suggestions from the `ProcessingError` migration instructions to update
-your templates:
-
-**Before**:
-
-```markdown
----
-price: 100
-quantity: 5
-tax: 0.08
----
-
-Total: ${{(price * quantity) * (1 + tax)}}
-```
-
-**After**:
-
-```markdown
----
-price: 100
-quantity: 5
-tax: 0.08
----
-
-Total: ${{multiply (multiply price quantity) (add 1 tax)}}
-```
-
-Or better yet, calculate in metadata:
-
-```yaml
----
-price: 100
-quantity: 5
-tax: 0.08
-subtotal: 500 # price * quantity
-total: 540 # subtotal * 1.08
----
-Total: { { formatCurrency total "USD" } }
-```
-
-### Step 3: Test Your Changes
-
-Run your document through legal-markdown and verify:
-
-- ✅ No `ProcessingError` for legacy syntax
-- ✅ Output is correct
-- ✅ All fields are properly substituted
-
-### Step 4: Use Modern Features
-
-Take advantage of Handlebars features:
-
-```handlebars
-{{! Use subexpressions }}
-Expiration: {{formatDate (addYears startDate 5) "legal"}}
-
-{{! Access parent context }}
-{{#each departments}}
-  {{name}} - Company: {{../companyName}}
-{{/each}}
-
-{{! Use standard loop helpers }}
-{{#each items}}
-  {{@index}}. {{name}}{{#unless @last}},{{/unless}}
-{{/each}}
-```
-
----
-
-## Common Migration Patterns
-
-### Pattern 1: Date Arithmetic
-
-**Legacy**:
-
-```markdown
-{{formatDate(addYears(@today, 2), "legal")}}
-```
-
-**Handlebars**:
-
-```markdown
-{{formatDate (addYears @today 2) "legal"}}
-```
-
-### Pattern 2: Currency Formatting
-
-**Legacy**:
-
-```markdown
-Amount: {{formatCurrency(total, "USD")}}
-```
-
-**Handlebars**:
-
-```markdown
-Amount: {{formatCurrency total "USD"}}
-```
-
-### Pattern 3: Calculated Values
-
-**Legacy**:
-
-```markdown
-Total: {{price * quantity}} Tax: {{(price * quantity) * 0.08}}
-```
-
-**Handlebars**:
-
-```markdown
-Total: {{multiply price quantity}} Tax:
-{{multiply (multiply price quantity) 0.08}}
-```
-
-**Better Approach** - Calculate in frontmatter:
-
-```yaml
----
-price: 100
-quantity: 5
-total: 500
-tax: 40
-grandTotal: 540
----
-Total: { { total } }
-Tax: { { tax } }
-Grand Total: { { grandTotal } }
-```
-
-### Pattern 4: Conditional Formatting
-
-**Legacy**:
-
-```markdown
-Status: {{isPremium ? "Premium Member" : "Standard Member"}}
-```
-
-**Handlebars**:
-
-```markdown
-Status: {{#if isPremium}}Premium Member{{else}}Standard Member{{/if}}
-```
-
----
-
-## Complete Example: Service Agreement
-
-Here's a real-world example showing both syntaxes side-by-side:
-
-### Legacy Syntax (Deprecated)
-
-```markdown
----
-clientName: John Doe
-companyName: ACME Corp
-startDate: 2025-01-15
-monthlyFee: 5000
-taxRate: 0.15
-services:
-  - name: Consulting
-    hours: 40
-    rate: 150
-  - name: Development
-    hours: 80
-    rate: 125
----
-
-# SERVICE AGREEMENT
-
-**Client**: {{clientName}} **Company**: {{companyName}} **Start Date**:
-{{formatDate(startDate, "legal")}} **Monthly Fee**:
-{{formatCurrency(monthlyFee, "USD")}}
-
-## Services Provided
-
-{{#services}}
-
-- **{{name}}**: {{hours}} hours @ {{formatCurrency(rate, "USD")}}/hour Total:
-  {{formatCurrency(hours * rate, "USD")}} {{/services}}
-
-## Total Cost
-
-Base Fee: {{formatCurrency(monthlyFee, "USD")}} Tax
-({{formatPercent(taxRate, 1)}}): {{formatCurrency(monthlyFee * taxRate, "USD")}}
-**Grand Total**: {{formatCurrency(monthlyFee + (monthlyFee * taxRate), "USD")}}
-```
-
-### Handlebars Syntax (Recommended)
-
-```markdown
----
-clientName: John Doe
-companyName: ACME Corp
-startDate: 2025-01-15
-monthlyFee: 5000
-taxRate: 0.15
-services:
-  - name: Consulting
-    hours: 40
-    rate: 150
-  - name: Development
-    hours: 80
-    rate: 125
----
-
-# SERVICE AGREEMENT
-
-**Client**: {{clientName}} **Company**: {{companyName}} **Start Date**:
-{{formatDate startDate "legal"}} **Monthly Fee**:
-{{formatCurrency monthlyFee "USD"}}
-
-## Services Provided
-
-{{#each services}}
-
-- **{{name}}**: {{hours}} hours @ {{formatCurrency rate "USD"}}/hour Total:
-  {{formatCurrency (multiply hours rate) "USD"}} {{/each}}
-
-## Total Cost
-
-Base Fee: {{formatCurrency monthlyFee "USD"}} Tax ({{formatPercent taxRate 1}}):
-{{formatCurrency (multiply monthlyFee taxRate) "USD"}} **Grand Total**:
-{{formatCurrency (add monthlyFee (multiply monthlyFee taxRate)) "USD"}}
-```
-
-### Key Differences
-
-1. **Helper Calls**: Removed `()` and `,` → `formatDate(startDate, "legal")`
-   becomes `formatDate startDate "legal"`
-2. **Math Operations**: Used helpers → `hours * rate` becomes
-   `multiply hours rate`
-3. **Subexpressions**: Enabled → `(multiply hours rate)` for nested calculations
-4. **Loop Syntax**: `{{#services}}` → `{{#each services}}` (recommended)
-
-### Output (Both Produce Same Result)
-
-```markdown
-# SERVICE AGREEMENT
-
-**Client**: John Doe **Company**: ACME Corp **Start Date**: January 15, 2025
-**Monthly Fee**: $5,000.00
-
-## Services Provided
-
-- **Consulting**: 40 hours @ $150.00/hour Total: $6,000.00
-- **Development**: 80 hours @ $125.00/hour Total: $10,000.00
-
-## Total Cost
-
-Base Fee: $5,000.00 Tax (15.0%): $750.00 **Grand Total**: $5,750.00
-```
-
----
-
-## Automated Migration (Coming Soon)
-
-We're working on an automated migration tool:
-
-```bash
-legal-md convert --to-handlebars input.md output.md
-```
-
-This will automatically convert legacy syntax to Handlebars.
-
----
-
-## Timeline
-
-- **v3.5.0**: Dual syntax support with deprecation warnings
-- **v3.x.x**: Migration tools and utilities
-- **v4.0.0+** (Current): Legacy syntax removed (Handlebars only)
-
----
-
-## FAQ
-
-### Q: Will my existing templates break?
-
-**A**: Legacy syntax now throws a `ProcessingError` in v4+. Existing templates
-using legacy syntax must be migrated to Handlebars syntax.
-
-### Q: Can I mix both syntaxes?
-
-**A**: No. If you mix syntaxes, you'll get a `ProcessingError`. Legacy mode is
-no longer available.
-
-### Q: How do I disable deprecation warnings during migration?
-
-**A**: Warnings help you identify what needs to be migrated. We recommend
-addressing them rather than hiding them.
-
-### Q: What if I have many templates to migrate?
-
-**A**: Start with new templates using Handlebars syntax. Migrate existing
-templates gradually. Use the automated tool when it's released.
-
-### Q: Do all Handlebars features work?
-
-**A**: We support the core Handlebars features needed for legal document
-templates. Some advanced features may not be available.
-
----
-
-## Getting Help
-
-- **Documentation**: https://github.com/petalo/legal-markdown-js
-- **Issues**: https://github.com/petalo/legal-markdown-js/issues
-- **Examples**: See `examples/` directory for Handlebars templates
-
----
-
-## Quick Reference Card
-
-```handlebars
-{{! Variables }}
-{{variable}}
-{{nested.property}}
-
-{{! Helpers }}
-{{helperName arg1 arg2}}
-{{formatDate date "YYYY-MM-DD"}}
-
-{{! Math }}
-{{multiply a b}}
-{{add a b}}
-{{subtract a b}}
-{{divide a b}}
-
-{{! String }}
-{{concat str1 str2 str3}}
-{{capitalize text}}
-{{upper text}}
-
-{{! Conditionals }}
-{{#if condition}}...{{else}}...{{/if}}
-
-{{! Loops }}
-{{#each array}}
-  {{@index}}: {{this}}
-{{/each}}
-
-{{! Subexpressions }}
-{{helper1 (helper2 arg1) arg2}}
-
-{{! Parent access }}
-{{#each items}}
-  {{../parentVariable}}
-{{/each}}
-
-{{! Comments }}
-{{! This is a comment }}
-```
-
----
-
-**Remember**: As of v4.0.0+, legacy syntax has been removed. Use Handlebars
-syntax for all templates.
+## Steps
+
+1. Run `legal-md contract.md --stdout`. The error names the first line that is not valid; fix it and
+   run again. Code spans and fenced code are never read as templates, so an example written there
+   stays as it is.
+2. Replace every form of the table above.
+3. Check the report at the end of the run: a field that is missing is listed as unresolved, and
+   `--strict` turns the list into exit code 7.
+4. Check the values: `{{field}}` prints literal text now, and `{{{field}}}` is for a value with inline
+   Markdown ([Variables](features/mixins-variables.md#values-are-text)).
+
+## See also
+
+- [Helpers](helpers/README.md)
+- [Variables](features/mixins-variables.md)
+- [Conditionals](features/conditionals.md)
