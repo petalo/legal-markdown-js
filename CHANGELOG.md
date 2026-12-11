@@ -1,3 +1,14 @@
+## [5.0.0-rc.3](https://github.com/petalo/legal-markdown-js/compare/v5.0.0-rc.2...v5.0.0-rc.3) (2026-12-11)
+
+### Bug Fixes
+
+* **docx:** format a legal header by its class over the Heading style of its element ([73e3647](https://github.com/petalo/legal-markdown-js/commit/73e36471fd3388597b9c69a757c09d292a73a9e2))
+* **styles:** print legal headers below level 1 as clauses that may break across pages ([e4b0265](https://github.com/petalo/legal-markdown-js/commit/e4b02652a533afb50bb775aace08cddfdf51af1e))
+
+### Documentation
+
+* **styles:** describe how the default stylesheet prints legal headers ([bf66185](https://github.com/petalo/legal-markdown-js/commit/bf66185f9a49aa8c61729ec084082957a6a781f1))
+
 ## [5.0.0-rc.2](https://github.com/petalo/legal-markdown-js/compare/v5.0.0-rc.1...v5.0.0-rc.2) (2026-12-10)
 
 ### Bug Fixes
