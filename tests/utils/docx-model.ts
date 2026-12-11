@@ -107,7 +107,17 @@ interface Spot {
   depth: number;
   marker: { text: string | undefined };
   align?: string;
+  /** The indent that the default stylesheet gives a legal header, in twips */
+  legal?: number;
 }
+
+/** The default stylesheet indents a legal header 1.5em (360 twips) more a level from 3 on. */
+const legalIndent = (node: Element) => {
+  const level = Number(
+    /(?:^|\s)legal-header-level-(\d)(?:\s|$)/.exec(node.attribs.class ?? '')?.[1]
+  );
+  return level > 2 ? (level - 2) * 360 : 0;
+};
 
 /** The HTML without what its own styles hide, as a browser works it out. */
 function shown(html: string): string {
@@ -149,7 +159,7 @@ export function htmlModel(
   const headOf = (kind: string, spot: Spot) => {
     const { text } = spot.marker;
     spot.marker.text = undefined;
-    const left = spot.depth * 480 + spot.quotes * 720;
+    const left = spot.depth * 480 + spot.quotes * 720 + (spot.legal ?? 0);
     const quote = kind === 'p' && (spot.quotes || spot.inQuote);
     return [quote ? 'quote' : kind, left ? `>${left}` : '', text ?? ''].filter(Boolean).join(' ');
   };
@@ -275,7 +285,8 @@ export function htmlModel(
     ) {
       push('PAGE');
     }
-    content(node, spot);
+    const legal = legalIndent(node);
+    content(node, legal ? { ...spot, legal } : spot);
     if (
       own.includes('page-break-after') ||
       breaks(style(node, 'page-break-after')) ||

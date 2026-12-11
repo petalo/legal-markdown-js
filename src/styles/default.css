@@ -40,10 +40,11 @@
 
   /* Sizes */
   --font-size-base: 12pt;
-  --font-size-h1: 1.8em;
-  --font-size-h2: 1.4em;
-  --font-size-h3: 1.2em;
-  --font-size-h4: 1.1em;
+  --font-size-h1: 1.6em;
+  --font-size-h2: 1.25em;
+  --font-size-h3: 1.1em;
+  --font-size-h4: 1.05em;
+  --font-size-legal-1: 1.1em;
 
   /* Layout */
   --max-width: 210mm; /* A4 width */
@@ -71,75 +72,132 @@ body {
 }
 
 /* Typography hierarchy
-   ========================================================================== */
-/* Prevent page breaks in headings */
+   ==========================================================================
+   Two kinds of heading share the h1..h6 elements:
+
+   - The headings the author writes (`#`, `##`, ...) have no class. They are
+     titles: bold, a little larger than the text, and they stay with the block
+     that follows them.
+   - The legal headers (`l.`, `ll.`, ...) have the class `legal-header-level-N`.
+     Level 1 is a heading of the document, the levels below it are numbered
+     clauses: they read as text, and the page may break between them. */
+
+/* Headings the author writes. The class selectors below override them. */
 h1,
 h2,
 h3,
 h4,
 h5,
 h6 {
-  page-break-after: avoid;
-  page-break-inside: avoid;
   color: var(--color-primary);
   font-weight: 600;
+  line-height: 1.3;
+  /* Keep a heading with the text that follows it */
+  break-after: avoid;
+  page-break-after: avoid;
+  break-inside: avoid;
+  page-break-inside: avoid;
 }
 
 /* Main document title */
-h1,
-.legal-header-level-1 {
+h1 {
   font-size: var(--font-size-h1);
-  line-height: 1.3;
   margin: var(--spacing-medium) 0 var(--spacing-large);
   text-align: center;
-  border-bottom: 3px solid var(--color-accent);
-  padding-bottom: var(--spacing-medium);
-  color: var(--color-primary);
 }
 
 /* Section headings */
-h2,
-.legal-header-level-2 {
+h2 {
   font-size: var(--font-size-h2);
   margin-top: var(--spacing-large);
-  margin-bottom: var(--spacing-medium);
-  border-bottom: 2px solid var(--color-accent);
-  padding-bottom: var(--spacing-small);
-  color: var(--color-primary);
+  margin-bottom: var(--spacing-small);
 }
 
 /* Subsection headings */
-h3,
-.legal-header-level-3 {
+h3 {
   font-size: var(--font-size-h3);
-  font-weight: 600;
-  margin-top: var(--spacing-large);
-  margin-bottom: var(--spacing-medium);
-  border-bottom: 1px solid var(--color-accent);
-  padding-bottom: var(--spacing-xsmall);
-  color: var(--color-primary);
+  margin-top: var(--spacing-medium);
+  margin-bottom: var(--spacing-small);
 }
 
 /* Minor headings */
 h4,
-.legal-header-level-4 {
+h5,
+h6 {
   font-size: var(--font-size-h4);
-  font-weight: 600;
   margin-top: var(--spacing-medium);
   margin-bottom: var(--spacing-small);
-  color: var(--color-primary);
 }
 
-/* Legal headers */
 h5,
-h6,
-.legal-header-level-5,
-.legal-header-level-6 {
+h6 {
   font-size: 1em;
-  font-weight: 600;
-  margin-top: var(--spacing-medium);
-  margin-bottom: var(--spacing-small);
+}
+
+/* Legal headers, level 1 (`l.`): the heading of a part of the document */
+.legal-header-level-1 {
+  font-size: var(--font-size-legal-1);
+  font-weight: 700;
+  line-height: 1.3;
   color: var(--color-primary);
+  text-align: left;
+  margin: var(--spacing-large) 0 var(--spacing-small);
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+/* Legal headers, levels 2 and below (`ll.`, `lll.`, ...): numbered clauses.
+   They look like the text, indented 1.5em more at each level from level 3,
+   and the page may break between two of them, so that a run of clauses never
+   moves to the next page whole. */
+.legal-header-level-2,
+.legal-header-level-3,
+.legal-header-level-4,
+.legal-header-level-5,
+.legal-header-level-6,
+.legal-header-level-7,
+.legal-header-level-8,
+.legal-header-level-9 {
+  font-size: 1em;
+  font-weight: 400;
+  line-height: inherit;
+  color: inherit;
+  text-align: justify;
+  margin: 0 0 var(--spacing-small);
+  break-after: auto;
+  page-break-after: auto;
+  break-inside: auto;
+  page-break-inside: auto;
+  orphans: 2;
+  widows: 2;
+}
+
+.legal-header-level-3 {
+  margin-left: 1.5em;
+}
+
+.legal-header-level-4 {
+  margin-left: 3em;
+}
+
+.legal-header-level-5 {
+  margin-left: 4.5em;
+}
+
+.legal-header-level-6 {
+  margin-left: 6em;
+}
+
+.legal-header-level-7 {
+  margin-left: 7.5em;
+}
+
+.legal-header-level-8 {
+  margin-left: 9em;
+}
+
+.legal-header-level-9 {
+  margin-left: 10.5em;
 }
 
 /* Content elements
@@ -148,9 +206,8 @@ h6,
 p {
   margin-bottom: var(--spacing-medium);
   text-align: justify;
-  orphans: 3; /* Minimum lines at start of page */
-  widows: 3; /* Minimum lines at end of page */
-  page-break-inside: avoid;
+  orphans: 3; /* Minimum lines at the end of a page */
+  widows: 3; /* Minimum lines at the start of a page */
 }
 
 /* Blockquotes */
@@ -433,16 +490,16 @@ td[align='justify'] {
     text-decoration: none !important;
   }
 
-  /* Page break control */
-  h1, h2, h3, h4, h5, h6 {
-    page-break-after: avoid;
+  /* Page break control: headings and clauses keep their rules from above;
+     a paragraph or an item may break, with no lone line at either end */
+  p,
+  li {
+    orphans: 3;
+    widows: 3;
   }
 
-  p, li {
-    page-break-inside: avoid;
-  }
-
-  ul, ol {
+  ul,
+  ol {
     page-break-inside: auto;
   }
 

@@ -1199,6 +1199,7 @@ An ordered list of a DOCX has its own numbers and its `start` (4.x went on with 
 Nested ordered lists of a DOCX are `1.` at every level, as in HTML and PDF, instead of `a.` and `i.`, lists are indented by level, and after `z` come `aa` and `ab`.
 A DOCX has what the HTML has where 4.x lost or joined it: the content of cells, items, quotes and sections, merged cells, captions and headers of signatures, checkboxes, lines of code, no-break spaces, and what is hidden stays out.
 The default stylesheet keeps the alignment of a Markdown column in HTML, PDF and DOCX, and the review colors of a DOCX are on what the HTML marks, not on braces that are text.
+The default stylesheet, now on HTML and PDF by default, prints a legal header of level 2 or below (`ll.`) as a clause, in the size of the text and indented by level, and lets the page break between clauses; level 1 is a bold heading, and the DOCX looks the same with the styles Heading 1 to 6.
 A landscape DOCX has a page wider than it is high, and a `@page` size of a stylesheet no longer sets the paper of a PDF, which is that of `--format` and `--landscape`.
 
 ### 4.3 Configuration and `force_commands`

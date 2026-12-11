@@ -22,7 +22,7 @@ import {
   type INumberingOptions,
 } from 'docx';
 import type { AnyNode, Element as DomElement } from 'domhandler';
-import type { DocxStylesPreset } from './css-style-adapter.js';
+import type { DocxStylesPreset, LegalHeaderFormat } from './css-style-adapter.js';
 import { resolveDocumentInput, type DocumentSource } from '../../../utils/path-confinement.js';
 import { logger } from '../../../utils/logger.js';
 import { hasFileSystem } from '../../../utils/runtime-environment.js';
@@ -151,6 +151,8 @@ interface RunFormatting {
   subScript?: boolean;
   style?: string;
   color?: string;
+  /** Half-points */
+  size?: number;
   /** Inside a link */
   link?: boolean;
   /** Where the link around a whole block goes */
@@ -475,6 +477,26 @@ function resolveParagraphAlignment(
   return AlignmentType.LEFT;
 }
 
+/**
+ * What the stylesheet gives a legal header of its class, or `undefined` if it is not one.
+ * Its indent is added to that of what it is in.
+ */
+function legalHeaderFormat(
+  classList: string[],
+  options: HtmlToDocxConversionOptions
+): LegalHeaderFormat | undefined {
+  for (const name of classList) {
+    const level = /^legal-header-level-(\d)$/.exec(name)?.[1];
+    const format = level ? options.styles.legalHeaders[Number(level)] : undefined;
+    if (!format) continue;
+    const { indent, ...paragraph } = format.paragraph;
+    if (!indent) return format;
+    const left = indentOf(options.holder ?? ROOT_HOLDER()) + indent.left;
+    return { run: format.run, paragraph: { ...paragraph, indent: { left } } };
+  }
+  return undefined;
+}
+
 function resolveRunFormattingFromClasses(
   classList: string[],
   options: HtmlToDocxConversionOptions
@@ -612,6 +634,7 @@ function createTextRun(
     subScript: formatting.subScript,
     style: formatting.style ?? (formatting.link ? styleIds.link : undefined),
     color: formatting.color,
+    size: formatting.size,
   });
 }
 
@@ -900,13 +923,17 @@ async function elementToParagraph(
   const style = resolveParagraphStyleId(classList, options, fallbackStyle);
   const alignment = resolveParagraphAlignment(node, classList);
   const classRunFormatting = resolveRunFormattingFromClasses(classList, options);
+  // A legal header of level 7 to 9 is a paragraph with its class
+  const legal = legalHeaderFormat(classList, options);
   const children = await paragraphRuns($, $(node).contents().toArray(), options, {
     ...runFormatting,
+    ...legal?.run,
     ...classRunFormatting,
   });
 
   return paragraph(options, {
     style,
+    ...legal?.paragraph,
     ...(alignment ? { alignment } : {}),
     ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
     children: children.length ? children : [new TextRun('')],
@@ -1546,15 +1573,16 @@ export async function nodesToBlocks(
     const headingLevel = headingForTag(tagName);
     if (headingLevel) {
       const headingAlignment = resolveParagraphAlignment(node, classList);
-      const headingChildren = await paragraphRuns(
-        $,
-        $(node).contents().toArray(),
-        options,
-        resolveRunFormattingFromClasses(classList, options)
-      );
+      // A legal header keeps the Heading N style, and its class formats it over that
+      const legal = legalHeaderFormat(classList, options);
+      const headingChildren = await paragraphRuns($, $(node).contents().toArray(), options, {
+        ...legal?.run,
+        ...resolveRunFormattingFromClasses(classList, options),
+      });
       blocks.push(
         paragraph(options, {
           heading: headingLevel,
+          ...legal?.paragraph,
           ...(headingAlignment ? { alignment: headingAlignment } : {}),
           ...(hasPageBreakBefore(node, classList) ? { pageBreakBefore: true } : {}),
           children: headingChildren.length ? headingChildren : [new TextRun($(node).text())],

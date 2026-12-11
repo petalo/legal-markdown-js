@@ -92,6 +92,17 @@ const paragraphs = (xml: string) =>
     text: [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)].map(m => m[1]).join(''),
   }));
 
+/** The XML of the first paragraph whose text has `text`. */
+const paragraphXml = (xml: string, text: string) =>
+  [...xml.matchAll(/<w:p>.*?<\/w:p>|<w:p [^>]*>.*?<\/w:p>/gs)]
+    .map(([p]) => p)
+    .find(p =>
+      [...p.matchAll(/<w:t(?: [^>]*)?>([^<]*)</g)]
+        .map(m => m[1])
+        .join('')
+        .includes(text)
+    ) ?? '';
+
 const styleOf = (styles: string, id: string) =>
   [...styles.matchAll(/<w:style .*?<\/w:style>/gs)]
     .map(m => m[0])
@@ -181,9 +192,54 @@ describe('headings', () => {
     expect(first).toContain('<w:sz w:val="60"/>');
     expect(first).toContain('<w:jc w:val="right"/>');
     expect(first).toContain('w:before="140"');
+    // The class of a legal header formats its paragraph, over the Heading2 of `h2`
     const [second] = styleOf(parts.styles, 'Heading2');
-    expect(second).toContain('<w:color w:val="654321"/>');
-    expect(second).not.toMatch(/<w:b\/>/);
+    expect(second).not.toContain('654321');
+    expect(second).toMatch(/<w:b\/>/);
+    const two = paragraphXml(parts.document, 'Two');
+    expect(two).toContain('<w:pStyle w:val="Heading2"/>');
+    expect(two).toContain('<w:color w:val="654321"/>');
+    expect(two).toContain('<w:b w:val="false"/>');
+  });
+
+  it('with the default stylesheet, a clause reads as text and the page may break after it', async () => {
+    fs.writeFileSync(at('a.md'), SOURCE);
+    await runCli(['a.md', '--docx'], { dir });
+    const parts = await partsOf(at('a.docx'));
+    expectHeadings(parts, SIX);
+    // The styles are those of the headings the author writes, kept with what follows
+    for (const level of [1, 2, 3]) {
+      const [style] = styleOf(parts.styles, `Heading${level}`);
+      expect(style).toContain('<w:keepNext/>');
+      expect(style).toContain('<w:b/>');
+    }
+    // Level 1 is bold, a little larger than the text, and kept with what follows
+    const one = paragraphXml(parts.document, 'One');
+    expect(one).toContain('<w:jc w:val="left"/>');
+    expect(one).not.toContain('<w:keepNext w:val="false"/>');
+    expect(one).not.toContain('<w:b w:val="false"/>');
+    expect(one).toContain('<w:sz w:val="26"/>');
+    // Levels 2 and below: the size, weight and color of the text, indented by level
+    for (const [text, level, indent] of [
+      ['Two', 2, undefined],
+      ['Three', 3, 360],
+      ['Six', 6, 1440],
+    ] as const) {
+      const clause = paragraphXml(parts.document, text);
+      expect(clause, text).toContain('<w:keepNext w:val="false"/>');
+      expect(clause, text).toContain('<w:b w:val="false"/>');
+      // Its own size, or that of its style if they are the same
+      const size = /<w:sz w:val="(\d+)"\/>/;
+      const [style] = styleOf(parts.styles, `Heading${level}`);
+      expect((size.exec(clause) ?? size.exec(style))?.[1], text).toBe('24');
+      expect(clause, text).toContain('<w:jc w:val="both"/>');
+      if (indent) expect(clause, text).toContain(`<w:ind w:left="${indent}"/>`);
+      else expect(clause, text).not.toContain('<w:ind');
+    }
+    // The Markdown heading has its style and nothing over it
+    const markdown = paragraphXml(parts.document, 'Markdown heading');
+    expect(markdown).not.toContain('w:val="false"');
+    expect(markdown).not.toContain('<w:sz');
   });
 });
 
