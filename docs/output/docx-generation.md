@@ -151,6 +151,13 @@ the one you pass) is read and its rules are turned into Word styles and numberin
 - Selectors for tags and classes are mapped to paragraph, run and table styles.
 - Headings of levels 1 to 6 are the styles Heading 1 to Heading 6 of Word, so they are
   in its navigation pane and in a table of contents. Levels 7 to 9 are paragraphs.
+- The style Heading N is what the stylesheet says of `hN`. What it says of the class
+  `legal-header-level-N` and differs from that style (size, weight, color, alignment,
+  margins, indent, `break-after`) is the formatting of the paragraph of a legal header,
+  which keeps the style Heading N. With the default stylesheet, a legal header of
+  level 1 is bold and left-aligned; one of level 2 or below is text in the size and
+  color of the body, justified, indented from level 3, and not kept with the next
+  paragraph (`break-after: auto` turns `keepNext` off).
 - CSS variables (`var(--color-primary)`) are resolved.
 - `@media`, `:hover` and other browser-only rules are ignored for the look.
 - `!important` is accepted in color values.

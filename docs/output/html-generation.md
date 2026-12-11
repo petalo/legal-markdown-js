@@ -154,7 +154,10 @@ const html = await htmlGenerator.generateHtml(result.ast, {
 ## CSS
 
 The default stylesheet (`src/styles/default.css`) is embedded in the package and
-in every HTML file. `--css` (`cssPath`) **replaces** it: your file is embedded
+in every HTML file. It is made for legal documents: a Markdown heading is a title,
+a legal header of level 1 a bold heading, and the levels below it numbered clauses
+that read as text and may break across pages (see
+[CSS Classes](css-classes.md#legal-header-classes)). `--css` (`cssPath`) **replaces** it: your file is embedded
 instead, and nothing else of the default stays. The review stylesheet
 (`src/styles/highlight.css`) is added after either one in the review variant.
 
