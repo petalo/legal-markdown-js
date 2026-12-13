@@ -1,160 +1,57 @@
 # Development Guidelines
 
-This document outlines the development standards and processes for the Legal
-Markdown JS project.
+The code standards for `src/`. The checks that enforce some of them are listed
+in [CONTRIBUTING.md](../../CONTRIBUTING.md#before-you-open-a-pull-request); the
+rest are conventions that review applies.
 
-## 📋 Pre-Commit Verification Checklist
+## TypeScript
 
-When making commits, especially during the remark migration, follow this
-comprehensive verification process. Use the command **"verifica"** to trigger
-all these steps automatically.
+- `tsconfig.json` sets `strict`. `npm run typecheck` must pass with no errors.
+- The package is ESM only (`"type": "module"`, `engines.node >= 24`). Do not add
+  CommonJS entry points or `require()` calls in `src/`.
+- Relative imports carry the `.js` extension, as `NodeNext` resolution requires:
+  `import { DEFAULT_CSS } from '../generated/package-assets.js';`.
+- Import the code you need from its module. Do not reach into another module's
+  internals to work around a missing export; add the export or move the code.
 
-### 1. **Documentation JSDoc**
+## Formatting and lint
 
-- ✅ Verify all files have complete JSDoc documentation
-- ✅ Check that files use `@module` instead of `@fileoverview` (TypeDoc
-  compatibility)
-- ✅ **DO NOT use tags `@author`, `@since`, or `@version`** (these are not
-  needed for this project)
-- ✅ Validate code examples in JSDoc comments
-- ✅ Run `npm run docs` and verify no critical warnings
+- Prettier formats `src/**/*.ts` (`npm run format`, checked by
+  `npm run format:check`). Do not hand-format around it.
+- ESLint runs on `src/**/*.ts` (`npm run lint`). Fix the warning or justify it in
+  the pull request. The `no-explicit-any` rule is a warning in this codebase, and
+  a new `any` needs a reason in a comment.
 
-### 2. **Linting and Formatting**
+## Documentation comments
 
-- ✅ Run `npm run lint` and resolve all errors
-- ✅ Use `npm run lint:fix` for automatic corrections
-- ✅ Verify only acceptable warnings remain (like
-  `@typescript-eslint/no-explicit-any`)
+- Each module starts with a JSDoc block that ends in `@module`. Use `@module`,
+  not `@fileoverview`. The older files that still use `@fileoverview` are a known
+  inconsistency; do not copy the tag into new files.
+- Do not write `@author`, `@since` or `@version`. Git records authorship, and the
+  version comes from `package.json`.
+- Public functions have a description, `@param` and `@returns`, and `@throws`
+  when they throw a typed error. An `@example` that shows real use is welcome; it
+  must run. The docs test does not run JSDoc examples; run them by hand.
+- A comment explains why the code is the way it is. Do not restate what the code
+  says.
 
-### 3. **TypeScript Compilation**
+## Behaviour
 
-- ✅ Run `npx tsc --noEmit` to verify compilation without errors
-- ✅ Verify no type errors in modified files
+- The library and the CLI produce the same output for the same input and
+  options. A change to one that is not in the other is a bug.
+- Errors that the caller can act on are typed errors from `src/errors/`.
+  Warnings go through the logger in `src/utils/logger.ts`.
+- File access is confined to the document's directory and the configured import
+  roots. The rules are in [docs/reference/security.md](../reference/security.md#path-confinement).
+- Dates in a document are calendar dates. The suite runs in three time zones to
+  keep them that way; see [testing-guide.md](testing-guide.md).
 
-### 4. **Tests**
+## Scope of a change
 
-- ✅ Run `npm test` to verify entire test suite passes
-- ✅ Verify specific tests related to modified files
-- ✅ Check that no tests are broken by changes
-
-### 5. **Internal Comments**
-
-- ✅ Review that complex logic has explanatory comments
-- ✅ Verify design decisions are documented
-- ✅ Check that TODOs or FIXMEs are justified
-
-### 6. **Code Consistency**
-
-- ✅ Verify code follows project conventions
-- ✅ Check correct imports (relative vs absolute)
-- ✅ Validate exports are well structured
-
-### 7. **Functionality**
-
-- ✅ Verify changes don't break existing functionality
-- ✅ Check that business logic is correct
-- ✅ Validate maintains compatibility with existing API
-
-## 🎯 JSDoc Standards
-
-### Allowed Tags
-
-- `@module` - For file-level documentation
-- `@param` - Parameter descriptions
-- `@returns` - Return value descriptions
-- `@throws` - Exception descriptions
-- `@example` - Code examples
-- `@deprecated` - Mark deprecated functions
-- `@private` - Mark private functions
-- `@protected` - Mark protected functions
-- `@readonly` - Mark readonly properties
-- `@static` - Mark static methods
-
-### Forbidden Tags
-
-- ❌ `@fileoverview` - Use `@module` instead
-- ❌ `@author` - Not needed for this project
-- ❌ `@since` - Not needed for this project
-- ❌ `@version` - Not needed for this project
-
-### Documentation Structure
-
-````typescript
-/**
- * Brief description of the module or function
- *
- * Longer description providing context, usage notes, and important
- * information about the functionality.
- *
- * @param {type} paramName - Description of parameter
- * @returns {type} Description of return value
- * @throws {Error} When this error condition occurs
- * @example
- * ```typescript
- * // Example usage
- * const result = functionName(param);
- * console.log(result);
- * ```
- *
- * @module (for files)
- */
-````
-
-## 🏗️ Architecture Standards
-
-### Import Style
-
-- Use **relative imports** for project files
-- Use absolute imports for external dependencies
-- Import order: external dependencies first, then internal modules
-
-### ESM Compatibility
-
-- All modules must work with both ESM and CommonJS
-- Use `import/export` syntax, not `require()`
-- Maintain dual build system compatibility
-
-### Field Tracking Logic
-
-- HTML/PDF generation: Field tracking ALWAYS enabled (CSS classes needed)
-- Markdown processing: Field tracking optional (user configurable via
-  `enableFieldTracking`)
-- Both HTML and PDF use `_htmlGeneration` flag for detection
-
-## 🔄 Migration Process
-
-### Commit Strategy
-
-- Individual commits for each logical group of changes
-- Preserve full git history (no squashing)
-- Comprehensive commit messages with detailed breakdown
-- Each commit should be functional and pass all tests
-
-### Quality Gates
-
-- All commits must pass pre-commit verification checklist
-- ESLint, TypeScript, and tests must pass
-- Documentation must be complete and accurate
-- Backward compatibility must be maintained
-
-## 🚀 Quick Commands
-
-```bash
-# Full verification suite
-npm run lint          # Check linting
-npm run lint:fix      # Fix linting issues
-npx tsc --noEmit      # Check TypeScript compilation
-npm test              # Run all tests
-npm run docs          # Generate documentation
-
-# Development workflow
-npm run dev           # Development mode
-npm run build         # Build the project
-npm run build:watch   # Build with watch mode
-```
-
-## 📝 Notes
-
-- This document should be updated as development standards evolve
-- All team members should follow these guidelines consistently
-- When in doubt, prioritize code clarity and maintainability over brevity
+- Keep a change to the module it is about. A refactor and a behaviour change go
+  in separate commits.
+- When a change alters output, update the golden fixtures in the same pull
+  request, by hand, as described in [testing-guide.md](testing-guide.md#golden-fixtures).
+- Update the CLI help and the docstrings of what you change. Update the user
+  documentation in `docs/` when the change is visible to users, and link to the
+  page that already states a fact rather than copying it.

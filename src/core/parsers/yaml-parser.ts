@@ -3,12 +3,12 @@
  *
  * This module provides functionality to parse YAML front matter from Legal Markdown
  * documents, extracting metadata and configuration options for document processing.
- * It handles both valid and invalid YAML gracefully, with options for strict error
- * handling when needed.
+ * Invalid YAML is always an error.
  *
  * Features:
  * - YAML front matter parsing with js-yaml library
- * - Graceful error handling for malformed YAML
+ * - `@today` as the full value of a field
+ * - Typed errors with the line of the document for malformed YAML
  * - Metadata extraction and validation
  * - Content separation from front matter
  * - YAML serialization utilities
@@ -16,7 +16,7 @@
  *
  * @example
  * ```typescript
- * import { parseYamlFrontMatter } from './yaml-parser';
+ * import { parseYamlFrontMatter } from './yaml-parser.js';
  *
  * const content = `---
  * title: Legal Agreement
@@ -37,81 +37,187 @@
  */
 
 import * as yaml from 'js-yaml';
-import { YamlParsingResult } from '../../types';
-import type { YamlValue } from '../../types';
-import { YamlParsingError } from '../../errors';
-import { logger } from '../../utils/logger';
+import { YamlParsingResult } from '../../types.js';
+import type { YamlValue } from '../../types.js';
+import { YamlParsingError } from '../../errors/index.js';
+import {
+  CalendarDate,
+  ISO_DATE,
+  resolveDateFormat,
+  toCalendarDate,
+} from '../dates/calendar-date.js';
+import { logger } from '../../utils/logger.js';
 
 // ============================================================================
-// CUSTOM YAML SCHEMA FOR ISO DATE PARSING
+// YAML SCHEMA
 // ============================================================================
-// This schema automatically parses ISO date strings (YYYY-MM-DD) as Date objects
-// Fixes Issue #142: Allows date helpers to work with YAML date fields without @today
-//
-// Example:
-// ---
-// startDate: 2025-01-15  # ← Automatically parsed as Date object
-// ---
-// {{addYears startDate 2}}  # ← Now works!
 
 /**
- * Custom YAML type for automatic ISO date parsing
- * Converts ISO date strings to Date objects during YAML parsing
+ * Unquoted YAML dates as calendar dates. The date is kept as written: a time or
+ * a zone after it is dropped. It is an implicit type, so it takes the place of
+ * the timestamp type of js-yaml, which would roll an impossible date over.
  */
-const DateType = new yaml.Type('tag:yaml.org,2002:timestamp', {
+const CalendarDateType = new yaml.Type('tag:yaml.org,2002:timestamp', {
   kind: 'scalar',
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- js-yaml TypeConstructorOptions requires any
-  resolve: (data: any) => {
-    if (typeof data === 'string') {
-      // Match ISO date patterns: YYYY-MM-DD or full ISO datetime
-      const isoDatePattern = /^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?$/;
-      return isoDatePattern.test(data);
-    }
-    return false;
-  },
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- js-yaml TypeConstructorOptions requires any
-  construct: (data: any) => {
-    // Parse ISO string to Date object
-    const date = new Date(data);
-    // Validate that the date is valid
-    if (isNaN(date.getTime())) {
-      throw new YamlParsingError(`Invalid date: ${data}`, { data });
-    }
-    return date;
-  },
-  instanceOf: Date,
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- js-yaml TypeConstructorOptions requires any
-  represent: (data: any) => {
-    if (data instanceof Date) {
-      return data.toISOString();
-    }
-    return String(data);
-  },
+  resolve: (data: unknown) => typeof data === 'string' && ISO_DATE.test(data),
+  construct: (data: string) => toCalendarDate(data),
+  predicate: (data: unknown) => data instanceof CalendarDate || data instanceof Date,
+  represent: (data: unknown) => toCalendarDate(data).toISO(),
 });
 
 /**
- * Custom YAML schema extending default schema with ISO date parsing
+ * The YAML of a front matter: calendar dates instead of timestamps.
  */
-const LEGAL_MARKDOWN_SCHEMA = yaml.DEFAULT_SCHEMA.extend([DateType]);
+const LEGAL_MARKDOWN_SCHEMA = yaml.DEFAULT_SCHEMA.extend({ implicit: [CalendarDateType] });
 
 const MAX_YAML_SIZE = 1024 * 1024;
 const MAX_YAML_DEPTH = 20;
 const MAX_YAML_ALIAS_REFS = 100;
 
+/** A front matter block and the body that follows it. */
+interface FrontMatterBlock {
+  /** Text between the two fences, without their line breaks */
+  yaml: string;
+  /** Text after the closing fence */
+  body: string;
+}
+
+const LEADING_BLANK_LINES = /^\s*[\r\n]/;
+const OPENING_FENCE = /^---[ \t]*(?:\r\n?|\n)/;
+const CLOSING_FENCE = /(?:^|\r\n?|\n)---[ \t]*(?=[\r\n]|$)/;
+const STARTS_WITH_BLANK_LINE = /^[ \t]*(?:\r|\n)/;
+const ENDS_WITH_BLANK_LINE = /(?:\r|\n)[ \t]*$/;
+
+/** Removes the byte order mark some editors write at the start of a file. */
+function stripBom(content: string): string {
+  return content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
+}
+
+/** Builds the error for a front matter problem at a line of the document. */
+function invalidFrontMatter(reason: string, line: number, source?: string): YamlParsingError {
+  const where = (source ? ` in "${source}"` : '') + ` at line ${line}`;
+  return new YamlParsingError(`Invalid YAML Front Matter${where}: ${reason}`, {
+    line,
+    ...(source !== undefined && { filePath: source }),
+  });
+}
+
+/**
+ * Splits a document into its front matter and its body. It is the only place
+ * that decides whether a document has front matter.
+ *
+ * There is front matter only when the document starts (after an optional BOM)
+ * with a line that is exactly `---` and a later line is exactly `---` too. Any
+ * other `---` is a thematic break or plain text.
+ *
+ * Two fences both separated from the text between them by a blank line are
+ * ambiguous. If that text looks like front matter (see {@link looksLikeMapping})
+ * it is an error: printing it could publish private metadata and dropping it
+ * could lose text. Otherwise the fences are thematic breaks.
+ *
+ * A block after nothing but blank lines is not front matter either, but for the same
+ * reason it is an error when it looks like it.
+ *
+ * @param content - The document
+ * @param source - File the content comes from, named in the error
+ * @returns The block, or `null` when the document has no front matter
+ * @throws {YamlParsingError} When it is not clear whether there is front matter
+ */
+export function splitFrontMatter(content: string, source?: string): FrontMatterBlock | null {
+  const text = stripBom(content);
+
+  const blank = LEADING_BLANK_LINES.exec(text)?.[0] ?? '';
+  const opening = OPENING_FENCE.exec(text.slice(blank.length));
+  if (!opening) return null;
+
+  const rest = text.slice(blank.length + opening[0].length);
+  const closing = CLOSING_FENCE.exec(rest);
+  if (!closing) return null;
+
+  const yamlText = rest.slice(0, closing.index);
+  if (blank) {
+    if (!looksLikeMapping(yamlText)) return null;
+    throw invalidFrontMatter(
+      'there are blank lines before the first "---" line; remove those blank lines ' +
+        'if this is front matter, or use "***" if the "---" lines are thematic breaks',
+      blank.split(LINE_BREAK).length,
+      source
+    );
+  }
+  const isPadded =
+    yamlText.trim() !== '' &&
+    STARTS_WITH_BLANK_LINE.test(yamlText) &&
+    ENDS_WITH_BLANK_LINE.test(yamlText);
+  if (isPadded) {
+    if (!looksLikeMapping(yamlText)) return null;
+    const lines = yamlText.split(LINE_BREAK);
+    throw invalidFrontMatter(
+      'there is a blank line next to both "---" lines; remove those blank lines ' +
+        'if this is front matter, or use "***" if they are thematic breaks',
+      lines.findIndex(line => line.trim() !== '') + 2,
+      source
+    );
+  }
+
+  return { yaml: yamlText, body: rest.slice(closing.index + closing[0].length) };
+}
+
+const LINE_BREAK = /\r\n?|\n/;
+
+/** A line that reads as `key: value` or `key:`, where the key may have spaces. */
+const KEY_LINE = /^["']?[\p{L}\p{N}_$].*:(?:\s|$)/u;
+
+/** A line at the margin that reads as `key: value` or `key:` with a one-word key. */
+const ONE_WORD_KEY_LINE = /^["']?[\p{L}\p{N}_$][\p{L}\p{N}_$.-]*["']?[ \t]*:(?:\s|$)/u;
+
+const FENCED_CODE = /^(`{3,}|~{3,})[^]*?^\1[`~]*[ \t]*$/gm;
+
+/**
+ * Whether the text between two padded fences is front matter or an attempt at it.
+ *
+ * A YAML mapping is. Text that is not valid YAML is an attempt when its first
+ * line (blank lines and comments aside) reads as `key: value` or opens a flow
+ * mapping, or when any line at the margin, outside fenced code, reads as
+ * `key: value` with a one-word key. Any other text is not: prose, lists,
+ * headings. `{{` opens a template field, not a flow mapping.
+ */
+function looksLikeMapping(text: string): boolean {
+  const lines = text.replace(FENCED_CODE, '').split(LINE_BREAK);
+  const hasKeyLine = lines.some(line => ONE_WORD_KEY_LINE.test(line));
+
+  const first = lines.map(line => line.trim()).find(line => line !== '' && !line.startsWith('#'));
+  if (first === undefined || first.startsWith('{{')) return hasKeyLine;
+
+  if (Buffer.byteLength(text, 'utf8') <= MAX_YAML_SIZE) {
+    try {
+      const parsed = yaml.load(maskTodayTokens(text).text, { schema: LEGAL_MARKDOWN_SCHEMA });
+      return (
+        typeof parsed === 'object' &&
+        parsed !== null &&
+        !Array.isArray(parsed) &&
+        !(parsed instanceof CalendarDate)
+      );
+    } catch {
+      // Not YAML: judge it by its lines
+    }
+  }
+  return hasKeyLine || KEY_LINE.test(first) || first.startsWith('{');
+}
+
 /**
  * Parses YAML Front Matter from a markdown document
  *
- * Extracts and parses YAML metadata from the beginning of a document,
- * separated by triple dashes (---). The parser handles malformed YAML
- * gracefully unless strict error handling is enabled.
+ * Extracts the YAML metadata at the start of a document (see
+ * {@link splitFrontMatter}) and returns it with the body. A leading BOM is
+ * removed. A field whose full value is `@today` or `@today[format]`, quoted or
+ * not, gets today's date; the token is plain text anywhere else.
  *
  * @param {string} content - The content of the document to parse
- * @param {boolean} [throwOnError=false] - Whether to throw errors on invalid YAML
+ * @param {string} [source] - File the content comes from, named in the errors
  * @returns {YamlParsingResult} Object containing the content without YAML and the parsed metadata
- * @throws {Error} When throwOnError is true and YAML parsing fails
+ * @throws {YamlParsingError} When the front matter is not a valid YAML mapping or exceeds a limit
  * @example
  * ```typescript
- * // Basic usage with valid YAML
  * const content = `---
  * title: Contract
  * version: 1.0
@@ -122,47 +228,17 @@ const MAX_YAML_ALIAS_REFS = 100;
  * // result.metadata = { title: "Contract", version: 1.0 }
  * // result.content = "# Contract Content"
  *
- * // Usage with error handling
- * const malformedContent = `---
- * title: Contract
- * invalid: yaml: content
- * ---
- * # Content`;
- *
- * const safeResult = parseYamlFrontMatter(malformedContent, false);
- * // Returns original content with empty metadata
- *
- * const strictResult = parseYamlFrontMatter(malformedContent, true);
- * // Throws Error: "Invalid YAML Front Matter: ..."
+ * parseYamlFrontMatter('---\ntitle: [unclosed\n---\n# Content');
+ * // Throws YamlParsingError: "Invalid YAML Front Matter at line 2: ..."
  * ```
  */
-export function parseYamlFrontMatter(
-  content: string,
-  throwOnError: boolean = false
-): YamlParsingResult {
-  // Default result
-  const defaultResult: YamlParsingResult = {
-    content,
-    metadata: {},
-  };
-
-  // Check if content starts with YAML delimiter
-  if (!content.startsWith('---')) {
-    return defaultResult;
+export function parseYamlFrontMatter(content: string, source?: string): YamlParsingResult {
+  const block = splitFrontMatter(content, source);
+  if (!block) {
+    return { content: stripBom(content), metadata: {} };
   }
 
-  // Find the closing delimiter
-  const endDelimiterIndex = content.indexOf('---', 3);
-  if (endDelimiterIndex === -1) {
-    return defaultResult;
-  }
-
-  // Extract YAML content
-  const rawYamlContent = content.substring(3, endDelimiterIndex).trim();
-  let yamlContent = rawYamlContent;
-  const remainingContent = content.substring(endDelimiterIndex + 3).trim();
-
-  if (Buffer.byteLength(rawYamlContent, 'utf8') > MAX_YAML_SIZE) {
+  if (Buffer.byteLength(block.yaml, 'utf8') > MAX_YAML_SIZE) {
     throw new YamlParsingError(`YAML frontmatter exceeds maximum size of ${MAX_YAML_SIZE} bytes`, {
       safetyLimit: true,
       limit: 'size',
@@ -170,7 +246,7 @@ export function parseYamlFrontMatter(
     });
   }
 
-  const aliasReferenceCount = countYamlAliasReferences(rawYamlContent);
+  const aliasReferenceCount = countYamlAliasReferences(block.yaml);
   if (aliasReferenceCount > MAX_YAML_ALIAS_REFS) {
     throw new YamlParsingError(
       `YAML frontmatter exceeds maximum alias references (${MAX_YAML_ALIAS_REFS})`,
@@ -178,55 +254,181 @@ export function parseYamlFrontMatter(
     );
   }
 
-  // Process @today references in YAML content before parsing
-  yamlContent = processDateReferencesInYaml(yamlContent);
+  return {
+    content: block.body.trim(),
+    metadata: loadFrontMatterYaml(block.yaml, source),
+  };
+}
+
+/**
+ * Parses the text of a front matter block into its metadata.
+ *
+ * @throws {YamlParsingError} When the text is not a YAML mapping or is nested too deep
+ */
+function loadFrontMatterYaml(
+  yamlText: string,
+  source?: string,
+  resolveToday = true
+): Record<string, YamlValue> {
+  const masked = maskTodayTokens(yamlText);
+  let currentLine = 0;
+  let parsed: unknown;
+
+  const invalid = (reason: string, yamlLine: number): YamlParsingError => {
+    // The YAML starts on line 2 of the document; js-yaml reports an unterminated
+    // value one line past the end of its input
+    const lastYamlLine = yamlText.split(LINE_BREAK).length - 1;
+    return invalidFrontMatter(reason, Math.min(yamlLine, lastYamlLine) + 2, source);
+  };
 
   try {
-    // Parse YAML with custom schema that auto-parses ISO dates
-    const metadata = yaml.load(yamlContent, {
+    parsed = yaml.load(masked.text, {
       schema: LEGAL_MARKDOWN_SCHEMA,
-    }) as Record<string, YamlValue>;
-
-    if (getYamlDepth(metadata) > MAX_YAML_DEPTH) {
-      throw new YamlParsingError(`YAML frontmatter exceeds maximum depth of ${MAX_YAML_DEPTH}`, {
-        safetyLimit: true,
-        limit: 'depth',
-        max: MAX_YAML_DEPTH,
-      });
-    }
-
-    // Handle empty YAML
-    if (!metadata || typeof metadata !== 'object') {
-      return {
-        content: remainingContent,
-        metadata: {},
-      };
-    }
-
-    return {
-      content: remainingContent,
-      metadata,
-    };
+      listener: (_event, state) => {
+        currentLine = state.line;
+      },
+    });
   } catch (error) {
-    if (error instanceof YamlParsingError && error.context?.safetyLimit === true) {
-      throw error;
+    if (error instanceof yaml.YAMLException) {
+      const line: number | undefined = error.mark?.line;
+      throw invalid(masked.unmask(error.reason), line ?? currentLine);
     }
-
-    if (throwOnError) {
-      // Throw error for CLI to handle
-      throw new YamlParsingError(
-        `Invalid YAML Front Matter: ${error instanceof Error ? error.message : 'Unknown error'}`
-      );
-    } else {
-      // Even if YAML parsing fails, if we detected frontmatter structure,
-      // we should still extract the content that comes after it to avoid
-      // treating malformed frontmatter as content
-      return {
-        content: remainingContent,
-        metadata: {},
-      };
-    }
+    // Raised by a type of the schema
+    throw invalid(error instanceof Error ? error.message : String(error), currentLine);
   }
+
+  if (exceedsMaxDepth(parsed)) {
+    throw new YamlParsingError(`YAML frontmatter exceeds maximum depth of ${MAX_YAML_DEPTH}`, {
+      safetyLimit: true,
+      limit: 'depth',
+      max: MAX_YAML_DEPTH,
+    });
+  }
+
+  // Nothing but blank lines or comments
+  if (parsed === null || parsed === undefined) {
+    return {};
+  }
+
+  if (typeof parsed !== 'object' || Array.isArray(parsed) || parsed instanceof CalendarDate) {
+    throw invalid('expected "key: value" fields', 0);
+  }
+
+  const todayValue = (token: string, format: string | undefined): CalendarDate | string => {
+    if (!resolveToday) return token;
+    const today = CalendarDate.today();
+    if (format === undefined) return today;
+    try {
+      resolveDateFormat(format);
+    } catch (error) {
+      const line = yamlText.split(LINE_BREAK).findIndex(text => text.includes(token));
+      throw invalid(error instanceof Error ? error.message : String(error), Math.max(line, 0));
+    }
+    return today.withDisplay({ format, explicit: true });
+  };
+
+  return resolveTodayValues(parsed, masked.unmask, todayValue) as Record<string, YamlValue>;
+}
+
+/**
+ * Parses the text of a front matter block as {@link parseYamlFrontMatter} does,
+ * leaving each `@today` as the token, so the result can be written back.
+ *
+ * @throws {YamlParsingError} When the text is not a valid YAML mapping
+ * @internal
+ */
+export function parseFrontMatterSource(yamlText: string): Record<string, YamlValue> {
+  return loadFrontMatterYaml(yamlText, undefined, false);
+}
+
+/**
+ * Writes metadata as the text of a front matter block, one line per value.
+ *
+ * @internal
+ */
+export function dumpFrontMatter(metadata: Record<string, YamlValue>): string {
+  return yaml.dump(metadata, { schema: LEGAL_MARKDOWN_SCHEMA, quotingType: '"', lineWidth: -1 });
+}
+
+/** An unquoted `@today` or `@today[format]` that ends its value. */
+const UNQUOTED_TODAY =
+  /(^|[ \t[{,])(@today(?:\[[^\]\r\n]+\])?)(?=[ \t]*(?:[\r\n,\]}]|$)|[ \t]+#)/gm;
+
+/** `@today` or `@today[format]` as a whole value. */
+const TODAY_VALUE = /^@today(?:\[([^\]]+)\])?$/;
+
+/**
+ * Makes unquoted `@today` tokens readable by the YAML parser.
+ *
+ * `@` cannot start a plain YAML scalar, so each token is swapped for a
+ * placeholder built with a character the text does not use. The swap knows
+ * nothing about YAML and does not need to: whatever string a placeholder ends up
+ * in after parsing, `unmask` gives the original text back.
+ */
+function maskTodayTokens(yamlText: string): {
+  text: string;
+  unmask: (value: string) => string;
+} {
+  let code = 0xe000; // First private-use character
+  while (code < 0xf8ff && yamlText.includes(String.fromCharCode(code))) code++;
+  const mark = String.fromCharCode(code);
+  if (!yamlText.includes('@today') || yamlText.includes(mark)) {
+    return { text: yamlText, unmask: value => value };
+  }
+
+  const tokens: string[] = [];
+  const text = yamlText.replace(
+    UNQUOTED_TODAY,
+    (_match, before: string, token: string) => `${before}${mark}${tokens.push(token) - 1}${mark}`
+  );
+  const placeholder = new RegExp(`${mark}(\\d+)${mark}`, 'g');
+  return {
+    text,
+    unmask: value => value.replace(placeholder, (_match, index) => tokens[Number(index)]),
+  };
+}
+
+/**
+ * Restores masked text in a parsed YAML value and replaces, in place, every
+ * string that is exactly `@today` or `@today[format]` with the date.
+ *
+ * Objects are visited once: YAML aliases make the same one reachable by many paths.
+ */
+function resolveTodayValues(
+  value: unknown,
+  unmask: (value: string) => string,
+  todayValue: (token: string, format: string | undefined) => CalendarDate | string,
+  seen: Set<object> = new Set()
+): unknown {
+  if (typeof value === 'string') {
+    const text = unmask(value);
+    const match = TODAY_VALUE.exec(text);
+    return match ? todayValue(text, match[1]) : text;
+  }
+
+  if (
+    value === null ||
+    typeof value !== 'object' ||
+    value instanceof CalendarDate ||
+    seen.has(value)
+  ) {
+    return value;
+  }
+  seen.add(value);
+
+  // Re-adding every key keeps their order when one of them has to be unmasked
+  const entries = Object.entries(value);
+  const renameKeys = entries.some(([key]) => unmask(key) !== key);
+  for (const [key, child] of entries) {
+    if (renameKeys) delete (value as Record<string, unknown>)[key];
+    Object.defineProperty(value, unmask(key), {
+      value: resolveTodayValues(child, unmask, todayValue, seen),
+      configurable: true,
+      enumerable: true,
+      writable: true,
+    });
+  }
+  return value;
 }
 
 function countYamlAliasReferences(yamlContent: string): number {
@@ -234,27 +436,44 @@ function countYamlAliasReferences(yamlContent: string): number {
   return yamlContent.match(aliasPattern)?.length ?? 0;
 }
 
-function getYamlDepth(value: unknown, currentDepth = 0): number {
+/** Whether a parsed value is nested too deep; one that contains itself always is. */
+function exceedsMaxDepth(value: unknown): boolean {
+  try {
+    return getYamlDepth(value) > MAX_YAML_DEPTH;
+  } catch (error) {
+    // An alias inside its own anchor makes the walk endless
+    if (error instanceof RangeError) return true;
+    throw error;
+  }
+}
+
+/**
+ * Computes the nesting depth of a parsed YAML value.
+ *
+ * YAML aliases make the parsed value a DAG: the same object can be reachable
+ * through many paths. Walking it as a tree is exponential in the alias nesting
+ * (nine levels of ten references to the previous anchor is about 10^9 visits),
+ * so each node is measured once and memoised by identity.
+ */
+function getYamlDepth(value: unknown, memo: Map<object, number> = new Map()): number {
   if (value === null || value === undefined || typeof value !== 'object') {
-    return currentDepth;
+    return 0;
   }
 
-  const nextDepth = currentDepth + 1;
-
-  if (Array.isArray(value)) {
-    if (value.length === 0) {
-      return nextDepth;
-    }
-
-    return Math.max(...value.map(item => getYamlDepth(item, nextDepth)));
+  const cached = memo.get(value);
+  if (cached !== undefined) {
+    return cached;
   }
 
-  const objectValues = Object.values(value);
-  if (objectValues.length === 0) {
-    return nextDepth;
+  const children: unknown[] = Array.isArray(value) ? value : Object.values(value);
+  let deepestChild = 0;
+  for (const child of children) {
+    deepestChild = Math.max(deepestChild, getYamlDepth(child, memo));
   }
 
-  return Math.max(...objectValues.map(item => getYamlDepth(item, nextDepth)));
+  const depth = deepestChild + 1;
+  memo.set(value, depth);
+  return depth;
 }
 
 /**
@@ -291,7 +510,7 @@ function getYamlDepth(value: unknown, currentDepth = 0): number {
  */
 export function serializeToYaml(metadata: Record<string, YamlValue>): string {
   try {
-    return yaml.dump(metadata);
+    return yaml.dump(metadata, { schema: LEGAL_MARKDOWN_SCHEMA });
   } catch (error) {
     logger.error(
       'Error serializing metadata to YAML:',
@@ -349,142 +568,5 @@ export function extractMetadataOutputConfig(metadata: Record<string, YamlValue>)
   };
 }
 
-// Date arithmetic functionality is now handled by the remark dates plugin
-
-/**
- * Processes `@today` references in YAML content before parsing.
- *
- * Replaces `@today` references with properly formatted date strings that are valid YAML.
- * Supports arithmetic operations like `@today+365` or `@today-30` and format specifiers.
- * This prevents YAML parsing errors when `@today` is used in frontmatter.
- *
- * @private
- * @param {string} yamlContent - The raw YAML content containing `@today` references.
- * @returns {string} YAML content with `@today` references replaced by actual dates.
- * @example
- * ```typescript
- * const yamlContent = `
- * title: Document
- * date: "@today"
- * deadline: "@today+365"
- * start_date: "@today-30[long]"
- * `;
- *
- * const processed = processDateReferencesInYaml(yamlContent);
- * // Returns:
- * // title: Document
- * // date: "2024-01-15"
- * // deadline: "2025-01-15"
- * // start_date: "December 16, 2023"
- * ```
- */
-function processDateReferencesInYaml(yamlContent: string): string {
-  // Basic regular expression to match @today references with format specifiers only
-  const todayPattern = /@today(?:\[([^\]]+)\])?/g;
-
-  return yamlContent.replace(todayPattern, (match, formatOverride) => {
-    try {
-      // Use current date
-      const date = new Date();
-
-      // Use format override if provided, otherwise use ISO format for YAML compatibility
-      const format = formatOverride || 'YYYY-MM-DD';
-      const formattedDate = formatDateForYaml(date, format);
-
-      // Quote the date string to ensure it's valid YAML
-      return `"${formattedDate}"`;
-    } catch (error) {
-      logger.warn(
-        `Error processing YAML date reference ${match}:`,
-        error instanceof Error ? error.message : String(error)
-      );
-      return `"${match}"`; // Return quoted original on error for valid YAML
-    }
-  });
-}
-
-/**
- * Formats a date for YAML compatibility
- *
- * @private
- * @param {Date} date - The date to format
- * @param {string} format - Format specification
- * @returns {string} Formatted date string
- */
-function formatDateForYaml(date: Date, format: string): string {
-  try {
-    const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
-    const dayNumber = date.getDate();
-
-    // Month names for legal format
-    const monthNames = [
-      'January',
-      'February',
-      'March',
-      'April',
-      'May',
-      'June',
-      'July',
-      'August',
-      'September',
-      'October',
-      'November',
-      'December',
-    ];
-
-    // Handle different format patterns
-    switch (format.toLowerCase()) {
-      case 'iso':
-      case 'yyyy-mm-dd':
-        return `${year}-${month}-${day}`;
-
-      case 'us':
-      case 'mm/dd/yyyy':
-        return `${month}/${day}/${year}`;
-
-      case 'eu':
-      case 'dd/mm/yyyy':
-        return `${day}/${month}/${year}`;
-
-      case 'legal':
-        return `${monthNames[date.getMonth()]} ${dayNumber}, ${year}`;
-
-      case 'long':
-        return date.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric',
-        });
-
-      case 'medium':
-        return date.toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'short',
-          day: 'numeric',
-        });
-
-      case 'short':
-        return date.toLocaleDateString('en-US', {
-          year: '2-digit',
-          month: 'short',
-          day: 'numeric',
-        });
-
-      default:
-        // For any other format, default to ISO
-        return `${year}-${month}-${day}`;
-    }
-  } catch (_error) {
-    // Fallback to ISO format if there's an error
-    return date.toISOString().split('T')[0];
-  }
-}
-
 // Exported for testing - not part of public API
-export {
-  getYamlDepth as _getYamlDepth,
-  processDateReferencesInYaml as _processDateReferencesInYaml,
-  formatDateForYaml as _formatDateForYaml,
-};
+export { getYamlDepth as _getYamlDepth };

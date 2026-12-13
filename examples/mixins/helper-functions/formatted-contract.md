@@ -17,7 +17,7 @@ include_warranty: false
 license_type: Enterprise
 support_level: 'Premium 24/7 Support'
 level-one: 'Article %n.'
-level-two: 'Section %n.%s'
+level-two: 'Section %l1.%l2'
 ---
 
 l. Agreement

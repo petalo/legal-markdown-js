@@ -3,7 +3,7 @@
  *
  * This module implements Phase 3 of the 3-phase pipeline architecture.
  * It generates all requested output formats (HTML, PDF, DOCX, Markdown, Metadata)
- * from the cached AST and processed content produced by Phase 2.
+ * from the cached AST produced by Phase 2.
  *
  * Key benefits:
  * - Single processing run regardless of output formats
@@ -16,13 +16,17 @@
 
 import * as path from 'path';
 import * as fs from 'fs';
-import { writeFileSync } from '../../utils';
-import type { ProcessingOptions } from '../../types';
-import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor';
-import { ProcessingError } from '../../errors';
-import { logger } from '../../utils/logger';
-import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors';
-import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors';
+import { assertWritable, writeFileSync } from '../../utils/index.js';
+import type { ExportFormat, ProcessingOptions } from '../../types.js';
+import { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
+import type { DocumentSource } from '../../utils/path-confinement.js';
+import { OutputWriteError } from '../../errors/index.js';
+import { logger } from '../../utils/logger.js';
+import { assertOutputsAreNotInput } from '../../utils/output-guard.js';
+import { documentTitle } from '../../extensions/generators/document-title.js';
+import { loadPdfLogo } from '../../extensions/generators/logo.js';
+import type { PdfConnector, PdfOptions } from '../../extensions/generators/pdf-connectors/index.js';
+import { resolvePdfConnector } from '../../extensions/generators/pdf-connectors/index.js';
 
 /**
  * Configuration for format generation
@@ -46,6 +50,18 @@ export interface FormatGenerationOptions {
   /** Generate Markdown output */
   markdown?: boolean;
 
+  /**
+   * File name (without extension) of the Markdown output. Defaults to
+   * `baseFilename`; the CLI sets `<name>.processed` when the user named no output.
+   */
+  markdownFilename?: string;
+
+  /**
+   * The document being processed. When set, no output may resolve to it:
+   * generation fails with `OutputCollisionError` before anything is written.
+   */
+  inputPath?: string;
+
   /** Generate metadata output */
   metadata?: boolean;
 
@@ -58,7 +74,7 @@ export interface FormatGenerationOptions {
   /** Highlight CSS path */
   highlightCssPath?: string;
 
-  /** Document title */
+  /** Document title. Default: the `title` of the front matter, then `baseFilename` */
   title?: string;
 
   /** Include highlighting in output */
@@ -85,8 +101,17 @@ export interface FormatGenerationOptions {
     right: string;
   };
 
+  /** Directory of the document, where relative images are looked up */
+  basePath?: string;
+
+  /** Directories outside `basePath` the document may also reach */
+  importRoots?: readonly string[];
+
+  /** The document, to name file and line when a path is rejected */
+  source?: DocumentSource;
+
   /** Export format for metadata */
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
 
   /** Metadata export path */
   exportPath?: string;
@@ -131,6 +156,8 @@ export function buildFormatGenerationOptions(
     html: contextOptions.html ?? baseOptions.html,
     docx: contextOptions.docx ?? baseOptions.docx,
     markdown: baseOptions.markdown,
+    markdownFilename: baseOptions.markdownFilename,
+    inputPath: baseOptions.inputPath,
     metadata: baseOptions.metadata,
 
     // Processing options: prioritize context.options (force-commands)
@@ -147,6 +174,9 @@ export function buildFormatGenerationOptions(
     highlightCssPath: baseOptions.highlightCssPath,
     title: baseOptions.title,
     includeHighlighting: baseOptions.includeHighlighting,
+    basePath: baseOptions.basePath ?? contextOptions.basePath,
+    importRoots: baseOptions.importRoots ?? contextOptions.importRoots,
+    source: baseOptions.source ?? contextOptions.source,
     exportFormat: baseOptions.exportFormat,
     exportPath: baseOptions.exportPath,
   };
@@ -185,6 +215,23 @@ export interface FormatGenerationResult {
 }
 
 /**
+ * Every file `generateAllFormats` will write for these options (metadata exports
+ * excluded: they are written earlier, while the document is processed).
+ */
+export function plannedOutputPaths(options: FormatGenerationOptions): string[] {
+  const named = (name: string, ext: string) => path.join(options.outputDir, `${name}.${ext}`);
+  const base = options.baseFilename;
+  const planned: string[] = [];
+  for (const ext of ['html', 'pdf', 'docx'] as const) {
+    if (!options[ext]) continue;
+    planned.push(named(base, ext));
+    if (options.highlight) planned.push(named(`${base}.HIGHLIGHT`, ext));
+  }
+  if (options.markdown) planned.push(named(options.markdownFilename ?? base, 'md'));
+  return planned;
+}
+
+/**
  * Generate all requested formats from cached processing result
  *
  * This is the main entry point for Phase 3. It takes the cached result
@@ -220,17 +267,30 @@ export async function generateAllFormats(
   const generatedFiles: string[] = [];
   const results: FormatGenerationResult['results'] = {};
 
+  // Before anything is written (or any directory created): no output may be the source
+  if (options.inputPath) {
+    assertOutputsAreNotInput(options.inputPath, plannedOutputPaths(options));
+  }
+
+  // Nor may a path be rejected once files are there
+  const pdfLogo = options.pdf
+    ? await loadPdfLogo(options.cssPath, {
+        dir: options.basePath ?? options.outputDir,
+        roots: options.importRoots,
+      })
+    : null;
+
   // Ensure output directory exists (create parent directories if needed)
   try {
     if (!fs.existsSync(options.outputDir)) {
       fs.mkdirSync(options.outputDir, { recursive: true });
     }
   } catch (error) {
-    // If we can't create the directory, throw a more helpful error
-    throw new ProcessingError(
-      `Failed to create output directory "${options.outputDir}": ${error instanceof Error ? error.message : String(error)}`
-    );
+    throw new OutputWriteError(options.outputDir, error);
   }
+
+  // Fail before rendering, and before any file is written, when one of them cannot be
+  plannedOutputPaths(options).forEach(assertWritable);
 
   // Orchestration logic: If HTML plus PDF and/or DOCX are requested,
   // execute sequentially to reuse HTML content.
@@ -251,7 +311,7 @@ export async function generateAllFormats(
 
     if (options.pdf) {
       dependentFormats.push(
-        generatePdfFormats(processedResult, options, htmlResults).then(pdfResults => {
+        generatePdfFormats(processedResult, options, htmlResults, pdfLogo).then(pdfResults => {
           results.pdf = pdfResults;
           if (pdfResults.normal) generatedFiles.push(pdfResults.normal);
           if (pdfResults.highlight) generatedFiles.push(pdfResults.highlight);
@@ -303,7 +363,7 @@ export async function generateAllFormats(
     // Generate PDF if requested
     if (options.pdf) {
       formatPromises.push(
-        generatePdfFormats(processedResult, options).then(pdfResults => {
+        generatePdfFormats(processedResult, options, undefined, pdfLogo).then(pdfResults => {
           results.pdf = pdfResults;
           if (pdfResults.normal) generatedFiles.push(pdfResults.normal);
           if (pdfResults.highlight) generatedFiles.push(pdfResults.highlight);
@@ -354,6 +414,13 @@ export async function generateAllFormats(
   };
 }
 
+function titleOf(
+  { metadata }: LegalMarkdownProcessorResult,
+  { title, baseFilename }: FormatGenerationOptions
+): string {
+  return documentTitle(title, metadata, baseFilename);
+}
+
 /**
  * Result from HTML generation including both file paths and content
  * @internal
@@ -361,6 +428,47 @@ export async function generateAllFormats(
 interface HtmlGenerationResult {
   normal?: { path: string; content: string };
   highlight?: { path: string; content: string };
+}
+
+/**
+ * Render the HTML of a processed document in memory, without writing any file.
+ *
+ * Used where the HTML is only wanted as text (for example `--html --stdout`),
+ * so nothing is created in, or deleted from, the output directory.
+ *
+ * @param processedResult - Processed result with cached content
+ * @param options - Generation options (only the HTML-related fields are read)
+ * @returns The normal HTML and, when `options.highlight` is set, the highlighted HTML
+ */
+export async function renderHtmlContent(
+  processedResult: LegalMarkdownProcessorResult,
+  options: FormatGenerationOptions
+): Promise<{ normal: string; highlight?: string }> {
+  // Use HtmlGenerator directly to avoid re-processing content
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
+  const generator = new HtmlGenerator();
+
+  const generateOptions = {
+    cssPath: options.cssPath,
+    highlightCssPath: options.highlightCssPath,
+    title: titleOf(processedResult, options),
+    metadata: processedResult.metadata,
+  };
+
+  const normal = await generator.generateHtml(processedResult.ast, {
+    ...generateOptions,
+    includeHighlighting: false,
+  });
+
+  if (!options.highlight) {
+    return { normal };
+  }
+
+  const highlight = await generator.generateHtml(processedResult.ast, {
+    ...generateOptions,
+    includeHighlighting: true,
+  });
+  return { normal, highlight };
 }
 
 /**
@@ -375,47 +483,17 @@ async function generateHtmlFormats(
   processedResult: LegalMarkdownProcessorResult,
   options: FormatGenerationOptions
 ): Promise<HtmlGenerationResult> {
-  // Use HtmlGenerator directly to avoid re-processing content
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator');
-  const generator = new HtmlGenerator();
+  const rendered = await renderHtmlContent(processedResult, options);
   const result: HtmlGenerationResult = {};
 
-  const generateOptions = {
-    cssPath: options.cssPath,
-    highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
-    metadata: processedResult.metadata,
-  };
+  const normalPath = path.join(options.outputDir, `${options.baseFilename}.html`);
+  writeFileSync(normalPath, rendered.normal);
+  result.normal = { path: normalPath, content: rendered.normal };
 
-  if (options.highlight) {
-    // Generate both normal and highlight versions
-    const normalPath = path.join(options.outputDir, `${options.baseFilename}.html`);
+  if (rendered.highlight !== undefined) {
     const highlightPath = path.join(options.outputDir, `${options.baseFilename}.HIGHLIGHT.html`);
-
-    // Normal version (without field highlighting)
-    const normalHtml = await generator.generateHtml(processedResult.content, {
-      ...generateOptions,
-      includeHighlighting: false,
-    });
-    writeFileSync(normalPath, normalHtml);
-    result.normal = { path: normalPath, content: normalHtml };
-
-    // Highlight version (with field highlighting)
-    const highlightHtml = await generator.generateHtml(processedResult.content, {
-      ...generateOptions,
-      includeHighlighting: true,
-    });
-    writeFileSync(highlightPath, highlightHtml);
-    result.highlight = { path: highlightPath, content: highlightHtml };
-  } else {
-    // Single normal version
-    const normalPath = path.join(options.outputDir, `${options.baseFilename}.html`);
-    const normalHtml = await generator.generateHtml(processedResult.content, {
-      ...generateOptions,
-      includeHighlighting: false,
-    });
-    writeFileSync(normalPath, normalHtml);
-    result.normal = { path: normalPath, content: normalHtml };
+    writeFileSync(highlightPath, rendered.highlight);
+    result.highlight = { path: highlightPath, content: rendered.highlight };
   }
 
   return result;
@@ -437,8 +515,8 @@ async function generateDocxFormats(
   options: FormatGenerationOptions,
   cachedHtml?: HtmlGenerationResult
 ): Promise<{ normal?: string; highlight?: string }> {
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator');
-  const { DocxGenerator } = await import('../../extensions/generators/docx-generator');
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
+  const { DocxGenerator } = await import('../../extensions/generators/docx-generator.js');
 
   const htmlGenerator = new HtmlGenerator();
   const generator = new DocxGenerator();
@@ -447,7 +525,7 @@ async function generateDocxFormats(
   const htmlGeneratorOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
@@ -459,14 +537,19 @@ async function generateDocxFormats(
   const docxOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
     format: options.format,
     landscape: options.landscape,
     margin: options.pdfMargin,
+    basePath: options.basePath,
+    importRoots: options.importRoots,
+    // With its imports, where an image may be named
+    source: processedResult.sourceMap?.files[0] ?? options.source,
     headerTemplate: options.docxHeaderTemplate,
     footerTemplate: options.docxFooterTemplate,
     version,
+    warned: new Set<string>(),
   };
 
   if (options.highlight) {
@@ -475,7 +558,7 @@ async function generateDocxFormats(
 
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -487,7 +570,7 @@ async function generateDocxFormats(
 
     const highlightHtml =
       cachedHtml?.highlight?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: true,
       }));
@@ -500,7 +583,7 @@ async function generateDocxFormats(
     const normalPath = path.join(options.outputDir, `${options.baseFilename}.docx`);
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -531,17 +614,19 @@ async function generateDocxFormats(
  * @param processedResult - Processed result with cached content
  * @param options - Generation options
  * @param cachedHtml - Optional pre-generated HTML content to reuse
+ * @param logo - Logo of the stylesheet, as a PNG
  * @returns Promise resolving to PDF file paths
  * @internal
  */
 async function generatePdfFormats(
   processedResult: LegalMarkdownProcessorResult,
   options: FormatGenerationOptions,
-  cachedHtml?: HtmlGenerationResult
+  cachedHtml?: HtmlGenerationResult,
+  logo: Buffer | null = null
 ): Promise<{ normal?: string; highlight?: string }> {
   const connector = options.pdfConnector ?? (await resolvePdfConnector('auto'));
 
-  const { HtmlGenerator } = await import('../../extensions/generators/html-generator');
+  const { HtmlGenerator } = await import('../../extensions/generators/html-generator.js');
 
   const htmlGenerator = new HtmlGenerator();
   const result: { normal?: string; highlight?: string } = {};
@@ -557,11 +642,11 @@ async function generatePdfFormats(
   const htmlGeneratorOptions = {
     cssPath: options.cssPath,
     highlightCssPath: options.highlightCssPath,
-    title: options.title || options.baseFilename,
+    title: titleOf(processedResult, options),
     metadata: processedResult.metadata,
   };
 
-  // Extract version from metadata for PDF footer
+  // Version from metadata: when present, the connectors print it and the page numbers in the footer
   const version = processedResult.metadata?.version;
 
   const normalizedPdfFormat: PdfOptions['format'] = options.format === 'Letter' ? 'Letter' : 'A4';
@@ -569,15 +654,16 @@ async function generatePdfFormats(
   const pdfGenerationOptions: PdfOptions = {
     format: normalizedPdfFormat,
     margin: options.pdfMargin ?? {
-      top: '1cm',
+      // Room for the logo
+      top: logo ? '3cm' : '1cm',
       right: '1cm',
-      bottom: '1cm',
+      // Room for the footer line when there is a version to print
+      bottom: version ? '1.5cm' : '1cm',
       left: '1cm',
     },
     landscape: options.landscape,
-    footerTemplate: version
-      ? `<div style="font-size:8px;width:100%;text-align:right;">${version}</div>`
-      : undefined,
+    logo: logo ?? undefined,
+    version: version === undefined || version === null ? undefined : String(version),
   };
 
   if (options.highlight) {
@@ -588,7 +674,7 @@ async function generatePdfFormats(
     // Get or generate HTML for normal version
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -600,7 +686,7 @@ async function generatePdfFormats(
     // Get or generate HTML for highlight version
     const highlightHtml =
       cachedHtml?.highlight?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: true,
       }));
@@ -615,7 +701,7 @@ async function generatePdfFormats(
     // Get or generate HTML
     const normalHtml =
       cachedHtml?.normal?.content ||
-      (await htmlGenerator.generateHtml(processedResult.content, {
+      (await htmlGenerator.generateHtml(processedResult.ast, {
         ...htmlGeneratorOptions,
         includeHighlighting: false,
       }));
@@ -640,7 +726,10 @@ async function generateMarkdownFormat(
   processedResult: LegalMarkdownProcessorResult,
   options: FormatGenerationOptions
 ): Promise<string> {
-  const mdPath = path.join(options.outputDir, `${options.baseFilename}.md`);
+  const mdPath = path.join(
+    options.outputDir,
+    `${options.markdownFilename ?? options.baseFilename}.md`
+  );
   writeFileSync(mdPath, processedResult.content);
   return mdPath;
 }

@@ -61,6 +61,7 @@ vi.mock('../../../../src/extensions/generators/docx-generator', () => ({
 
 vi.mock('../../../../src/utils', () => ({
   writeFileSync: vi.fn(),
+  assertWritable: vi.fn(),
 }));
 
 import { writeFileSync } from '../../../../src/utils';

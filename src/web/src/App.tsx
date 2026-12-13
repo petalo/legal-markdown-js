@@ -83,7 +83,7 @@ export default function App() {
     if (!result) return { bodyHtml: '', formattedBody: '', fullDocument: '' };
     const lib = window.LegalMarkdown;
     const effectiveCss = ensureHighlightCss(customCSS, Boolean(options.enableFieldTracking));
-    const raw = lib.markdownToHtmlBody(result.content);
+    const raw = lib.renderHtmlBody(result.ast, { highlight: Boolean(options.enableFieldTracking) });
     const formatted = lib.formatHtml(raw);
     const doc = lib.wrapHtmlDocument(
       raw,

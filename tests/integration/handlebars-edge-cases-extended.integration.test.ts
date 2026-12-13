@@ -116,10 +116,9 @@ divisor: 0
 
 Result: {{divide amount divisor}}`;
 
-      const result = await processLegalMarkdown(input);
-
-      // Should not crash, result will be Infinity
-      expect(result.content).toBeDefined();
+      await expect(processLegalMarkdown(input)).rejects.toThrow(
+        'error in the helper "divide": divide of 100 and 0 is not a number'
+      );
     });
 
     it('should handle invalid date formats', async () => {
@@ -230,7 +229,7 @@ NotEmpty: "{{notEmpty}}"`;
 
       const result = await processLegalMarkdown(input);
 
-      expect(result.content).toContain('Empty: "{{empty}}"');
+      expect(result.content).toContain('Empty: ""');
       expect(result.content).toContain('NotEmpty: "value"');
     });
 

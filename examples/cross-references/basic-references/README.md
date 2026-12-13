@@ -13,9 +13,12 @@ Basic cross-reference processing for internal section references using the
 ## 📁 Files
 
 - **agreement.md** - Document with cross-references
-- **metadata.yaml** - Metadata values for substitution
-- **agreement.output.md** - Document with resolved references
-- **agreement.output.html** - HTML with formatted values
+- **internal-references.md** - A second document, with data in its front matter
+- **agreement.output.md**, **internal-references.output.md** - Documents with
+  resolved references
+- **agreement.output.html**, **internal-references.output.html** - Their HTML
+- **correct-example.md** - Keys on the headers, as a starting point (not
+  processed by `run.sh`)
 
 ## 🚀 Usage
 
@@ -26,7 +29,8 @@ Basic cross-reference processing for internal section references using the
 ## 🔍 Key features shown
 
 1. **Reference Syntax**: Using |reference| for internal section references
-2. **Section Linking**: Automatic linking between document sections
+2. **Section References**: `|key|` is replaced by what the header with that key
+   prints
 3. **Number Resolution**: Replacement of references with section numbers and
    titles
 4. **Hierarchical Navigation**: Cross-referencing across different header levels

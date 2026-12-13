@@ -24,7 +24,8 @@ Core syntax supported:
 - Imports (`@import path/to/file.md`)
 
 Check the [features overview](docs/features/README.md) document for more
-details.
+details. Coming from 4.x? Read
+[Migrating from 4.x to 5.0](docs/migration-5.0.md).
 
 ![Legal Markdown JS Playground](docs/playground-master-services-agreement.png)
 
@@ -35,7 +36,7 @@ details.
 Run without installing globally:
 
 ```bash
-npx legal-md contract.md output.md
+npx legal-markdown-js contract.md output.md
 ```
 
 Install the package locally in a project:
@@ -44,10 +45,10 @@ Install the package locally in a project:
 npm install legal-markdown-js
 ```
 
-Available binaries:
+Available binaries (`legal-md ui` and `legal-md playground` work on every
+install):
 
-- `legal-md`
-- `legal-md-ui`
+- `legal-md` (also installed as `legal-markdown-js`, the name `npx` runs)
 - `legal-md-playground`
 
 ### Homebrew
@@ -101,6 +102,8 @@ legal-md contract.md --pdf
 legal-md contract.md --docx
 ```
 
+<!-- prettier-ignore-start -->
+
 <table>
 <tr>
 <th>Input (<code>contract.md</code>)</th>
@@ -131,28 +134,36 @@ Full warranty included.]{include_warranty} </code></pre>
 
 </td>
 <td>
-<pre><code class="language-md">
-&#35; 1. Parties
+<pre><code class="language-md">&#35; 1. Parties
+
 Agreement with **ACME Corp**.
+
 &#35; 2. Services
-&#35;&#35; 2.1. Payment Total due: $5000.
-&#35;&#35; 2.2. Warranty Full warranty included. </code></pre>
+
+&#35;&#35;   1. Payment
+
+Total due: $5000.
+
+&#35;&#35;   2. Warranty
+
+Full warranty included.
+</code></pre>
 
 </td>
 <td>
-<pre><code class="language-html">&lt;h1&gt;1. Parties&lt;/h1&gt;
-&lt;p&gt;Agreement with
-  &lt;strong&gt;ACME Corp&lt;/strong&gt;.
-&lt;/p&gt;
-&lt;h1&gt;2. Services&lt;/h1&gt;
-&lt;h2&gt;2.1. Payment&lt;/h2&gt;
+<pre><code class="language-html">&lt;h1 class="legal-header-level-1"&gt;1. Parties&lt;/h1&gt;
+&lt;p&gt;Agreement with &lt;strong&gt;ACME Corp&lt;/strong&gt;.&lt;/p&gt;
+&lt;h1 class="legal-header-level-1"&gt;2. Services&lt;/h1&gt;
+&lt;h2 class="legal-header-level-2"&gt;1. Payment&lt;/h2&gt;
 &lt;p&gt;Total due: $5000.&lt;/p&gt;
-&lt;h2&gt;2.2. Warranty&lt;/h2&gt;
+&lt;h2 class="legal-header-level-2"&gt;2. Warranty&lt;/h2&gt;
 &lt;p&gt;Full warranty included.&lt;/p&gt;
 </code></pre>
 </td>
 </tr>
 </table>
+
+<!-- prettier-ignore-end -->
 
 ## Playground And UI
 
@@ -161,15 +172,17 @@ Agreement with **ACME Corp**.
 Use the browser-based playground for a quick interactive test:
 [petalo.github.io/legal-markdown-js](https://petalo.github.io/legal-markdown-js/)
 
-### Interactive CLI
+### Terminal UI
 
-Launch the terminal UI:
+Choose a document, check what it will write and the command that writes it, and
+generate it. The command is shown so you can run it again, or in a script:
 
 ```bash
-legal-md-ui
-# or
 legal-md ui
+legal-md ui contract.md
 ```
+
+See [the terminal UI](docs/cli_reference.md#terminal-ui-legal-md-ui).
 
 ### Local playground
 
@@ -180,6 +193,9 @@ legal-md-playground
 # or
 legal-md playground
 ```
+
+The server listens on `127.0.0.1` only. Use `--port 3000` to pick a port and
+`--no-open` to skip opening the browser; `--help` lists the options.
 
 If you are working from this repository:
 
@@ -328,8 +344,13 @@ Supported backends:
 Installation examples:
 
 ```bash
-# Puppeteer browser install (if needed)
-npx puppeteer browsers install chrome
+# Download Chrome for Puppeteer (only runs when you ask for it; installing the
+# package never downloads a browser)
+legal-md install-browser
+
+# Docker as root, or a kernel without user namespaces: Chrome cannot start its
+# sandbox. Turn it off only for documents you trust.
+legal-md contract.md --pdf --no-sandbox   # or LEGAL_MD_NO_SANDBOX=1
 
 # macOS
 brew install weasyprint
@@ -347,12 +368,11 @@ Configuration loading supports:
 - `.legalmdrc.yaml`
 - `.legalmdrc.json`
 - `legalmd.config.js`
-- `legalmd.config.ts`
+- `legalmd.config.ts`, with the `typescript` package installed
 
 Useful env overrides:
 
 - `LEGAL_MD_PDF_CONNECTOR`
-- `LEGAL_MD_VALIDATION_MODE`
 - `LOG_LEVEL`
 - `DEBUG`
 - `IMAGES_DIR`
@@ -395,6 +415,7 @@ npm run test:e2e:cli
 
 - [Getting Started](docs/getting_started.md)
 - [CLI Reference](docs/cli_reference.md)
+- [Migrating from 4.x to 5.0](docs/migration-5.0.md)
 - [Features Overview](docs/features/README.md)
 - [Output Guides](docs/output/README.md)
 - [PDF Generation](docs/output/pdf-generation.md)
@@ -402,11 +423,11 @@ npm run test:e2e:cli
 - [Configuration](docs/advanced/configuration.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Development Guide](docs/development/development-guide.md)
-- [Contributing](docs/development/contributing.md)
+- [Contributing](CONTRIBUTING.md)
 
 ## Contributing
 
-See [docs/development/contributing.md](docs/development/contributing.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 

@@ -27,16 +27,21 @@ export {
   buildProcessingContext,
   mergeMetadata,
   validateProcessingContext,
-} from './context-builder';
-export type { ProcessingContext, ProcessingOptions } from '../../types';
+} from './context-builder.js';
+export type { ProcessingContext, ProcessingOptions } from '../../types.js';
 
 // Phase 2: String Transformations
-export { applyStringTransformations } from './string-transformations';
+export { applyStringTransformations } from './string-transformations.js';
 
 // Phase 3: AST Processing (uses existing legal-markdown-processor)
-export { processLegalMarkdown } from '../../extensions/remark/legal-markdown-processor';
-export type { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor';
+export { processLegalMarkdown } from '../../extensions/remark/legal-markdown-processor.js';
+export type { LegalMarkdownProcessorResult } from '../../extensions/remark/legal-markdown-processor.js';
 
 // Phase 4: Format Generation
-export { generateAllFormats, buildFormatGenerationOptions } from './format-generator';
-export type { FormatGenerationOptions, FormatGenerationResult } from './format-generator';
+export {
+  generateAllFormats,
+  buildFormatGenerationOptions,
+  plannedOutputPaths,
+  renderHtmlContent,
+} from './format-generator.js';
+export type { FormatGenerationOptions, FormatGenerationResult } from './format-generator.js';

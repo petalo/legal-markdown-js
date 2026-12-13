@@ -27,7 +27,7 @@ describe('CoreFieldState', () => {
       expect(field!.mixinUsed).toBeUndefined();
     });
 
-    it('should track an empty field when value is empty string', () => {
+    it('should track a filled field when value is empty string', () => {
       fieldState.trackField('client.address', {
         value: '',
         originalValue: '{{client.address}}',
@@ -35,7 +35,7 @@ describe('CoreFieldState', () => {
 
       const field = fieldState.getFields().get('client.address');
       expect(field).toBeDefined();
-      expect(field!.status).toBe(FieldStatus.EMPTY);
+      expect(field!.status).toBe(FieldStatus.FILLED);
       expect(field!.value).toBe('');
     });
 
@@ -84,7 +84,7 @@ describe('CoreFieldState', () => {
 
     it('should update a duplicate field with new values', () => {
       fieldState.trackField('client.name', {
-        value: '',
+        value: null,
         originalValue: '{{client.name}}',
       });
       expect(fieldState.getFields().get('client.name')!.status).toBe(FieldStatus.EMPTY);
@@ -115,7 +115,7 @@ describe('CoreFieldState', () => {
     it('should filter fields by status', () => {
       fieldState.trackField('filled1', { value: 'v1' });
       fieldState.trackField('filled2', { value: 'v2' });
-      fieldState.trackField('empty1', { value: '' });
+      fieldState.trackField('empty1', { value: null });
       fieldState.trackField('logic1', { value: 'x', hasLogic: true });
 
       expect(fieldState.getFieldsByStatus(FieldStatus.FILLED)).toHaveLength(2);
@@ -138,7 +138,7 @@ describe('CoreFieldState', () => {
   describe('generateReport', () => {
     it('should return correct counts for mixed fields', () => {
       fieldState.trackField('filled', { value: 'hello' });
-      fieldState.trackField('empty', { value: '' });
+      fieldState.trackField('empty', { value: null });
       fieldState.trackField('logic', { value: 'x', hasLogic: true });
       fieldState.trackField('mixin', { value: 'y', mixinUsed: 'some-mixin' });
 

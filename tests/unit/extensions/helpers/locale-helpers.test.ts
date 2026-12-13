@@ -1,7 +1,7 @@
 import { clearConfigCache } from '../../../../src/config';
 import { formatDate } from '../../../../src/extensions/helpers/advanced-date-helpers';
 import { formatCurrency, ordinal } from '../../../../src/extensions/helpers/number-helpers';
-import { compileHandlebarsTemplate } from '../../../../src/extensions/handlebars-engine';
+import { renderText } from '../../../utils/process-document';
 
 describe('Locale-aware helpers', () => {
   describe('ordinal', () => {
@@ -51,15 +51,15 @@ describe('Locale-aware helpers', () => {
 
   describe('Handlebars locale resolution', () => {
     it('uses locale from root data when no inline locale is provided', () => {
-      expect(compileHandlebarsTemplate('{{ordinal day}}', { day: 15, locale: 'es' })).toBe('15.º');
+      expect(renderText('{{ordinal day}}', { day: 15, locale: 'es' })).toBe('15.º');
     });
 
     it('supports inline locale override per helper call', () => {
-      expect(compileHandlebarsTemplate('{{ordinal day "fr"}}', { day: 15, locale: 'en' })).toBe(
+      expect(renderText('{{ordinal day "fr"}}', { day: 15, locale: 'en' })).toBe(
         '15e'
       );
       expect(
-        compileHandlebarsTemplate('{{formatDate date "MMMM DD, YYYY" "es"}}', {
+        renderText('{{formatDate date "MMMM DD, YYYY" "es"}}', {
           date: '2025-06-15',
         })
       ).toContain('junio');

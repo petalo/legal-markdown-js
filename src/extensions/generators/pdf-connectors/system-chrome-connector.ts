@@ -1,10 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as os from 'os';
 import * as fsp from 'fs/promises';
-import { execFile, spawn } from 'child_process';
+import { execFile } from 'child_process';
 import { pathToFileURL } from 'url';
-import type { ConnectorInfo, PdfConnector, PdfOptions } from './types';
+import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
+import { buildPageCss, withPageCss } from './page-footer.js';
+import { runRenderProcess } from './run-process.js';
+import { pngSize } from '../logo.js';
+import { logger } from '../../../utils/logger.js';
+import { resolveNoSandbox, SANDBOX_HINT } from './sandbox.js';
+import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 function execFileAsync(
   command: string,
@@ -21,13 +26,52 @@ function execFileAsync(
   });
 }
 
+/** True when the file is a whole PDF: it starts with the header and ends with the EOF marker. */
+async function isCompletePdf(file: string): Promise<boolean> {
+  let handle: fsp.FileHandle | undefined;
+  try {
+    handle = await fsp.open(file, 'r');
+    const { size } = await handle.stat();
+    if (size < 16) return false;
+    const head = Buffer.alloc(5);
+    await handle.read(head, 0, 5, 0);
+    const tailLength = Math.min(size, 1024);
+    const tail = Buffer.alloc(tailLength);
+    await handle.read(tail, 0, tailLength, size - tailLength);
+    return head.toString('latin1') === '%PDF-' && tail.toString('latin1').includes('%%EOF');
+  } catch {
+    return false;
+  } finally {
+    await handle?.close();
+  }
+}
+
+/** Whether a PDF that Chrome wrote has an image of the size of the logo. */
+async function hasLogo(file: string, logo: Buffer): Promise<boolean> {
+  const { width, height } = pngSize(logo);
+  const image = new RegExp(
+    `/Subtype\\s*/Image\\s[^>]*?/Width ${width}\\s[^>]*?/Height ${height}\\s`
+  );
+  return image.test(await fsp.readFile(file, 'latin1'));
+}
+
 export class SystemChromeConnector implements PdfConnector {
   public readonly name = 'system-chrome';
   private detectedExecutablePath: string | null = null;
 
-  constructor(private readonly runtimePlatform: NodeJS.Platform = process.platform) {}
+  /**
+   * @param runtimePlatform - Platform whose browser locations are searched
+   * @param executablePathOverride - Browser to use instead of searching for one
+   */
+  constructor(
+    private readonly runtimePlatform: NodeJS.Platform = process.platform,
+    private readonly executablePathOverride?: string
+  ) {}
 
   private async detectExecutablePath(): Promise<string | null> {
+    if (this.executablePathOverride) {
+      return this.executablePathOverride;
+    }
     if (this.detectedExecutablePath) {
       return this.detectedExecutablePath;
     }
@@ -90,17 +134,6 @@ export class SystemChromeConnector implements PdfConnector {
     return Boolean(await this.detectExecutablePath());
   }
 
-  private withPageCss(html: string, options: PdfOptions): string {
-    const size = options.landscape ? `${options.format} landscape` : options.format;
-    const pageCss = `@page { size: ${size}; margin: ${options.margin.top} ${options.margin.right} ${options.margin.bottom} ${options.margin.left}; }`;
-
-    if (html.includes('</head>')) {
-      return html.replace('</head>', `<style>${pageCss}</style></head>`);
-    }
-
-    return `<html><head><style>${pageCss}</style></head><body>${html}</body></html>`;
-  }
-
   async generatePdf(html: string, outputPath: string, options: PdfOptions): Promise<void> {
     const executablePath = await this.detectExecutablePath();
     if (!executablePath) {
@@ -110,45 +143,62 @@ export class SystemChromeConnector implements PdfConnector {
     const outputDir = path.dirname(outputPath);
     await fsp.mkdir(outputDir, { recursive: true });
 
-    const tempDir = path.join(os.tmpdir(), 'legal-md-system-chrome');
-    await fsp.mkdir(tempDir, { recursive: true });
-    // Combine timestamp + random suffix to avoid filename collisions when
-    // multiple documents are rendered in rapid succession (e.g. batch mode).
-    const tempHtmlPath = path.join(tempDir, `input-${Date.now()}-${Math.random()}.html`);
+    // The document and the browser profile live in a directory only this run can read.
+    await withPrivateTempDir(async tempDir => {
+      const tempHtmlPath = await tempDir.writeFile(
+        'input.html',
+        withPageCss(html, buildPageCss(options))
+      );
 
-    try {
-      await fsp.writeFile(tempHtmlPath, this.withPageCss(html, options), 'utf8');
-
+      // Chrome writes inside the private directory; only a whole PDF is copied to the target.
+      const renderedPath = tempDir.resolve('output.pdf');
       const fileUrl = pathToFileURL(path.resolve(tempHtmlPath)).toString();
+      const noSandbox = resolveNoSandbox(options.noSandbox);
       const args = [
         '--headless',
         '--disable-gpu',
-        '--no-sandbox',
+        // Chrome's sandbox stays on unless the caller or the environment opts out
+        ...(noSandbox ? ['--no-sandbox'] : []),
+        // A profile of its own keeps concurrent runs from handing the job to one another's browser
+        `--user-data-dir=${tempDir.resolve('profile')}`,
+        // No browser header or footer (date, title, file:// path). The old spelling is for old Chrome.
+        '--no-pdf-header-footer',
         '--print-to-pdf-no-header',
-        `--print-to-pdf=${path.resolve(outputPath)}`,
+        `--print-to-pdf=${renderedPath}`,
         fileUrl,
       ];
 
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(executablePath, args, {
-          stdio: 'ignore',
+      try {
+        await runRenderProcess(executablePath, args, {
+          label: 'System chrome print-to-pdf',
+          timeoutMs: options.timeoutMs,
         });
-
-        child.on('error', error => {
-          reject(error);
-        });
-
-        child.on('exit', code => {
-          if (code === 0) {
-            resolve();
-            return;
+      } catch (error) {
+        // Chrome can exit non-zero (or linger until the timeout) after the PDF is whole on
+        // disk. A complete file is the result that counts; anything else is the failure.
+        if (!(await isCompletePdf(renderedPath))) {
+          // Chrome's own output is not captured, so a failed start is explained here
+          if (!noSandbox && error instanceof Error && /exited with code/.test(error.message)) {
+            throw new Error(`${error.message}. ${SANDBOX_HINT}`);
           }
-          reject(new Error(`System chrome print-to-pdf exited with code ${code ?? 'unknown'}`));
+          throw error;
+        }
+        logger.warn('System chrome reported an error but wrote a complete PDF; keeping it', {
+          error: error instanceof Error ? error.message : String(error),
         });
-      });
-    } finally {
-      await fsp.unlink(tempHtmlPath).catch(() => undefined);
-    }
+      }
+
+      if (!(await isCompletePdf(renderedPath))) {
+        throw new Error('System chrome print-to-pdf finished without writing a PDF.');
+      }
+      // Chrome before 131 does not print the margin boxes of a page
+      if (options.logo && !(await hasLogo(renderedPath, options.logo))) {
+        logger.warn(
+          'The logo is not in the PDF: the system-chrome connector needs Chrome 131 or later. Use --pdf-connector puppeteer'
+        );
+      }
+      await fsp.copyFile(renderedPath, path.resolve(outputPath));
+    });
   }
 
   async getInfo(): Promise<ConnectorInfo> {

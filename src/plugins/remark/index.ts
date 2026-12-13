@@ -12,28 +12,18 @@
  * @module
  */
 
-export { default as remarkCrossReferences } from './cross-references';
-export type { CrossReferenceOptions, CrossReferenceDefinition } from './cross-references';
+export { default as remarkCrossReferences } from './cross-references.js';
+export type { CrossReferenceOptions } from './cross-references.js';
 
-export { default as remarkTemplateFields } from './template-fields';
-export type { TemplateFieldOptions, TemplateField } from './template-fields';
+export { default as remarkValues } from './values.js';
+export type { ValuesOptions } from './values.js';
 
-export { remarkHeaders } from './headers';
-export type { RemarkHeadersOptions } from './headers';
+export { remarkHeaderNumbers, remarkHeaders } from './headers.js';
+export type { HeaderNumbersOptions } from './headers.js';
 
 // remarkClauses removed: Optional clauses are now processed in Phase 2 (string transformations)
 // See: src/core/pipeline/string-transformations.ts
 
-export { remarkMixins } from './mixins';
-export type { RemarkMixinsOptions } from './mixins';
+export { remarkLegalHeadersParser } from './legal-headers-parser.js';
 
-export { remarkImports } from './imports';
-export type { RemarkImportsOptions, ImportResult } from './imports';
-
-export { remarkLegalHeadersParser } from './legal-headers-parser';
-
-export { default as remarkDates } from './dates';
-export type { DateProcessingOptions } from './dates';
-
-export { default as remarkSignatureLines } from './signature-lines';
-export type { SignatureLinesOptions } from './signature-lines';
+export { default as remarkSignatureLines } from './signature-lines.js';

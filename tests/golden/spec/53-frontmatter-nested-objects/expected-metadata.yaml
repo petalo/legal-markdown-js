@@ -1,0 +1,10 @@
+client:
+  contact:
+    email: main@example.com
+    phone: 555-0101
+  industry: Finance
+  name: Main Client
+policy:
+  limits:
+    max_users: 10
+    storage_gb: 500

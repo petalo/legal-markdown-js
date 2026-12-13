@@ -1,0 +1,2 @@
+expectedError:
+  pattern: '^imports/level-10\.md:3: @import level-11\.md: imports are nested more than 10 levels deep$'

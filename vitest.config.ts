@@ -6,8 +6,15 @@ export default defineConfig({
     // Test environment
     environment: 'node',
 
+    // `browser`: starts a Chrome. The time zone runs of CI leave these tests out, and fail
+    // when another one starts a browser (tests/utils/no-browser.mjs).
+    tags: [{ name: 'browser' }],
+
     // Global test APIs (no import needed)
     globals: true,
+
+    // Creates the git-ignored generated sources (src/generated/) when missing
+    globalSetup: ['./tests/global-setup.ts'],
 
     // Setup files
     setupFiles: ['./tests/setup.ts'],
@@ -16,9 +23,14 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'text-summary', 'lcov'],
+      // List the sources explicitly: without `include`, v8 only reports files
+      // that tests happen to import, so the CLI entry and other untested
+      // modules were absent from the report and the thresholds.
+      include: ['src/**/*.ts'],
+      // Measured over every source file (see `include`).
       thresholds: {
         statements: 80,
-        branches: 70,
+        branches: 80,
         functions: 80,
         lines: 80,
       },
@@ -29,6 +41,8 @@ export default defineConfig({
         '**/*.d.ts',
         '**/*.test.ts',
         'scripts/**',
+        'src/web/**',
+        'src/generated/**',
       ],
     },
 

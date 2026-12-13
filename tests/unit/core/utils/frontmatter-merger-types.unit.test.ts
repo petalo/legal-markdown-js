@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { mergeFlattened, validateMergeCompatibility, MergeValidationError } from '../../../../src/core/utils/frontmatter-merger';
+import { mergeByLeaf } from '../../../../src/core/utils/frontmatter-merger';
 
 describe('Frontmatter Merger - Enhanced Type Detection', () => {
   describe('Special Type Preservation', () => {
@@ -19,7 +19,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         modified: new Date('2025-02-20T15:30:00Z'),
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result.created).toBeInstanceOf(Date);
       expect(result.created).toEqual(testDate);
@@ -35,7 +35,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         validation: /\d{3}-\d{4}/,
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result.pattern).toBeInstanceOf(RegExp);
       expect(result.pattern).toEqual(testRegex);
@@ -51,7 +51,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         previousError: new TypeError('Type error'),
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result.lastError).toBeInstanceOf(Error);
       expect(result.lastError.message).toBe('Test error');
@@ -67,7 +67,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         binary: Buffer.from([0x01, 0x02]),
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(Buffer.isBuffer(result.data)).toBe(true);
       expect(result.data.toString()).toBe('Hello');
@@ -83,7 +83,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         bytes: new Uint8Array([10, 20]),
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       expect(result.numbers).toBeInstanceOf(Int32Array);
       expect(result.numbers.length).toBe(3);
@@ -91,56 +91,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
     });
   });
 
-  describe('Type Conflict Detection', () => {
-    it('should detect Date vs Object conflicts', () => {
-      const testDate = new Date('2025-01-15');
-      const obj = { nested: 'value' };
-
-      expect(() => {
-        validateMergeCompatibility(testDate, obj, 'field');
-      }).toThrow(MergeValidationError);
-    });
-
-    it('should detect RegExp vs String conflicts as incompatible', () => {
-      const regex = /test/;
-      const str = 'test';
-
-      expect(() => {
-        validateMergeCompatibility(regex, str, 'pattern');
-      }).toThrow(MergeValidationError);
-    });
-
-    it('should detect Array vs Date conflicts', () => {
-      const arr = [1, 2, 3];
-      const date = new Date();
-
-      expect(() => {
-        validateMergeCompatibility(arr, date, 'field');
-      }).toThrow(MergeValidationError);
-    });
-  });
-
   describe('Date-String Type Compatibility', () => {
-    it('should allow Date vs String (compatible combination)', () => {
-      const date = new Date('2025-01-15');
-      const str = '2025-01-15';
-
-      // Should not throw - date and string are compatible
-      expect(() => {
-        validateMergeCompatibility(date, str, 'dateField');
-      }).not.toThrow();
-    });
-
-    it('should allow String vs Date (compatible combination)', () => {
-      const str = '2025-01-15';
-      const date = new Date('2025-01-15');
-
-      // Should not throw - string and date are compatible
-      expect(() => {
-        validateMergeCompatibility(str, date, 'dateField');
-      }).not.toThrow();
-    });
-
     it('should merge Date and String without error', () => {
       const current = {
         dateField: new Date('2025-01-15'),
@@ -151,7 +102,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
       };
 
       // Should not throw due to date/string compatibility
-      const result = mergeFlattened(current, imported, {
+      const result = mergeByLeaf(current, imported, {
         validateTypes: true,
       });
 
@@ -178,7 +129,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         extra: 'field',
       };
 
-      const result = mergeFlattened(current, imported, {
+      const result = mergeByLeaf(current, imported, {
         validateTypes: true,
       });
 
@@ -213,7 +164,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         },
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       // Current Date should win and be preserved
       expect(result.level1.level2.level3.timestamp).toBeInstanceOf(Date);
@@ -234,7 +185,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         created: importedDate,
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       // Current Date should win
       expect(result.created).toEqual(currentDate);
@@ -252,7 +203,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         pattern: importedRegex,
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       // Current RegExp should win
       expect(result.pattern.source).toBe('main-pattern');
@@ -269,7 +220,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         timestamp: '2020-01-01 (from import)',
       };
 
-      const result = mergeFlattened(current, imported, {
+      const result = mergeByLeaf(current, imported, {
         validateTypes: true,
       });
 
@@ -288,7 +239,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         timestamp: importedDate,
       };
 
-      const result = mergeFlattened(current, imported, {
+      const result = mergeByLeaf(current, imported, {
         validateTypes: true,
       });
 
@@ -311,7 +262,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         errorField: new Error('test'),
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       // Null should win (source wins)
       expect(result.dateField).toBeNull();
@@ -330,7 +281,7 @@ describe('Frontmatter Merger - Enhanced Type Detection', () => {
         regexField: null,
       };
 
-      const result = mergeFlattened(current, imported);
+      const result = mergeByLeaf(current, imported);
 
       // Current special types should win
       expect(result.dateField).toBeInstanceOf(Date);

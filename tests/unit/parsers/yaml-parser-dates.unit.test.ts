@@ -36,7 +36,7 @@ date: @today
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.date).toBe('2024-01-15');
+      expect(String(result.metadata.date)).toBe('2024-01-15');
       expect(result.content.trim()).toBe('# Content');
     });
 
@@ -50,7 +50,7 @@ effective_date: @today[legal]
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.effective_date).toBe('January 15, 2024');
+      expect(String(result.metadata.effective_date)).toBe('January 15, 2024');
     });
 
     it('should process multiple @today references with different formats', () => {
@@ -65,9 +65,9 @@ legal_date: @today[legal]
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.start_date).toBe('2024-01-15');
-      expect(result.metadata.end_date).toBe('01/15/2024');
-      expect(result.metadata.legal_date).toBe('January 15, 2024');
+      expect(String(result.metadata.start_date)).toBe('2024-01-15');
+      expect(String(result.metadata.end_date)).toBe('01/15/2024');
+      expect(String(result.metadata.legal_date)).toBe('January 15, 2024');
     });
   });
 
@@ -91,7 +91,7 @@ effective_date: @today[EU]
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.effective_date).toBe('15/01/2024');
+      expect(String(result.metadata.effective_date)).toBe('15/01/2024');
     });
   });
 
@@ -109,10 +109,10 @@ created_eu: @today[EU]
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.created).toBe('2024-01-15');
-      expect(result.metadata.created_legal).toBe('January 15, 2024');
-      expect(result.metadata.created_us).toBe('01/15/2024');
-      expect(result.metadata.created_eu).toBe('15/01/2024');
+      expect(String(result.metadata.created)).toBe('2024-01-15');
+      expect(String(result.metadata.created_legal)).toBe('January 15, 2024');
+      expect(String(result.metadata.created_us)).toBe('01/15/2024');
+      expect(String(result.metadata.created_eu)).toBe('15/01/2024');
     });
 
     it('should handle nested YAML structures with dates', () => {
@@ -131,15 +131,15 @@ parties:
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.contract.start).toBe('2024-01-15');
-      expect(result.metadata.contract.start_legal).toBe('January 15, 2024');
-      expect(result.metadata.parties[0].joined).toBe('January 15, 2024');
-      expect(result.metadata.parties[1].joined).toBe('01/15/2024');
+      expect(String(result.metadata.contract.start)).toBe('2024-01-15');
+      expect(String(result.metadata.contract.start_legal)).toBe('January 15, 2024');
+      expect(String(result.metadata.parties[0].joined)).toBe('January 15, 2024');
+      expect(String(result.metadata.parties[1].joined)).toBe('01/15/2024');
     });
   });
 
   describe('Error Handling', () => {
-    it('should handle invalid format specifiers gracefully', () => {
+    it('should reject an unknown format with its line', () => {
       const content = `---
 title: Contract
 date_with_invalid_format: @today[invalid_format]
@@ -147,10 +147,9 @@ date_with_invalid_format: @today[invalid_format]
 
 # Content`;
 
-      const result = parseYamlFrontMatter(content);
-      
-      // Should fall back to ISO format
-      expect(result.metadata.date_with_invalid_format).toBe('2024-01-15');
+      expect(() => parseYamlFrontMatter(content)).toThrow(
+        'at line 3: Unknown date format "invalid_format"'
+      );
     });
 
     it('should handle YAML parsing without errors', () => {
@@ -165,7 +164,7 @@ valid_date: @today[legal]
       
       // Should parse without throwing errors
       expect(result.metadata.title).toBe('Contract');
-      expect(result.metadata.valid_date).toBe('January 15, 2024');
+      expect(String(result.metadata.valid_date)).toBe('January 15, 2024');
     });
   });
 
@@ -183,10 +182,10 @@ revision_date: @today[EU]
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.created).toBe('2024-01-15');
-      expect(result.metadata.created_legal).toBe('January 15, 2024');
-      expect(result.metadata.document_date).toBe('01/15/2024');
-      expect(result.metadata.revision_date).toBe('15/01/2024');
+      expect(String(result.metadata.created)).toBe('2024-01-15');
+      expect(String(result.metadata.created_legal)).toBe('January 15, 2024');
+      expect(String(result.metadata.document_date)).toBe('01/15/2024');
+      expect(String(result.metadata.revision_date)).toBe('15/01/2024');
     });
 
     it('should handle various document formats', () => {
@@ -203,11 +202,11 @@ default_date: @today
 
       const result = parseYamlFrontMatter(content);
       
-      expect(result.metadata.iso_date).toBe('2024-01-15');
-      expect(result.metadata.us_date).toBe('01/15/2024');
-      expect(result.metadata.eu_date).toBe('15/01/2024');
-      expect(result.metadata.legal_date).toBe('January 15, 2024');
-      expect(result.metadata.default_date).toBe('2024-01-15');
+      expect(String(result.metadata.iso_date)).toBe('2024-01-15');
+      expect(String(result.metadata.us_date)).toBe('01/15/2024');
+      expect(String(result.metadata.eu_date)).toBe('15/01/2024');
+      expect(String(result.metadata.legal_date)).toBe('January 15, 2024');
+      expect(String(result.metadata.default_date)).toBe('2024-01-15');
     });
   });
 });

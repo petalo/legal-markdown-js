@@ -1,4 +1,4 @@
-import { DEFAULT_CONFIG, type LegalMdConfig } from './schema';
+import { DEFAULT_CONFIG, type LegalMdConfig } from './schema.js';
 
 function cloneConfig(config: LegalMdConfig): LegalMdConfig {
   if (typeof structuredClone === 'function') {

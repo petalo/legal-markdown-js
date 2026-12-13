@@ -1,402 +1,176 @@
-# YAML Front Matter
+# YAML Frontmatter
 
-Every legal document starts with YAML front matter containing metadata and
-variables that control document processing and provide data for template
-substitution.
+The frontmatter is the YAML block at the top of a document. It holds the data that the template
+prints (`{{client.name}}`) and a few keys that configure the document.
 
-## Table of Contents
+Every example on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`).
 
-- [Basic Syntax](#basic-syntax)
-- [Document Metadata](#document-metadata)
-- [Variable Definitions](#variable-definitions)
-- [Nested Objects](#nested-objects)
-- [Arrays and Lists](#arrays-and-lists)
-- [Special Fields](#special-fields)
-- [Best Practices](#best-practices)
+## Where it starts and ends
 
-## Basic Syntax
+A document has frontmatter when its first line is exactly `---` and a later line is exactly `---`.
+A byte-order mark at the start and Windows line endings are accepted.
 
-YAML front matter appears at the beginning of your document, enclosed by triple
-dashes:
-
-```yaml
+```markdown
 ---
 title: Service Agreement
 client:
-  name: Acme Corporation
-  contact: John Smith
-  email: john@acme.com
-provider:
-  name: Professional Services LLC
-  address: 123 Service St
-effective_date: 2024-01-01
-payment_terms: 30
-confidentiality: true
+  name: Acme Corp
+  contacts:
+    - name: Ann
+      email: ann@example.com
+fee: 5000
+active: true
 ---
+
+{{title}}: {{client.name}}, {{client.contacts.0.email}}, {{fee}}.
 ```
 
-## Document Metadata
-
-### Essential Fields
-
-```yaml
----
-title: Software License Agreement
-version: '1.2'
-effective_date: 2024-01-01
-document_type: license
-jurisdiction: California
----
+```text
+Service Agreement: Acme Corp, ann@example.com, 5000.
 ```
 
-Common metadata fields:
-
-- `title` - Document title
-- `version` - Document version
-- `effective_date` - When the document becomes effective
-- `document_type` - Type of legal document
-- `jurisdiction` - Applicable legal jurisdiction
-
-### Processing Control
-
-```yaml
----
-# Header configuration
-level-one: 'Article %n.'
-level-two: 'Section %n.'
-level-three: '(%n)'
-
-# Processing options
-enable_field_tracking: true
-export_metadata: true
----
-```
-
-## Variable Definitions
-
-### Simple Variables
-
-```yaml
----
-client_name: 'Acme Corporation'
-license_fee: 5000
-currency: 'USD'
-payment_days: 30
-include_warranty: true
----
-```
-
-Usage in document:
+- The document has frontmatter only if the file **starts** with `---`, after an optional byte-order
+  mark: nothing else, not even a blank line, comes before it. When only blank lines come before it and
+  the block is, or tries to be, a YAML mapping, the run stops with exit code 5 instead of printing
+  the block. The error names the file and the line, and there are two ways out: remove the blank
+  lines, or, if the `---` lines were meant as horizontal rules, write them as `***`. A block further
+  down, with text before it, is body.
 
 ```markdown
-This agreement is with {{client_name}}. The license fee is
-{{formatCurrency(license_fee, currency)}}. Payment is due within
-{{payment_days}} days.
-```
 
-### Nested Objects
-
-```yaml
 ---
-client:
-  company:
-    name: Acme Corporation
-    address:
-      street: 123 Business St
-      city: San Francisco
-      state: CA
-      zip: '94105'
-  contact:
-    name: John Smith
-    email: john@acme.com
-    phone: '+1-555-0123'
----
-```
-
-Usage:
-
-```markdown
-Company: {{client.company.name}} Address: {{client.company.address.street}},
-{{client.company.address.city}}, {{client.company.address.state}} Contact:
-{{client.contact.name}} ({{client.contact.email}})
-```
-
-## Arrays and Lists
-
-### Simple Arrays
-
-```yaml
----
-services:
-  - 'Legal Consulting'
-  - 'Contract Review'
-  - 'Compliance Audit'
-
-included_features:
-  - Standard support
-  - Basic warranty
-  - Email assistance
----
-```
-
-### Object Arrays
-
-```yaml
----
-items:
-  - name: Software License
-    price: 1000
-    description: Annual software license
-  - name: Support Package
-    price: 500
-    description: Technical support for 12 months
-  - name: Training
-    price: 300
-    description: User training sessions
----
-```
-
-Usage with template loops:
-
-```markdown
-## Invoice Items
-
-{{#items}}
-
-- **{{name}}**: {{description}} Price: {{formatCurrency(price, "USD")}}
-  {{/items}}
-```
-
-## Special Fields
-
-### Reserved Processing Fields
-
-Certain fields have special meaning in Legal Markdown:
-
-```yaml
----
-# Header numbering configuration
-level-one: 'Chapter %n:'
-level-two: 'Section %l1.%l2'
-level-three: 'Subsection (%n)'
-level-indent: 2.0
-
-# Force commands (document-driven configuration)
-force_commands: '--pdf --highlight --css contract.css'
-
-# Metadata export
-meta-yaml-output: 'metadata.yaml'
-meta-json-output: 'metadata.json'
----
-```
-
-### Protected Fields
-
-These fields are automatically generated and cannot be overridden by imports:
-
-- `_cross_references` - Automatically generated cross-reference metadata
-- `_processing_stats` - Document processing statistics
-- `_import_tree` - Import dependency tree
-
-### Date Fields
-
-```yaml
----
-# Special date value
-contract_date: '@today'
-
-# Specific dates
-start_date: 2024-01-01
-end_date: 2024-12-31
-
-# Calculated dates using helpers
-due_date: '{{addDays(contract_date, 30)}}'
-expiry_date: '{{addYears(start_date, 3)}}'
----
-```
-
-## Best Practices
-
-### Organization
-
-**Group related fields:**
-
-```yaml
----
-# Document metadata
 title: Service Agreement
-version: '2.1'
-effective_date: 2024-01-01
-
-# Client information
-client:
-  name: Acme Corporation
-  type: enterprise
-  region: US
-
-# Financial terms
-amount: 50000
-currency: USD
-payment_terms: 30
-
-# Feature flags
-features:
-  include_warranty: true
-  premium_support: false
-  extended_terms: true
 ---
+
+{{title}}
 ```
 
-### Naming Conventions
-
-**Use descriptive, consistent names:**
-
-```yaml
----
-# ✅ Good - clear and descriptive
-client_company_name: 'Acme Corp'
-license_start_date: 2024-01-01
-include_confidentiality_clause: true
-
-# ❌ Avoid - unclear or inconsistent
-name: 'Acme Corp'
-date1: 2024-01-01
-flag: true
----
+```text
+Error: there are blank lines before the first "---" line
 ```
 
-### Data Types
+- Any other `---` is a horizontal rule: a document that opens with one and has no closing `---`
+  has no frontmatter, and the text after a `---` that follows the frontmatter is body.
+- YAML that does not parse is an error: the run stops with exit code 5 and the line of the error.
+  It is never ignored.
+- **Padded frontmatter** is also exit code 5: both `---` lines have a blank line on their inner
+  side (right after the opening one and right before the closing one) and the text between them is,
+  or tries to be, a YAML mapping. A blank line on only one side is fine. The error names the line, and
+  there are two ways out: remove the blank lines, or, if the two lines were meant as horizontal rules,
+  write them as `***`.
 
-**Be explicit about data types:**
-
-```yaml
+```markdown
 ---
-# Strings (quoted for safety)
-title: 'Software License Agreement'
-client_name: 'Acme Corporation'
 
-# Numbers (unquoted)
-amount: 50000
-tax_rate: 0.21
+title: Service Agreement
 
-# Booleans (unquoted)
-include_warranty: true
-is_premium: false
-
-# Dates (quoted if using special formats)
-effective_date: '2024-01-01'
-current_date: '@today'
 ---
+
+{{title}}
 ```
 
-### Comments and Documentation
-
-```yaml
----
-# Document Configuration
-title: 'Professional Services Agreement'
-version: '3.0' # Updated for new compliance requirements
-
-# Client Details
-client:
-  name: 'Acme Corporation'
-  type: 'enterprise' # Determines available features
-  region: 'US' # Affects applicable regulations
-
-# Financial Terms
-base_amount: 75000 # Base service fee
-tax_rate: 0.08 # State tax rate for jurisdiction
-payment_terms: 15 # Days until payment due
-
-# Feature Toggles
-features:
-  premium_support: true # Enable 24/7 support clause
-  extended_warranty: false # Standard warranty only
-  compliance_addendum: true # Required for enterprise clients
----
+```text
+Error: there is a blank line next to both "---" lines
 ```
 
-### Security Considerations
+- In both cases, text between the two `---` lines that is not YAML (prose, a list, a heading) is body, and the
+  lines are horizontal rules.
 
-**Avoid sensitive information in frontmatter:**
+## Values
 
-```yaml
+YAML types are kept: texts, numbers, booleans, lists, objects and `null`.
+
+- `007` is the number 7 and `"007"` the text. Quote what must stay as written.
+- A date written `2025-01-15` is a calendar date, with no time zone: it prints the same day
+  wherever the document is processed (ISO, unless you set a [`date-format`](#date-format-and-locale)).
+- `@today`, whole as the value of a field, quoted or not, is the date of the day the document is
+  processed: `signed: @today`. In `{{ }}` it also takes formats and arithmetic
+  ([`@today`](../helpers/date-helpers.md#today)).
+- Missing and `null` fields are unresolved; `""` is filled and prints nothing
+  ([Variables](mixins-variables.md#missing-null-and-empty)).
+
+## Keys that configure the document
+
+| Key                                                          | Effect                                                                                                                                                                                                        |
+| ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `level-1` ... `level-9`                                      | The format of the header numbers of each level ([Headers](headers-numbering.md))                                                                                                                              |
+| `level-one` ... `level-nine`, `level_one`...                 | The same keys, spelled out                                                                                                                                                                                    |
+| `date-format`, `locale`                                      | How dates print; the language of month names and ordinals, and how amounts are written ([below](#date-format-and-locale))                                                                                     |
+| `meta-yaml-output`, `meta-json-output`, `meta-output-path`   | The names and the directory of the metadata files, when `--export-yaml` or `--export-json` asks for them ([CLI reference](../cli_reference.md))                                                               |
+| `force_commands`                                             | Options the document asks for, honoured by the CLI ([Force commands](force-commands.md))                                                                                                                      |
+| `title`, `author`, `description`, `date`, `lang`, `keywords` | What the HTML output puts in `<head>` and `<html lang>`: `author`, `description`, `date`, `keywords` as `<meta>`, `lang` as the language. The `<title>` is `--title`, then `title`, then the name of the file |
+
+Everything else is data for the template. Only the keys of that table, and no others, change how
+the document is processed. In particular:
+
+- `no-reset` and `no-indent` are **options of the command line** (`--no-reset`, `--no-indent`).
+  The same words in the frontmatter do nothing.
+- A document cannot turn on the export of its metadata. Use `--export-yaml` or `--export-json`
+  ([CLI reference](../cli_reference.md)).
+- There is no inheritance between documents. Reuse comes from [imports](partial-imports.md).
+- There is no `timezone` key: dates have no time zone.
+
+These keys are never taken from an imported file (the document's own value is the only one),
+whatever the import says: the header formats, `force_commands`, `date-format`, `locale` and `lang`.
+
+## `date-format` and `locale`
+
+`date-format` is the format of every date that has no format of its own, with the same names and
+patterns as `formatDate`. `locale` is the language of `MMMM` and `MMM`, of the suffix of `ordinal` and of the way
+`formatCurrency`, `formatDollar`, `formatEuro` and `formatPound` write an amount.
+An unknown one (`xx`, `es_ES`) is a warning, and the output is in English.
+
+```markdown
 ---
-# ✅ Good - reference to secure data
-client_reference: 'CLIENT_001'
-contract_template: 'enterprise_v2'
-
-# ❌ Avoid - sensitive data
-# client_ssn: "123-45-6789"
-# account_password: "secret123"
-# api_key: "sk_live_abcd1234"
+start: 2025-03-14
+date-format: "D MMMM YYYY"
+locale: es
 ---
+
+Starts on {{start}}.
 ```
 
-### Validation and Error Prevention
-
-**Provide fallback values:**
-
-```yaml
----
-# Required fields with defaults
-client_name: "{{client_name || '[CLIENT NAME REQUIRED]'}}"
-effective_date: "{{effective_date || '@today'}}"
-
-# Optional fields with sensible defaults
-payment_terms: '{{payment_terms || 30}}'
-currency: "{{currency || 'USD'}}"
-include_warranty: '{{include_warranty || false}}'
----
+```text
+Starts on 14 marzo 2025.
 ```
 
-## Common Patterns
+Names and patterns: [Date helpers](../helpers/date-helpers.md#formatdate).
 
-### Legal Document Template
+## Header formats
 
-```yaml
+```markdown
 ---
-# Document Information
-title: "{{document_type || 'Legal Agreement'}}"
-version: '1.0'
-effective_date: '@today'
-jurisdiction: "{{jurisdiction || 'California'}}"
-
-# Parties
-party_a:
-  name: '{{party_a_name}}'
-  type: "{{party_a_type || 'individual'}}"
-  address: '{{party_a_address}}'
-
-party_b:
-  name: '{{party_b_name}}'
-  type: "{{party_b_type || 'corporation'}}"
-  address: '{{party_b_address}}'
-
-# Terms
-financial:
-  amount: '{{contract_amount}}'
-  currency: "{{currency || 'USD'}}"
-  payment_terms: '{{payment_terms || 30}}'
-
-duration:
-  start_date: '{{start_date || effective_date}}'
-  end_date: '{{end_date}}'
-  auto_renewal: '{{auto_renewal || false}}'
-
-# Configuration
-processing:
-  enable_highlighting: true
-  export_metadata: true
-  archive_original: true
+level-1: "Article %n."
+level-2: "Section %l1.%l2"
 ---
+
+l. Definitions
+
+ll. Terms
 ```
 
-## See Also
+```text
+# Article 1. Definitions
 
-- [Variables & Mixins](mixins-variables.md) - Using variables in document
-  content
-- [Partial Imports](partial-imports.md) - Merging frontmatter from imported
-  files
-- [Template Loops](template-loops.md) - Iterating over arrays in frontmatter
-- [Force Commands](force-commands.md) - Document-driven configuration
+##   Section 1.1 Terms
+```
+
+The tokens (`%n`, `%l1`, `%R`...) are listed in [Headers and numbering](headers-numbering.md). The
+command `legal-md --headers contract.md` writes the source with a complete set of formats in its
+frontmatter, to start from.
+
+## Keys that start with `_`
+
+A key that starts with `_`, at any depth, is private to the template: it prints in the document
+but is left out of `--export-yaml` and `--export-json`.
+
+## Imported frontmatter
+
+The frontmatter of an imported file is merged into the document's. The main document wins and,
+between imports, the first one. See [Partial imports](partial-imports.md#frontmatter-of-the-imported-files).
+
+## See also
+
+- [Variables](mixins-variables.md)
+- [Headers and numbering](headers-numbering.md)
+- [Force commands](force-commands.md)

@@ -92,9 +92,8 @@ This clause is included conditionally.
       expect(html).toContain('john@example.com');
       expect(html).toContain('ABC Corp');
       expect(html).toContain('Special Clause');
-      // HTML should always contain field tracking classes for structure
-      expect(html).toContain('class="legal-field imported-value"');
-      // But should NOT contain highlight.css tokens
+      expect(html).not.toContain('legal-field');
+      // Nor highlight.css tokens
       expect(html).not.toContain('--highlight-imported-border: #0066cc');
       expect(html).not.toContain('border: 1px solid var(--highlight-imported-border)');
     });
@@ -148,6 +147,7 @@ This clause is included conditionally.
      */
     it(
       'should generate a basic PDF',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const pdfPath = path.join(outputDir, 'test-basic.pdf');
 
@@ -161,8 +161,7 @@ This clause is included conditionally.
         // Verify file was written
         const stats = await fs.stat(pdfPath);
         expect(stats.size).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
 
     /**
@@ -172,6 +171,7 @@ This clause is included conditionally.
      */
     it(
       'should generate PDF with highlighting',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const pdfPath = path.join(outputDir, 'test-highlighted.pdf');
 
@@ -182,8 +182,7 @@ This clause is included conditionally.
 
         expect(buffer).toBeInstanceOf(Buffer);
         expect(buffer.length).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
 
     /**
@@ -193,6 +192,7 @@ This clause is included conditionally.
      */
     it(
       'should generate both normal and highlighted PDF versions',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const basePath = path.join(outputDir, 'test-versions.pdf');
 
@@ -226,8 +226,7 @@ This clause is included conditionally.
 
         expect(normalStats!.size).toBeGreaterThan(1000);
         expect(highlightedStats!.size).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
 
     /**
@@ -237,6 +236,7 @@ This clause is included conditionally.
      */
     it(
       'should handle different page formats',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const pdfPath = path.join(outputDir, 'test-letter.pdf');
 
@@ -247,8 +247,7 @@ This clause is included conditionally.
 
         expect(buffer).toBeInstanceOf(Buffer);
         expect(buffer.length).toBeGreaterThan(1000);
-      },
-      PDF_TIMEOUT
+      }
     );
   });
 });

@@ -304,6 +304,7 @@ items:
   describePdf('PDF Generation Integration', () => {
     it(
       'should generate PDF with processed template loops',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const content = `---
 services:
@@ -338,12 +339,12 @@ services:
         } catch (e) {
           // File might not exist, that's ok
         }
-      },
-      PDF_TIMEOUT
+      }
     );
 
     it(
       'should generate larger PDF for complex documents with many template loops',
+      { tags: ['browser'], timeout: PDF_TIMEOUT },
       async () => {
         const content = `---
 services:
@@ -396,8 +397,7 @@ insurance:
         } catch (e) {
           // File might not exist, that's ok
         }
-      },
-      PDF_TIMEOUT
+      }
     );
   });
 

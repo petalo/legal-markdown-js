@@ -24,7 +24,7 @@ function keyFromPath(path: string): string {
 
 // Sorted by filename prefix (01-, 02-, etc.)
 export const EXAMPLES: Example[] = Object.entries(modules)
-  .sort(([a], [b]) => a.localeCompare(b))
+  .sort(([a], [b]) => a.localeCompare(b, 'en'))
   .map(([path, content]) => ({
     key: keyFromPath(path),
     title: extractTitle(content),

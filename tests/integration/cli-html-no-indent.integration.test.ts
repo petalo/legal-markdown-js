@@ -103,20 +103,14 @@ Final content.`;
           expect(htmlContent).toContain('Point 1. Even Deeper');
 
           // Verify headers are generated as proper HTML elements (indicating field tracking worked)
-          expect(htmlContent).toContain('<h1>Article 1. First Article</h1>');
-          expect(htmlContent).toContain('<h2>Section 1. First Section</h2>');
-          expect(htmlContent).toContain('<h3>Subsection 1. Deep Subsection</h3>');
-          expect(htmlContent).toContain('<h4>Point 1. Even Deeper</h4>');
+          expect(htmlContent).toContain('<h1 class="legal-header-level-1">Article 1. First Article</h1>');
+          expect(htmlContent).toContain('<h2 class="legal-header-level-2">Section 1. First Section</h2>');
+          expect(htmlContent).toContain('<h3 class="legal-header-level-3">Subsection 1. Deep Subsection</h3>');
+          expect(htmlContent).toContain('<h4 class="legal-header-level-4">Point 1. Even Deeper</h4>');
 
           // Verify headers are not wrapped in code blocks (no-indent working)
           expect(htmlContent).not.toContain('<pre><code>');
           expect(htmlContent).not.toContain('<code>');
-
-          // Verify headers are properly structured
-          expect(htmlContent).toMatch(/<h1>Article \d+\./);
-          expect(htmlContent).toMatch(/<h2>Section \d+\./);
-          expect(htmlContent).toMatch(/<h3>Subsection \d+\./);
-          expect(htmlContent).toMatch(/<h4>Point \d+\./);
 
           resolve(void 0);
         } catch (error) {
@@ -130,7 +124,7 @@ Final content.`;
     });
   }, 30000);
 
-  it('should generate PDF without issues using same pipeline', async () => {
+  it('should generate PDF without issues using same pipeline', { tags: ['browser'], timeout: 30000 }, async () => {
     return new Promise((resolve, reject) => {
       const child = spawn('node', [cliPath, 'test-headers.md', '--pdf'], {
         cwd: __dirname,
@@ -180,7 +174,7 @@ Final content.`;
         reject(error);
       });
     });
-  }, 30000);
+  });
 
   it('should still preserve indentation in markdown output when --to-markdown is used', async () => {
     return new Promise((resolve, reject) => {
@@ -212,17 +206,18 @@ Final content.`;
             return;
           }
 
-          // For --to-markdown, content may be sent to stdout directly
-          // so we check for either success message or markdown content
-          const hasSuccessMessage = stdout.includes('Files generated successfully!');
-          const hasMarkdownContent = stdout.includes('Article 1. First Article');
-          expect(hasSuccessMessage || hasMarkdownContent).toBe(true);
+          // --to-markdown alone writes <name>.processed.md
+          const written = fs.readFileSync(
+            path.join(testOutputDir, 'test-headers.processed.md'),
+            'utf8'
+          );
+          expect(stdout).toBe('');
 
           // Verify markdown output preserves indentation for readability
-          // This is tested by checking that deeper levels have indentation in stdout
-          expect(stdout).toContain('Article 1. First Article');
-          expect(stdout).toMatch(/\s+Section 1\. First Section/); // Should have indentation
-          expect(stdout).toMatch(/\s+Subsection 1\. Deep Subsection/); // Should have more indentation
+          // This is tested by checking that deeper levels have indentation in the file
+          expect(written).toContain('Article 1. First Article');
+          expect(written).toMatch(/\s+Section 1\. First Section/); // Should have indentation
+          expect(written).toMatch(/\s+Subsection 1\. Deep Subsection/); // Should have more indentation
 
           resolve(void 0);
         } catch (error) {

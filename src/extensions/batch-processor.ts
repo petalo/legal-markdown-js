@@ -17,7 +17,7 @@
  *
  * @example
  * ```typescript
- * import { processBatch } from './batch-processor';
+ * import { processBatch } from './batch-processor.js';
  *
  * // Basic batch processing
  * const result = await processBatch({
@@ -50,8 +50,8 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { promisify } from 'util';
-import { LegalMarkdownOptions } from '../types';
-import { processLegalMarkdown } from '../index';
+import { LegalMarkdownOptions } from '../types.js';
+import { processLegalMarkdown } from '../index.js';
 
 const readdir = promisify(fs.readdir);
 const stat = promisify(fs.stat);
@@ -162,7 +162,7 @@ export interface BatchProcessingResult {
  * @throws {Error} When input directory doesn't exist or other setup errors occur
  * @example
  * ```typescript
- * import { processBatch } from './batch-processor';
+ * import { processBatch } from './batch-processor.js';
  *
  * // Process all .md files in a directory
  * const result = await processBatch({
@@ -502,7 +502,7 @@ class Semaphore {
  * @returns {number} returns.filesPerSecond - Processing throughput in files per second
  * @example
  * ```typescript
- * import { processBatch, getProcessingStats } from './batch-processor';
+ * import { processBatch, getProcessingStats } from './batch-processor.js';
  *
  * const result = await processBatch({
  *   inputDir: './documents',

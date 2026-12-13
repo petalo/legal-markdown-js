@@ -16,7 +16,8 @@ content.
 - **document.md** - Document with YAML frontmatter
 - **document.output.md** - Processed document with metadata applied
 - **document.output.html** - HTML output with metadata integration
-- **document.yaml-only.md** - YAML metadata extraction only
+- **document.yaml-only.output.md** - Output of `--yaml` (`-y`): only the YAML
+  front matter is processed
 
 ## 🚀 Usage
 

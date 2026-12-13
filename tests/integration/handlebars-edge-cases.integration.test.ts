@@ -59,7 +59,7 @@ amount: null
 Amount: {{formatCurrency amount "USD" 2}}`;
 
       const result = await processLegalMarkdown(content);
-      expect(result.content).toContain('Amount: null');
+      expect(result.content).toContain('Amount: {{formatCurrency amount "USD" 2}}');
     });
 
     it('should handle string numbers', async () => {
@@ -88,7 +88,8 @@ Amount: {{formatCurrency amount "USD" 2}}`;
     it('should handle undefined date', async () => {
       const content = `Date: {{formatDate undefined_date "YYYY-MM-DD"}}`;
 
-      await expect(processLegalMarkdown(content)).rejects.toThrow();
+      const result = await processLegalMarkdown(content);
+      expect(result.content.trim()).toBe(content);
     });
 
     it('should handle null date', async () => {
@@ -97,7 +98,8 @@ date: null
 ---
 Date: {{formatDate date "YYYY-MM-DD"}}`;
 
-      await expect(processLegalMarkdown(content)).rejects.toThrow();
+      const result = await processLegalMarkdown(content);
+      expect(result.content.trim()).toBe('Date: {{formatDate date "YYYY-MM-DD"}}');
     });
 
     it('should handle invalid date string', async () => {
@@ -218,9 +220,7 @@ b: 0
 ---
 Result: {{divide a b}}`;
 
-      const result = await processLegalMarkdown(content);
-      // Should handle gracefully (might be Infinity)
-      expect(result.content).toBeDefined();
+      await expect(processLegalMarkdown(content)).rejects.toThrow('is not a number');
     });
 
     it('should handle negative numbers in multiply', async () => {
@@ -330,7 +330,8 @@ Past: {{formatDate (addDays date -30) "YYYY-MM-DD"}}`;
     it('should handle undefined date in addYears', async () => {
       const content = `Result: {{formatDate (addYears undefined_date 1) "YYYY-MM-DD"}}`;
 
-      await expect(processLegalMarkdown(content)).rejects.toThrow();
+      const result = await processLegalMarkdown(content);
+      expect(result.content.trim()).toBe(content);
     });
   });
 

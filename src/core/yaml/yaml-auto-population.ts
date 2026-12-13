@@ -2,19 +2,18 @@
  * YAML Front Matter Auto-Population Module for Legal Markdown Documents
  *
  * This module provides functionality to auto-populate YAML front matter with inferred
- * header level patterns and processing properties following the original Legal Markdown
+ * header level patterns following the original Legal Markdown
  * specification. It analyzes document structure and generates enhanced metadata.
  *
  * Features:
  * - Document structure analysis for header level inference
  * - Auto-population of missing header level definitions
- * - Properties section generation (no-indent, no-reset, level-style)
- * - YAML front matter enhancement and standardization
+ * - The existing front matter is kept as written; only missing keys are added
  * - Support for both traditional (l., ll., lll.) and alternative syntax
  *
  * @example
  * ```typescript
- * import { autoPopulateYamlFrontMatter } from './yaml-auto-population';
+ * import { autoPopulateYamlFrontMatter } from './yaml-auto-population.js';
  *
  * const content = `---
  * level-1: "Article 1."
@@ -25,150 +24,132 @@
  *
  * const enhanced = autoPopulateYamlFrontMatter(content);
  * // Returns document with enhanced YAML front matter including
- * // all level definitions and Properties section
+ * // all level definitions
  * ```
  *
  * @module
  */
 
-import { parseYamlFrontMatter } from '../parsers/yaml-parser';
-import { DEFAULT_HEADER_PATTERNS, DEFAULT_PROPERTIES } from '../../constants/headers';
+import { dump } from 'js-yaml';
+import {
+  dumpFrontMatter,
+  parseFrontMatterSource,
+  parseYamlFrontMatter,
+  splitFrontMatter,
+} from '../parsers/yaml-parser.js';
+import { DEFAULT_HEADER_PATTERNS } from '../../constants/headers.js';
 
 /**
  * Configuration for YAML auto-population
  */
 interface YamlAutoPopulationOptions {
-  /** Whether to add Properties section with processing configurations */
-  includeProperties?: boolean;
-  /** Whether to infer missing header levels from document content */
+  /** Whether to add the header levels the document does not define */
   inferMissingLevels?: boolean;
-  /** Whether to ensure all level definitions are properly quoted */
-  ensureQuotedLevels?: boolean;
 }
 
 /**
- * Default header level patterns following Legal Markdown conventions
+ * Fills in the header patterns a document does not define
  *
- * For complete documentation on header formats and variable usage, see:
- * @see {@link ../../../docs/headers_numbering.md} - Complete guide to headers and numbering system
- */
-
-/**
- * Auto-populates YAML front matter with inferred header patterns and properties
+ * The front matter the document already has is kept as written (formats,
+ * quoting, comments, `@today`, line endings); only the missing keys are added
+ * after it, emitted by the YAML serializer so the result is always valid YAML.
  *
- * Analyzes the document structure and enhances the YAML front matter with:
- * - Missing header level definitions
- * - Properties section with processing configurations
- * - Properly quoted level definitions
- *
- * @param {string} content - The document content with YAML front matter
+ * @param {string} content - The document content, with or without front matter
  * @param {YamlAutoPopulationOptions} [options={}] - Configuration options
- * @returns {string} Document with enhanced YAML front matter
+ * @returns {string} Document whose front matter defines every header level
+ * @throws {YamlParsingError} When the existing front matter is not valid YAML
  * @example
  * ```typescript
- * const input = `---
- * level-1: "Article 1."
+ * const result = autoPopulateYamlFrontMatter(`---
+ * level-1: "Article %n."
  * ---
- * l. Introduction
- * ll. Terms`;
- *
- * const result = autoPopulateYamlFrontMatter(input);
- * // Returns document with complete level definitions and Properties section
+ * l. Introduction`);
+ * // level-1 stays as written; level-2 to level-9 are added
  * ```
  */
 export function autoPopulateYamlFrontMatter(
   content: string,
   options: YamlAutoPopulationOptions = {}
 ): string {
-  const {
-    includeProperties = true,
-    inferMissingLevels = true,
-    ensureQuotedLevels = true,
-  } = options;
+  const { inferMissingLevels = true } = options;
 
-  // Parse existing YAML front matter
-  const parsed = parseYamlFrontMatter(content);
+  const block = splitFrontMatter(content);
+  const head = block ? content.slice(0, content.length - block.body.length) : content;
+  const eol = head.includes('\r\n') ? '\r\n' : '\n';
+  const bom = content.startsWith('\uFEFF') ? '\uFEFF' : '';
+  const existing = block?.yaml ?? '';
 
-  if (!content.startsWith('---')) {
-    // No YAML front matter exists, create minimal structure
-    const enhancedMetadata = createEnhancedMetadata({}, includeProperties, inferMissingLevels);
-    const yamlString = formatEnhancedYaml(enhancedMetadata);
-    return `---\n${yamlString}---\n\n${content}`;
+  // An invalid front matter stops the run instead of being replaced by defaults
+  const { metadata } = parseYamlFrontMatter(content);
+
+  const additions = missingEntries(metadata, inferMissingLevels);
+  if (block && additions.length === 0) {
+    return content;
   }
 
-  // Enhance existing metadata
-  const enhancedMetadata = createEnhancedMetadata(
-    parsed.metadata,
-    includeProperties,
-    inferMissingLevels,
-    ensureQuotedLevels
-  );
+  if (!block) {
+    return `${bom}---${eol}${emit(additions, eol)}---${eol}${eol}${content.slice(bom.length)}`;
+  }
 
-  // Serialize enhanced metadata with custom formatting
-  const yamlString = formatEnhancedYaml(enhancedMetadata);
+  const rest = block.body.replace(/^(?:\r\n?|\n)/, '');
+  const kept = existing === '' ? '' : existing + eol;
+  const appended = `${kept}${emit(additions, eol)}`;
+  if (definesAll(appended, additions)) return `${bom}---${eol}${appended}---${eol}${rest}`;
 
-  return `---\n${yamlString}---\n\n${parsed.content}`;
+  // Lines cannot be appended to `{ ... }` or to an indented mapping: serialize the
+  // merged mapping instead
+  const merged = {
+    ...parseFrontMatterSource(existing),
+    ...Object.fromEntries(additions.filter(isEntry)),
+  };
+  return `${bom}---${eol}${dumpFrontMatter(merged).replace(/\n/g, eol)}---${eol}${rest}`;
 }
 
-/**
- * Creates enhanced metadata with structured headers and properties sections
- *
- * @private
- * @param {Record<string, any>} existingMetadata - Current document metadata
- * @param {boolean} includeProperties - Whether to include Properties section
- * @param {boolean} inferMissingLevels - Whether to infer missing levels
- * @param {boolean} ensureQuotedLevels - Whether to ensure levels are quoted
- * @returns {Record<string, any>} Enhanced metadata object
- */
-function createEnhancedMetadata(
-  existingMetadata: Record<string, unknown>,
-  includeProperties: boolean = true,
-  inferMissingLevels: boolean = true,
-  _ensureQuotedLevels: boolean = true
-): Record<string, unknown> {
-  const enhanced: Record<string, unknown> = {};
+/** Whether the text is a front matter that defines every addition */
+function definesAll(yamlText: string, additions: Addition[]): boolean {
+  try {
+    const parsed = parseFrontMatterSource(yamlText);
+    return additions.filter(isEntry).every(([key, value]) => parsed[key] === value);
+  } catch {
+    return false;
+  }
+}
 
-  // Add comment for Structured Headers section
-  enhanced['# Structured Headers'] = null;
+type Addition = string | [string, string];
 
-  // Process header levels (level-1 through level-9)
-  for (let i = 1; i <= 9; i++) {
-    const levelKey = `level-${i}`;
-    let levelValue = existingMetadata[levelKey];
+function isEntry(addition: Addition): addition is [string, string] {
+  return Array.isArray(addition);
+}
 
-    if (!levelValue && inferMissingLevels) {
-      // Use default pattern if missing
-      levelValue = DEFAULT_HEADER_PATTERNS[levelKey as keyof typeof DEFAULT_HEADER_PATTERNS];
-    }
+/** Header levels that the metadata does not define, with their section comment */
+function missingEntries(
+  metadata: Record<string, unknown>,
+  inferMissingLevels: boolean
+): Addition[] {
+  const missing = (key: string): boolean => !Object.prototype.hasOwnProperty.call(metadata, key);
 
-    if (levelValue) {
-      // Store the value as-is, formatting will handle quoting
-      enhanced[levelKey] = levelValue;
+  const levels: Addition[] = [];
+  if (inferMissingLevels) {
+    for (const [key, value] of Object.entries(DEFAULT_HEADER_PATTERNS)) {
+      if (missing(key)) levels.push([key, value]);
     }
   }
+  return levels.length > 0 ? ['# Structured Headers', ...levels] : [];
+}
 
-  // Add other existing metadata (excluding level-* keys)
-  for (const [key, value] of Object.entries(existingMetadata)) {
-    if (!key.startsWith('level-') && !key.startsWith('#')) {
-      enhanced[key] = value;
-    }
-  }
-
-  // Add Properties section if requested
-  if (includeProperties) {
-    enhanced['# Properties'] = null;
-
-    // Add default properties if not already present
-    for (const [propKey, defaultValue] of Object.entries(DEFAULT_PROPERTIES)) {
-      if (!(propKey in existingMetadata)) {
-        enhanced[propKey] = defaultValue;
-      } else {
-        enhanced[propKey] = existingMetadata[propKey];
-      }
-    }
-  }
-
-  return enhanced;
+/** One line per addition; values go through the YAML serializer, always as quoted strings */
+function emit(additions: Addition[], eol: string): string {
+  return additions
+    .map(item =>
+      isEntry(item)
+        ? dump(
+            { [item[0]]: item[1] },
+            { quotingType: '"', forceQuotes: true, lineWidth: -1 }
+          ).trimEnd()
+        : item
+    )
+    .map(line => line + eol)
+    .join('');
 }
 
 /**
@@ -283,48 +264,5 @@ export function normalizeYamlStructure(metadata: Record<string, unknown>): Recor
   return normalized;
 }
 
-/**
- * Formats enhanced metadata as YAML with proper comment handling
- *
- * @private
- * @param {Record<string, any>} metadata - Enhanced metadata to format
- * @returns {string} Formatted YAML string
- */
-function formatEnhancedYaml(metadata: Record<string, unknown>): string {
-  const lines: string[] = [];
-
-  for (const [key, value] of Object.entries(metadata)) {
-    if (key.startsWith('#')) {
-      // Add comment line
-      lines.push(key);
-    } else if (value === null || value === undefined) {
-      // Skip null values (used for comments)
-      continue;
-    } else if (typeof value === 'string') {
-      // Handle string values, preserving existing quotes or adding them
-      let formattedValue = value;
-      if (value === '') {
-        formattedValue = '""';
-      } else if (!value.startsWith('"') || !value.endsWith('"')) {
-        // Only add quotes if not already quoted
-        formattedValue = `"${value}"`;
-      }
-      lines.push(`${key}: ${formattedValue}`);
-    } else if (key.startsWith('level-')) {
-      // For level keys, always treat as quoted strings even if they're numbers
-      lines.push(`${key}: "${value}"`);
-    } else {
-      // Handle other values
-      lines.push(`${key}: ${JSON.stringify(value)}`);
-    }
-  }
-
-  return lines.join('\n') + '\n';
-}
-
 // Exported for testing - not part of public API
-export {
-  createEnhancedMetadata as _createEnhancedMetadata,
-  analyzeDocumentStructure as _analyzeDocumentStructure,
-  formatEnhancedYaml as _formatEnhancedYaml,
-};
+export { analyzeDocumentStructure as _analyzeDocumentStructure };

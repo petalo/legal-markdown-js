@@ -10,7 +10,6 @@ export interface ProcessingOptions {
   noMixins?: boolean;
   noReset?: boolean;
   noIndent?: boolean;
-  throwOnYamlError?: boolean;
   exportMetadata?: boolean;
   exportFormat?: 'yaml' | 'json';
 }
@@ -37,8 +36,14 @@ export interface ProcessingStats {
   fieldsTracked: number;
 }
 
+/** The tree of a processed document */
+export interface DocumentTree {
+  type: 'root';
+}
+
 export interface ProcessingResult {
   content: string;
+  ast: DocumentTree;
   metadata?: Record<string, unknown>;
   fieldReport?: FieldReport;
   stats?: ProcessingStats;
@@ -51,8 +56,8 @@ export interface LegalMarkdownLib {
     options?: ProcessingOptions
   ): Promise<ProcessingResult>;
 
-  /** Convert processed markdown to an HTML body fragment */
-  markdownToHtmlBody(markdown: string): string;
+  /** Render the tree of a document as an HTML body fragment, with or without review markup */
+  renderHtmlBody(tree: DocumentTree, options?: { highlight?: boolean }): string;
 
   /** Prettify HTML with consistent indentation */
   formatHtml(html: string): string;
@@ -64,7 +69,12 @@ export interface LegalMarkdownLib {
   generateDocxBuffer(
     html: string,
     css: string,
-    options?: { title?: string; format?: 'A4' | 'Letter' | 'Legal'; landscape?: boolean }
+    options?: {
+      title?: string;
+      format?: 'A4' | 'Letter' | 'Legal';
+      landscape?: boolean;
+      includeHighlighting?: boolean;
+    }
   ): Promise<Blob>;
 }
 

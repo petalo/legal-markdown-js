@@ -44,6 +44,8 @@ realpathSyncWithNative.native = (..._args: unknown[]) => {
 };
 
 export const realpathSync = realpathSyncWithNative;
+export const readlinkSync = (..._args: unknown[]): never =>
+  throwBrowserUnsupported('fs.readlinkSync');
 
 // fs/promises shim
 export const readFile = async (..._args: unknown[]): Promise<never> => {
@@ -106,6 +108,7 @@ export default {
   unlinkSync,
   renameSync,
   realpathSync,
+  readlinkSync,
   readFile,
   writeFile,
   mkdir,

@@ -1,69 +1,57 @@
 ---
-# Handlebars Helper Functions Example
-# This example demonstrates the current Handlebars syntax for helper functions
-# See docs/handlebars-migration.md for the deprecated legacy syntax
-amount: 50000
-client_name: 'john doe'
-company_name: 'ACME corp'
-payment_terms: 30
-interest_rate: 0.05
-project_duration: 6
-currency: 'USD'
-today: 2025-01-15  # ISO date - will be auto-parsed as Date object
+title: Purchase Order
+client_name: ACME Corp
+currency: USD
+tax_rate: 0.21
+items:
+  - name: Laptop
+    quantity: 2
+    price: 999
+    rush: true
+  - name: Monitor
+    quantity: 4
+    price: 249
+    rush: false
+  - name: Mouse
+    quantity: 10
+    price: 29
+    rush: false
+parties:
+  - role: Buyer
+    name: ACME Corp
+  - role: Seller
+    name: Tech Solutions Inc
+deliveries:
+  north: 2026-03-10
+  south: 2026-03-24
 ---
 
-# {{titleCase client_name}} Service Agreement
+# {{title}} for {{client_name}}
 
-**Date:** {{formatDate today "MMMM Do, YYYY"}}
-**Client:** {{capitalizeWords client_name}}
-**Company:** {{titleCase company_name}}
+l. Items
 
-## Financial Terms
+| Item | Quantity | Unit price | Total |
+| --- | --- | --- | --- |
+{{#each items}}
+| {{name}}{{#if rush}} (rush){{/if}} | {{quantity}} | {{formatCurrency price ../currency}} | {{formatCurrency (multiply quantity price) ../currency}} |
+{{/each}}
 
-**Total Amount:** {{formatCurrency amount currency}}
-**Amount in Words:** {{capitalize (numberToWords amount)}} dollars
-**Interest Rate:** {{formatPercent interest_rate 1}} per annum
+The order has {{length items}} lines. Tax: {{formatPercent tax_rate 0}}.
 
-## Payment Schedule
+l. Parties
 
-**Payment Terms:** {{payment_terms}} days
-**Due Date:** {{formatDate (addDays today payment_terms) "MMMM Do, YYYY"}}
-**Project Duration:** {{project_duration}} {{pluralize "month" project_duration}}
-**Project End Date:** {{formatDate (addMonths today project_duration) "MMMM Do, YYYY"}}
+{{#each parties}}
+{{add @index 1}}. {{role}}: **{{name}}**{{#if @last}}.{{else}};{{/if}}
+{{/each}}
 
-## Additional Information
+l. Deliveries
 
-**Document ID:** {{upper (replaceAll (kebabCase client_name) "-" "")}}{{formatDate today "YYMMDD"}}
-**Client Initials:** {{initials client_name}}
-**Generated:** {{formatDate today "dddd, MMMM Do, YYYY"}}
+Each key of an object is available as `@key`:
 
-## Terms and Conditions
+{{#each deliveries}}
+- {{@key}}: {{formatDate this "MMMM D, YYYY"}}
+{{/each}}
 
-This agreement is valid for {{project_duration}} {{pluralize "month" project_duration}} starting from
-{{formatDate today "MMMM Do, YYYY"}} and ending on {{formatDate (addMonths today project_duration) "MMMM Do, YYYY"}}.
+l. Items in a sentence
 
-The total amount of {{formatCurrency amount currency}} ({{numberToWords amount}} dollars) shall be paid within {{payment_terms}} days of the contract date.
-
-**Signatures**
-
----
-
-{{capitalizeWords client_name}} ({{initials client_name}})
-Date: {{formatDate today "DD/MM/YYYY"}}
-
----
-
-## Syntax Notes
-
-This document uses **Handlebars syntax** (current standard since v3.5.0):
-- Helper functions use space-separated arguments: `\{\{helper arg1 arg2\}\}`
-- Subexpressions use parentheses: `\{\{helper (subhelper arg1) arg2\}\}`
-- No commas between arguments
-
-**Examples:**
-- `\{\{formatDate today "MMMM Do, YYYY"\}\}` - Date formatting
-- `\{\{formatCurrency amount currency\}\}` - Currency formatting
-- `\{\{titleCase client_name\}\}` - String manipulation
-- `\{\{formatDate (addMonths today 6) "YYYY-MM-DD"\}\}` - Nested helpers (subexpressions)
-
-For the deprecated legacy syntax `\{\{helper(arg1, arg2)\}\}`, see [Handlebars migration guide](../../../docs/handlebars-migration.md).
+The Seller will deliver {{#each items}}{{quantity}} x {{name}}{{#unless @last}}, {{/unless}}{{/each}} to the Buyer.

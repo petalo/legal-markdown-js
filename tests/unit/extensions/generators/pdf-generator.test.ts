@@ -28,10 +28,35 @@ import {
 import * as fs from 'fs/promises';
 import * as fsSync from 'fs';
 import * as path from 'path';
+import * as os from 'os';
+import { spawn } from 'child_process';
 import { asMarkdown } from '../../../../src/types/content-formats';
 
+// The generator no longer installs a browser (F29). The spawner is still faked
+// so a regression cannot reach the real one, and the home directory is private.
+const { fakeHome } = vi.hoisted(() => ({
+  fakeHome: `${process.env.TMPDIR ?? '/tmp'}/legalmd-pdf-test-home-not-created`,
+}));
+vi.mock('child_process', async importOriginal => {
+  const actual = await importOriginal<typeof import('child_process')>();
+  const { EventEmitter: Emitter } = await import('events');
+  return {
+    ...actual,
+    spawn: vi.fn(() => {
+      const child = new Emitter() as any;
+      child.kill = vi.fn();
+      setImmediate(() => child.emit('close', 0));
+      return child;
+    }),
+  };
+});
+vi.mock('os', async importOriginal => {
+  const actual = await importOriginal<typeof import('os')>();
+  return { ...actual, default: { ...actual, homedir: () => fakeHome }, homedir: () => fakeHome };
+});
+
 // Mock all external dependencies
-vi.mock('puppeteer', () => ({ launch: vi.fn() }), { virtual: true });
+vi.mock('puppeteer-core', () => ({ launch: vi.fn() }), { virtual: true });
 vi.mock('fs/promises');
 vi.mock('fs');
 vi.mock('../../utils/logger', () => ({
@@ -50,28 +75,41 @@ vi.mock('../../../../src/extensions/generators/html-generator', () => ({
   },
 }));
 
-let mockedPuppeteer: MockedObject<typeof import('puppeteer')>;
+let mockedPuppeteer: MockedObject<typeof import('puppeteer-core')>;
 const mockedFs = fs as MockedObject<typeof fs>;
 const mockedFsSync = fsSync as MockedObject<typeof fsSync>;
+const PRIVATE_DIR = '/tmp/legal-md-render-unit';
 const SLOW_TIMEOUT = process.env.CI ? 60_000 : 30_000;
 
 describe('PdfGenerator', () => {
+  // CI sets LEGAL_MD_NO_SANDBOX for the whole run; these tests decide it themselves
+  const originalNoSandbox = process.env.LEGAL_MD_NO_SANDBOX;
+  beforeEach(() => {
+    delete process.env.LEGAL_MD_NO_SANDBOX;
+  });
+  afterEach(() => {
+    if (originalNoSandbox === undefined) delete process.env.LEGAL_MD_NO_SANDBOX;
+    else process.env.LEGAL_MD_NO_SANDBOX = originalNoSandbox;
+  });
+
   let generator: PdfGenerator;
   let mockPage: any;
   let mockBrowser: any;
 
   beforeEach(async () => {
-    mockedPuppeteer = (await import('puppeteer')) as MockedObject<typeof import('puppeteer')>;
+    mockedPuppeteer = (await import('puppeteer-core')) as MockedObject<
+      typeof import('puppeteer-core')
+    >;
 
     // Reset all mocks
     vi.clearAllMocks();
 
     // Restore html-generator mock after clearAllMocks (vitest v4 clearAllMocks also
     // clears mock implementations, not just call history)
-    const { htmlGenerator } = await import(
-      '../../../../src/extensions/generators/html-generator'
+    const { htmlGenerator } = await import('../../../../src/extensions/generators/html-generator');
+    vi.mocked(htmlGenerator.generateHtml).mockResolvedValue(
+      '<html><body><h1>Test</h1></body></html>'
     );
-    vi.mocked(htmlGenerator.generateHtml).mockResolvedValue('<html><body><h1>Test</h1></body></html>');
 
     // Setup mock page
     mockPage = {
@@ -92,6 +130,10 @@ describe('PdfGenerator', () => {
     mockedFs.mkdir = vi.fn().mockResolvedValue(undefined);
     mockedFs.writeFile = vi.fn().mockResolvedValue(undefined);
     mockedFs.unlink = vi.fn().mockResolvedValue(undefined);
+    // Private per-run temp directory (src/utils/private-temp-dir.ts)
+    mockedFs.mkdtemp = vi.fn().mockResolvedValue(PRIVATE_DIR);
+    mockedFs.chmod = vi.fn().mockResolvedValue(undefined);
+    mockedFs.rm = vi.fn().mockResolvedValue(undefined);
     mockedFs.readFile = vi.fn().mockResolvedValue('<html><body>Test</body></html>');
     mockedFs.stat = vi.fn().mockResolvedValue({ size: 1000 } as any);
 
@@ -123,12 +165,38 @@ describe('PdfGenerator', () => {
       expect(options.headless).toBe(true);
     });
 
-    it('should configure puppeteer with security args', () => {
+    it('should keep the Chrome sandbox on by default (F26 S2 point 3)', () => {
       const gen = new PdfGenerator();
       const options = (gen as any).puppeteerOptions;
-      expect(options.args).toContain('--no-sandbox');
-      expect(options.args).toContain('--disable-setuid-sandbox');
+      expect(options.args).not.toContain('--no-sandbox');
+      expect(options.args).not.toContain('--disable-setuid-sandbox');
       expect(options.args).toContain('--disable-dev-shm-usage');
+    });
+
+    it('launches a multi-process Chrome, which the sandbox and Chrome 158 need (T76)', () => {
+      for (const noSandbox of [false, true]) {
+        const options = (new PdfGenerator({ noSandbox }) as any).puppeteerOptions;
+        expect(options.args).not.toContain('--no-zygote');
+        expect(options.args).not.toContain('--single-process');
+      }
+    });
+
+    it('should turn the sandbox off only when LEGAL_MD_NO_SANDBOX is set (F26 S2 point 3)', () => {
+      const previous = process.env.LEGAL_MD_NO_SANDBOX;
+      process.env.LEGAL_MD_NO_SANDBOX = '1';
+      try {
+        const options = (new PdfGenerator() as any).puppeteerOptions;
+        expect(options.args).toContain('--no-sandbox');
+        expect(options.args).toContain('--disable-setuid-sandbox');
+      } finally {
+        if (previous === undefined) delete process.env.LEGAL_MD_NO_SANDBOX;
+        else process.env.LEGAL_MD_NO_SANDBOX = previous;
+      }
+    });
+
+    it('should turn the sandbox off when the caller passes noSandbox (F26 S2 point 3)', () => {
+      const options = (new PdfGenerator({ noSandbox: true }) as any).puppeteerOptions;
+      expect(options.args).toContain('--no-sandbox');
     });
 
     it('should configure puppeteer with timeout', () => {
@@ -216,6 +284,46 @@ describe('PdfGenerator', () => {
       expect(cachePath).toBeTruthy();
     });
 
+    it.each([
+      ['darwin', 'mac_arm', 'chrome-mac-arm64/Google Chrome for Testing.app'],
+      ['darwin', 'mac', 'chrome-mac-x64/Google Chrome for Testing.app'],
+      ['linux', 'linux', 'chrome-linux64/chrome'],
+      ['linux', 'linux_arm', 'chrome-linux-arm64/chrome'],
+    ])('finds the newest Chrome of install-browser on %s (%s)', (platform, prefix, executable) => {
+      const originalPlatform = process.platform;
+      const originalCache = process.env.PUPPETEER_CACHE_DIR;
+      Object.defineProperty(process, 'platform', { value: platform });
+      process.env.PUPPETEER_CACHE_DIR = '/custom/cache';
+      const versions = ['99.0.1.1', '158.0.8127.88', '158.0.8127.9'].map(v => `${prefix}-${v}`);
+      mockedFsSync.existsSync = vi
+        .fn()
+        .mockImplementation((p: string) => p.startsWith('/custom/cache'));
+      mockedFsSync.readdirSync = vi
+        .fn()
+        .mockImplementation((p: string) => (p === '/custom/cache' ? ['chrome'] : versions));
+      try {
+        expect((new PdfGenerator() as any).getChromeExecutable()).toContain(
+          `/custom/cache/chrome/${prefix}-158.0.8127.88/${executable}`
+        );
+      } finally {
+        Object.defineProperty(process, 'platform', { value: originalPlatform });
+        if (originalCache === undefined) delete process.env.PUPPETEER_CACHE_DIR;
+        else process.env.PUPPETEER_CACHE_DIR = originalCache;
+      }
+    });
+
+    it('takes the browser of PUPPETEER_EXECUTABLE_PATH when there is no system one', () => {
+      const original = process.env.PUPPETEER_EXECUTABLE_PATH;
+      process.env.PUPPETEER_EXECUTABLE_PATH = '/opt/my-chrome';
+      mockedFsSync.existsSync = vi.fn().mockImplementation((p: string) => p === '/opt/my-chrome');
+      try {
+        expect((new PdfGenerator() as any).getChromeExecutable()).toBe('/opt/my-chrome');
+      } finally {
+        if (original === undefined) delete process.env.PUPPETEER_EXECUTABLE_PATH;
+        else process.env.PUPPETEER_EXECUTABLE_PATH = original;
+      }
+    });
+
     it('should use global cache as default', () => {
       mockedFsSync.existsSync = vi.fn().mockReturnValue(false);
 
@@ -266,13 +374,19 @@ describe('PdfGenerator', () => {
       expect(result.toString()).toBe('mock-pdf-content');
     });
 
-    it('should create temporary HTML file', async () => {
+    it('should create temporary HTML file in a private directory, not in the cwd', async () => {
       await generator.generatePdf(markdown, outputPath);
 
-      // Verify that mkdir was called (for temp or output directory)
-      expect(mockedFs.mkdir).toHaveBeenCalled();
-      // Verify that writeFile was called
-      expect(mockedFs.writeFile).toHaveBeenCalled();
+      expect(mockedFs.mkdtemp).toHaveBeenCalledWith(path.join(os.tmpdir(), 'legal-md-render-'));
+      expect(mockedFs.writeFile).toHaveBeenCalledWith(
+        path.join(PRIVATE_DIR, 'document.html'),
+        expect.any(String),
+        { mode: 0o600 }
+      );
+      expect(mockedFs.mkdir).not.toHaveBeenCalledWith(
+        expect.stringContaining('.temp'),
+        expect.anything()
+      );
     });
 
     it('should launch puppeteer browser', async () => {
@@ -399,7 +513,7 @@ describe('PdfGenerator', () => {
     it('should cleanup temporary HTML file', async () => {
       await generator.generatePdf(markdown, outputPath);
 
-      expect(mockedFs.unlink).toHaveBeenCalledWith(expect.stringContaining('.html'));
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
 
     it('should close browser after generation', async () => {
@@ -414,7 +528,7 @@ describe('PdfGenerator', () => {
       await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow();
 
       expect(mockBrowser.close).toHaveBeenCalled();
-      expect(mockedFs.unlink).toHaveBeenCalled();
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
 
     it('should throw error when browser launch fails', async () => {
@@ -425,17 +539,51 @@ describe('PdfGenerator', () => {
       );
     });
 
+    it('should never install a browser or touch the home directory in unit tests', async () => {
+      mockedPuppeteer.launch = vi.fn().mockRejectedValue(new Error('Chrome not found'));
+
+      await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow();
+
+      // Nothing is spawned at all: generating a PDF never installs a browser (F29)
+      expect(spawn).not.toHaveBeenCalled();
+      expect(os.homedir()).toBe(fakeHome);
+    });
+
+    it('should name the three ways out and spawn nothing when no browser exists (F29)', async () => {
+      mockedFsSync.existsSync = vi.fn().mockReturnValue(false);
+      mockedFsSync.readdirSync = vi.fn().mockReturnValue([]);
+      vi.mocked(spawn).mockClear();
+
+      const failure = await generator.generatePdf(markdown, outputPath).then(
+        () => null,
+        (error: Error) => error
+      );
+
+      expect(failure).not.toBeNull();
+      expect(failure!.message).toContain('legal-md install-browser');
+      expect(failure!.message).toMatch(/Chrome|Chromium/);
+      expect(failure!.message).toContain('weasyprint');
+      expect(spawn).not.toHaveBeenCalled();
+    });
+
     it(
       'should provide helpful error message on macOS',
       async () => {
         const originalPlatform = process.platform;
         Object.defineProperty(process, 'platform', { value: 'darwin' });
 
-        mockedPuppeteer.launch = vi.fn().mockRejectedValue(new Error('Chrome not found'));
-        mockedFsSync.existsSync = vi.fn().mockReturnValue(false);
+        // A browser is present but fails to start
+        mockedPuppeteer.launch = vi.fn().mockRejectedValue(new Error('Chrome crashed'));
+        mockedFsSync.existsSync = vi.fn().mockReturnValue(true);
         mockedFsSync.readdirSync = vi.fn().mockReturnValue([]);
 
-        await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow(/macOS/);
+        const failure = await generator.generatePdf(markdown, outputPath).then(
+          () => null,
+          (error: Error) => error
+        );
+        expect(failure?.message).toMatch(/macOS/);
+        expect(failure?.message).toContain('legal-md install-browser');
+        expect(failure?.message).toContain('--no-sandbox');
 
         Object.defineProperty(process, 'platform', { value: originalPlatform });
       },
@@ -468,9 +616,9 @@ describe('PdfGenerator', () => {
       await generator.generatePdfFromHtml(htmlContent, outputPath);
 
       expect(mockedFs.writeFile).toHaveBeenCalledWith(
-        expect.stringContaining('.html'),
-        htmlContent,
-        'utf-8'
+        path.join(PRIVATE_DIR, 'document.html'),
+        expect.stringContaining(htmlContent.trim()),
+        { mode: 0o600 }
       );
     });
 
@@ -511,7 +659,7 @@ describe('PdfGenerator', () => {
     it('should cleanup temporary HTML file', async () => {
       await generator.generatePdfFromHtml(htmlContent, outputPath);
 
-      expect(mockedFs.unlink).toHaveBeenCalled();
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
 
     it('should close browser after generation', async () => {
@@ -526,7 +674,7 @@ describe('PdfGenerator', () => {
       await expect(generator.generatePdfFromHtml(htmlContent, outputPath)).rejects.toThrow();
 
       expect(mockBrowser.close).toHaveBeenCalled();
-      expect(mockedFs.unlink).toHaveBeenCalled();
+      expect(mockedFs.rm).toHaveBeenCalledWith(PRIVATE_DIR, { recursive: true, force: true });
     });
   });
 
@@ -720,9 +868,8 @@ describe('PdfGenerator', () => {
     });
 
     it('should throw error when HTML generation fails', async () => {
-      const { htmlGenerator } = await import(
-        '../../../../src/extensions/generators/html-generator'
-      );
+      const { htmlGenerator } =
+        await import('../../../../src/extensions/generators/html-generator');
       vi.mocked(htmlGenerator.generateHtml).mockRejectedValue(new Error('HTML gen failed'));
 
       await expect(generator.generatePdf(markdown, outputPath)).rejects.toThrow(
@@ -759,12 +906,12 @@ describe('PdfGenerator', () => {
     });
 
     it('should continue despite cleanup errors', async () => {
-      mockedFs.unlink = vi.fn().mockRejectedValue(new Error('Unlink failed'));
+      mockedFs.rm = vi.fn().mockRejectedValue(new Error('Remove failed'));
 
       const result = await generator.generatePdf(markdown, outputPath);
 
       expect(result).toBeInstanceOf(Buffer);
-      // Should not throw despite unlink failure
+      // Should not throw despite the failed removal
     });
   });
 
@@ -804,9 +951,8 @@ describe('PdfGenerator', () => {
     });
 
     it('should pass all HtmlGeneratorOptions to HTML generator', async () => {
-      const { htmlGenerator } = await import(
-        '../../../../src/extensions/generators/html-generator'
-      );
+      const { htmlGenerator } =
+        await import('../../../../src/extensions/generators/html-generator');
       const options: PdfGeneratorOptions = {
         cssPath: './styles/custom.css',
         includeHighlighting: true,

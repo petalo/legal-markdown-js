@@ -4,7 +4,7 @@
  * Run with: node scripts/test-pdf-setup.cjs
  */
 
-const puppeteer = require('puppeteer');
+const puppeteer = require('puppeteer-core');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -35,7 +35,7 @@ async function testPdfSetup() {
       'Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
     ),
     'Puppeteer Cache': path.join(os.homedir(), '.cache/puppeteer'),
-    'Old Puppeteer': path.join(process.cwd(), 'node_modules/puppeteer/.local-chromium'),
+    'Global Puppeteer Cache': path.join(os.homedir(), '.cache/puppeteer-global'),
   };
 
   let foundChrome = false;
@@ -63,6 +63,14 @@ async function testPdfSetup() {
       ],
     };
 
+    // puppeteer-core downloads nothing: this is the Chrome of `legal-md install-browser`
+    options.executablePath = require('@puppeteer/browsers').computeExecutablePath({
+      browser: 'chrome',
+      buildId: require('puppeteer-core/internal/revisions.js').PUPPETEER_REVISIONS.chrome,
+      cacheDir:
+        process.env.PUPPETEER_CACHE_DIR || path.join(os.homedir(), '.cache/puppeteer-global'),
+    });
+
     // Try with system Chrome first if on macOS
     if (process.platform === 'darwin') {
       const systemChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -85,7 +93,7 @@ async function testPdfSetup() {
   } catch (error) {
     console.error('❌ Failed to launch Puppeteer:', error.message);
     console.log('\n🔧 SUGGESTED FIXES:');
-    console.log('1. Run: npx puppeteer browsers install chrome');
+    console.log('1. Run: npx legal-md install-browser');
     console.log('2. Install Google Chrome from: https://www.google.com/chrome/');
     if (process.platform === 'darwin' && os.arch() === 'arm64') {
       console.log('3. For M1/M2/M3 Mac: softwareupdate --install-rosetta');

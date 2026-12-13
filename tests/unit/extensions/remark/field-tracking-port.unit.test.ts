@@ -7,12 +7,10 @@
  */
 
 import { processLegalMarkdown } from '@extensions/remark/legal-markdown-processor';
-import { fieldTracker, FieldStatus } from '@extensions/tracking/field-tracker';
+import { FieldStatus } from '@extensions/tracking/field-tracker';
+import { usedFields } from '../../../utils/process-document';
 
 describe('Remark Field Tracking Port', () => {
-  beforeEach(() => {
-    fieldTracker.clear();
-  });
 
   describe('Basic Field Tracking', () => {
     it('should track filled fields correctly', async () => {
@@ -26,7 +24,7 @@ Hello, {{client_name}}!`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.size).toBe(1);
       
       const field = fields.get('client_name');
@@ -48,8 +46,8 @@ Contact: {{email}}, {{phone}}, {{address}}`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
-      const emptyFields = fieldTracker.getFieldsByStatus(FieldStatus.EMPTY);
+      const fields = usedFields(result);
+      const emptyFields = [...usedFields(result).values()].filter(field => field.status === FieldStatus.EMPTY);
       
       // Check each field individually first
       const emailField = fields.get('email');
@@ -62,7 +60,7 @@ Contact: {{email}}, {{phone}}, {{address}}`;
       expect(addressField).toBeDefined(); // Expect address field to exist
       
       if (emailField) {
-        expect(emailField.status).toBe(FieldStatus.EMPTY); // Empty string should be empty
+        expect(emailField.status).toBe(FieldStatus.FILLED); // Empty text is a value
       }
       if (phoneField) {
         expect(phoneField.status).toBe(FieldStatus.EMPTY); // null should be empty
@@ -71,7 +69,7 @@ Contact: {{email}}, {{phone}}, {{address}}`;
         expect(addressField.status).toBe(FieldStatus.EMPTY); // undefined should be empty
       }
 
-      expect(emptyFields.length).toBe(3); // email, phone, address (undefined)
+      expect(emptyFields.length).toBe(2); // phone, address (undefined)
       emptyFields.forEach(field => {
         expect(field.status).toBe(FieldStatus.EMPTY);
       });
@@ -79,10 +77,10 @@ Contact: {{email}}, {{phone}}, {{address}}`;
 
     it('should track fields with logic correctly (cross-references)', async () => {
       const content = `---
-level1: "Article %n"
+level-1: "Article %n"
 ---
 
-# Payment Terms |payment|
+l. |payment| Payment Terms
 
 As specified in |payment|, payment is due.`;
 
@@ -90,10 +88,10 @@ As specified in |payment|, payment is due.`;
         enableFieldTracking: true
       });
 
-      const logicFields = fieldTracker.getFieldsByStatus(FieldStatus.LOGIC);
+      const logicFields = [...usedFields(result).values()].filter(field => field.status === FieldStatus.LOGIC);
       expect(logicFields.length).toBeGreaterThan(0);
       
-      const crossRefField = Array.from(fieldTracker.getFields().values())
+      const crossRefField = Array.from(usedFields(result).values())
         .find(f => f.hasLogic === true);
       expect(crossRefField).toBeDefined();
       expect(crossRefField!.hasLogic).toBe(true);
@@ -114,9 +112,9 @@ Content: {{filled_field}}, {{empty_field}}, {{null_field}}, {{undefined_field}}`
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.get('filled_field')?.status).toBe(FieldStatus.FILLED);
-      expect(fields.get('empty_field')?.status).toBe(FieldStatus.EMPTY);
+      expect(fields.get('empty_field')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('null_field')?.status).toBe(FieldStatus.EMPTY);
       expect(fields.get('undefined_field')?.status).toBe(FieldStatus.EMPTY);
     });
@@ -135,7 +133,7 @@ Status: {{is_active}}, Count: {{count}}, Zero: {{zero_value}}, False: {{false_va
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.get('is_active')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('count')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('zero_value')?.status).toBe(FieldStatus.FILLED);
@@ -159,9 +157,9 @@ Hello, {{client_name}}!`;
       expect(result.content).toContain('>John Doe</span>');
     });
 
-    it('should wrap empty values with missing CSS class', async () => {
+    it('should wrap null values with missing CSS class', async () => {
       const content = `---
-empty_field: ""
+empty_field: null
 ---
 
 Value: {{empty_field}}`;
@@ -176,10 +174,10 @@ Value: {{empty_field}}`;
 
     it('should wrap logic-based fields with highlight CSS class', async () => {
       const content = `---
-level1: "Article %n"
+level-1: "Article %n"
 ---
 
-# Payment |payment|
+l. |payment| Payment
 
 See |payment| for details.`;
 
@@ -207,7 +205,7 @@ Client: {{client.name}}, Street: {{client.address.street}}`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.has('client.name')).toBe(true);
       expect(fields.has('client.address.street')).toBe(true);
       expect(fields.get('client.name')?.value).toBe('Acme Corp');
@@ -229,7 +227,7 @@ Simple: {{name}}, Complex: {{company.name}}, Founded: {{company.info.founded}}`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       expect(fields.size).toBe(3);
       expect(fields.get('name')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('company.name')?.status).toBe(FieldStatus.FILLED);
@@ -240,12 +238,12 @@ Simple: {{name}}, Complex: {{company.name}}, Founded: {{company.info.founded}}`;
   describe('Cross-reference Integration', () => {
     it('should track cross-references with hasLogic flag', async () => {
       const content = `---
-level1: "Chapter %n"
-level2: "Section %n.%s"
+level-1: "Chapter %n"
+level-2: "Section %n.%s"
 ---
 
-# Introduction |intro|
-## Background |background|
+l. |intro| Introduction
+ll. |background| Background
 
 Reference: |intro| and |background|`;
 
@@ -253,23 +251,23 @@ Reference: |intro| and |background|`;
         enableFieldTracking: true
       });
 
-      const logicFields = Array.from(fieldTracker.getFields().values())
+      const logicFields = Array.from(usedFields(result).values())
         .filter(f => f.hasLogic === true);
       
       expect(logicFields.length).toBeGreaterThan(0);
       
       // Should have cross-reference entries
-      const crossRefFields = Array.from(fieldTracker.getFields().keys())
+      const crossRefFields = Array.from(usedFields(result).keys())
         .filter(key => key.startsWith('crossref.'));
       expect(crossRefFields.length).toBe(2);
     });
 
     it('should always highlight cross-references regardless of length', async () => {
       const content = `---
-level1: "Art. %n -"
+level-1: "Art. %n -"
 ---
 
-# Payment |pay|
+l. |pay| Payment
 
 Short reference |pay| should be highlighted.`;
 
@@ -288,10 +286,10 @@ Short reference |pay| should be highlighted.`;
       const content = `---
 name: John
 email: ""
-level1: "Article %n"
+level-1: "Article %n"
 ---
 
-# Terms |terms|
+l. |terms| Terms
 
 Name: {{name}}, Email: {{email}}, Reference: |terms|`;
 
@@ -319,43 +317,6 @@ client_name: ACME Corp
       // client_name appears twice
       expect(result.stats.fieldsTracked).toBe(2);
       expect(result.fieldReport!.uniqueFields).toBe(1);
-    });
-  });
-
-  describe('Custom Field Patterns', () => {
-    it('should process custom bracket patterns', async () => {
-      const content = `---
-client_name: Custom Client
----
-
-Welcome <<client_name>> to our service.`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['<<(.+?)>>']
-      });
-
-      const fields = fieldTracker.getFields();
-      expect(fields.has('client_name')).toBe(true);
-      expect(result.content).toContain('data-field="client_name"');
-      expect(result.content).toContain('>Custom Client</span>');
-    });
-
-    it('should handle multiple pattern types', async () => {
-      const content = `---
-name1: Value1
-name2: Value2
----
-
-Template: {{name1}} and custom: <<name2>>`;
-
-      const result = await processLegalMarkdown(content, {
-        enableFieldTracking: true,
-        fieldPatterns: ['{{(.+?)}}', '<<(.+?)>>']
-      });
-
-      const fields = fieldTracker.getFields();
-      expect(fields.size).toBe(2);
     });
   });
 
@@ -443,11 +404,11 @@ ${fieldRefs}`;
     it('should handle mixed cross-references and field tracking', async () => {
       const content = `---
 client_name: ACME Corp
-level1: "Section %n"
+level-1: "Section %n"
 contract_amount: $50000
 ---
 
-# Payment Terms |payment|
+l. |payment| Payment Terms
 
 Client {{client_name}} agrees to pay {{contract_amount}}.
 As per |payment|, terms apply.`;
@@ -456,7 +417,7 @@ As per |payment|, terms apply.`;
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       
       // Should track regular fields
       expect(fields.has('client_name')).toBe(true);
@@ -487,20 +448,20 @@ name: Second Doc
 Document: {{name}}`;
 
       // Process first document
-      await processLegalMarkdown(content1, {
+      const first = await processLegalMarkdown(content1, {
         enableFieldTracking: true
       });
 
-      const fieldsAfterFirst = fieldTracker.getFields().size;
+      expect(usedFields(first).size).toBe(1);
 
       // Process second document (should clear and start fresh)
-      await processLegalMarkdown(content2, {
+      const second = await processLegalMarkdown(content2, {
         enableFieldTracking: true
       });
 
-      const fieldsAfterSecond = fieldTracker.getFields().size;
+      const fieldsAfterSecond = usedFields(second).size;
 
-      // Each processing should start fresh due to fieldTracker.clear()
+      // Each processing should start fresh 
       expect(fieldsAfterSecond).toBe(1);
     });
   });
@@ -518,7 +479,7 @@ Value: {{undefined_in_yaml}}, Missing: {{completely_missing}}`;
       });
 
       // Should not crash and should track both as empty
-      const emptyFields = fieldTracker.getFieldsByStatus(FieldStatus.EMPTY);
+      const emptyFields = [...usedFields(result).values()].filter(field => field.status === FieldStatus.EMPTY);
       expect(emptyFields.length).toBe(2);
     });
 
@@ -536,14 +497,14 @@ Zero: {{zero}}, False: {{false_val}}, Empty: {{empty_string}}, Null: {{null_val}
         enableFieldTracking: true
       });
 
-      const fields = fieldTracker.getFields();
+      const fields = usedFields(result);
       
       // 0 and false are truthy values for field purposes
       expect(fields.get('zero')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('false_val')?.status).toBe(FieldStatus.FILLED);
       
-      // Empty string and null are empty
-      expect(fields.get('empty_string')?.status).toBe(FieldStatus.EMPTY);
+      // Empty text is a value, null is not
+      expect(fields.get('empty_string')?.status).toBe(FieldStatus.FILLED);
       expect(fields.get('null_val')?.status).toBe(FieldStatus.EMPTY);
     });
   });

@@ -1,391 +1,134 @@
 # String Helpers
 
-Helpers for text manipulation and formatting in legal documents.
+Helpers that change how a text is written: case, length, padding, search and plurals. Every
+example on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`).
 
-## Table of Contents
+A text operand can be a quoted text, a field or the result of another helper. Text helpers never
+add Markdown to what they print: the result is plain text, as any other value
+([Variables](../features/mixins-variables.md#values-are-text)).
 
-### Capitalization
+| Helper                               | What it does                                                   |
+| ------------------------------------ | -------------------------------------------------------------- |
+| `capitalize text`                    | First letter in uppercase, the rest in lowercase               |
+| `capitalizeWords text`               | First letter of every word in uppercase                        |
+| `titleCase text`                     | Title case: small words (`of`, `the`, `and`...) stay lowercase |
+| `upper text`, `uppercase text`       | All uppercase                                                  |
+| `lower text`, `lowercase text`       | All lowercase                                                  |
+| `clean text`, `trim text`            | Trims the ends and collapses runs of spaces to one             |
+| `truncate text length suffix`        | Cuts to `length` characters, suffix included (default `...`)   |
+| `kebabCase text`                     | `service-level-agreement`                                      |
+| `snakeCase text`                     | `service_level_agreement`                                      |
+| `camelCase text`                     | `serviceLevelAgreement`                                        |
+| `pascalCase text`                    | `ServiceLevelAgreement`                                        |
+| `padStart text length char`          | Pads on the left up to `length` (default char: space)          |
+| `padEnd text length char`            | Pads on the right                                              |
+| `contains text part caseSensitive`   | `true` or `false`; not case sensitive unless you pass `true`   |
+| `replaceAll text search replacement` | Replaces every occurrence of `search`                          |
+| `initials name`                      | `Maria del Carmen Lopez` prints `MDCL`                         |
+| `pluralize count word plural`        | `word` for 1, `plural` otherwise (default: `word` plus `s`)    |
 
-- [`capitalize`](#capitalize) - Capitalize first letter
-- [`capitalizeWords`](#capitalizewords) - Capitalize each word
-- [`titleCase`](#titlecase) - Smart title casing
-- [`upper`](#upper) - Convert to uppercase
-- [`lower`](#lower) - Convert to lowercase
+```markdown
+{{capitalize "hello WORLD"}}
+{{capitalizeWords "hello big world"}}
+{{titleCase "the law of the land"}}
+{{titleCase "SERVICE agreement"}}
+{{upper "net 30"}}
+{{lower "NET 30"}}
+{{clean "  service   level  "}}
+{{truncate "The quick brown fox" 10}}
+{{truncate "The quick brown fox" 10 "~"}}
+{{truncate "short" 10}}
+```
 
-### Formatting
+```text
+Hello world
+Hello Big World
+The Law of the Land
+Service Agreement
+NET 30
+net 30
+service level
+The qui...
+The quick\~
+short
+```
 
-- [`truncate`](#truncate) - Truncate with suffix
-- [`clean`](#clean) - Remove extra whitespace
-- [`pluralize`](#pluralize) - Convert to plural
+(The `\~` is how the Markdown output writes a literal `~`; in HTML it is `~`.)
 
-### Case Conversion
+```markdown
+{{kebabCase "Service Level Agreement"}}
+{{snakeCase "Service Level Agreement"}}
+{{camelCase "Service Level Agreement"}}
+{{pascalCase "service level agreement"}}
+{{padStart "7" 3 "0"}}
+{{padEnd "7" 3 "-"}}
+{{initials "Maria del Carmen Lopez"}}
+```
 
-- [`kebabCase`](#kebabcase) - Convert to kebab-case
-- [`snakeCase`](#snakecase) - Convert to snake_case
-- [`camelCase`](#camelcase) - Convert to camelCase
-- [`pascalCase`](#pascalcase) - Convert to PascalCase
+```text
+service-level-agreement
+service_level_agreement
+serviceLevelAgreement
+ServiceLevelAgreement
+007
+7--
+MDCL
+```
 
-### Padding & Search
+## `contains` and `replaceAll`
 
-- [`padStart`](#padstart) - Pad string at start
-- [`padEnd`](#padend) - Pad string at end
-- [`contains`](#contains) - Check substring
-- [`replaceAll`](#replaceall) - Replace all occurrences
-- [`initials`](#initials) - Extract initials
-
+```markdown
+---
+clause: "the law of the land"
 ---
 
-## Capitalization Helpers
-
-### `capitalize`
-
-Capitalizes the first letter of a string.
-
-**Syntax:** `{{capitalize text}}`
-
-**Example:**
-
-```handlebars
-{{capitalize 'hello world'}} → Hello world
+{{contains clause "LAW"}}
+{{contains clause "LAW" true}}
+{{replaceAll clause "the" "a"}}
 ```
 
+```text
+true
+false
+a law of a land
+```
+
+`contains` is for conditions, where it needs parentheses: `{{#if (contains email "@acme.com")}}`.
+
+## `pluralize`
+
+`{{pluralize count "word"}}` adds an `s` unless the count is 1. Give the plural as a third argument
+when it is not regular. The count can be a field.
+
+```markdown
+---
+days: 30
 ---
 
-### `capitalizeWords`
-
-Capitalizes the first letter of each word.
-
-**Syntax:** `{{capitalizeWords text}}`
-
-**Example:**
-
-```handlebars
-{{capitalizeWords 'hello world'}} → Hello World
+{{days}} {{pluralize days "day"}}
+{{pluralize 1 "day"}}
+{{pluralize 2 "party" "parties"}}
 ```
 
----
-
-### `titleCase`
-
-Converts text to title case (smart capitalization).
-
-**Syntax:** `{{titleCase text}}`
-
-**Example:**
-
-```handlebars
-{{titleCase 'the quick brown fox'}} → The Quick Brown Fox
+```text
+30 days
+day
+parties
 ```
 
----
+The spec of Legal Markdown writes the word first, `{{pluralize "day" 2}}`. That order is read too, when
+the first argument is not a number and the second is, and it gives the same text. The
+[helpers reference](../../examples/playground/02-helpers-reference.md) of the playground uses it.
 
-### `upper`
-
-Converts text to uppercase.
-
-**Syntax:** `{{upper text}}`
-
-**Example:**
-
-```handlebars
-{{upper 'hello'}} → HELLO
+```markdown
+{{pluralize "day" 2}} {{pluralize 2 "day"}}
 ```
 
----
-
-### `lower`
-
-Converts text to lowercase.
-
-**Syntax:** `{{lower text}}`
-
-**Example:**
-
-```handlebars
-{{lower 'HELLO'}} → hello
+```text
+days days
 ```
 
----
+## See also
 
-## Formatting Helpers
-
-### `truncate`
-
-Truncates text to a specified length.
-
-**Syntax:** `{{truncate text length suffix}}`
-
-**Parameters:**
-
-- `text` - Text to truncate
-- `length` - Maximum length
-- `suffix` - Suffix to add (default: "...")
-
-**Example:**
-
-```handlebars
-{{truncate description 50 '...'}}
-→ This is a very long description that will be tr...
-```
-
----
-
-### `clean`
-
-Removes extra whitespace and normalizes text.
-
-**Syntax:** `{{clean text}}`
-
-**Example:**
-
-```handlebars
-{{clean '  hello   world  '}} → hello world
-```
-
----
-
-### `pluralize`
-
-Converts a word to plural form based on count.
-
-**Syntax:** `{{pluralize word count customPlural}}`
-
-**Parameters:**
-
-- `word` - Word to pluralize
-- `count` - Number determining singular/plural
-- `customPlural` - Optional custom plural form
-
-**Examples:**
-
-```handlebars
-{{pluralize 'item' 1}}
-→ item
-{{pluralize 'item' 5}}
-→ items
-{{pluralize 'person' 10 'people'}}
-→ people
-```
-
----
-
-## Case Conversion Helpers
-
-### `kebabCase`
-
-Converts text to kebab-case.
-
-**Syntax:** `{{kebabCase text}}`
-
-**Example:**
-
-```handlebars
-{{kebabCase 'Hello World'}} → hello-world
-```
-
----
-
-### `snakeCase`
-
-Converts text to snake_case.
-
-**Syntax:** `{{snakeCase text}}`
-
-**Example:**
-
-```handlebars
-{{snakeCase 'Hello World'}} → hello_world
-```
-
-**Note:** Avoid using snake_case in variable names as underscores are escaped in
-markdown. Use camelCase instead.
-
----
-
-### `camelCase`
-
-Converts text to camelCase.
-
-**Syntax:** `{{camelCase text}}`
-
-**Examples:**
-
-```handlebars
-{{camelCase 'hello world'}}
-→ helloWorld
-{{camelCase 'hello-world'}}
-→ helloWorld
-{{camelCase 'HelloWorld'}}
-→ helloWorld
-```
-
----
-
-### `pascalCase`
-
-Converts text to PascalCase.
-
-**Syntax:** `{{pascalCase text}}`
-
-**Examples:**
-
-```handlebars
-{{pascalCase 'hello world'}}
-→ HelloWorld
-{{pascalCase 'hello-world'}}
-→ HelloWorld
-{{pascalCase 'helloWorld'}}
-→ HelloWorld
-```
-
----
-
-## Padding & Search Helpers
-
-### `padStart`
-
-Pads the start of a string to a specified length.
-
-**Syntax:** `{{padStart text length padChar}}`
-
-**Parameters:**
-
-- `text` - String or number to pad
-- `length` - Desired total length
-- `padChar` - Character to pad with (default: " ")
-
-**Examples:**
-
-```handlebars
-{{padStart '42' 5 '0'}}
-→ 00042
-{{padStart invoiceId 6 '0'}}
-→ 000123
-{{padStart 7 3 '0'}}
-→ 007
-```
-
----
-
-### `padEnd`
-
-Pads the end of a string to a specified length.
-
-**Syntax:** `{{padEnd text length padChar}}`
-
-**Parameters:**
-
-- `text` - String or number to pad
-- `length` - Desired total length
-- `padChar` - Character to pad with (default: " ")
-
-**Examples:**
-
-```handlebars
-{{padEnd 'Name' 20 '.'}}
-→ Name................
-{{padEnd contractId 10 '-'}}
-→ 123-------
-```
-
----
-
-### `contains`
-
-Checks if a string contains a substring (case-sensitive).
-
-**Syntax:** `{{contains text substring}}`
-
-**Examples:**
-
-```handlebars
-{{#if (contains email '@gmail.com')}}
-  Gmail address detected
-{{/if}}
-
-{{#if (contains status 'pending')}}
-  Status is pending
-{{/if}}
-```
-
----
-
-### `replaceAll`
-
-Replaces all occurrences of a substring.
-
-**Syntax:** `{{replaceAll text search replacement}}`
-
-**Examples:**
-
-```handlebars
-{{replaceAll phoneNumber '-' ''}}
-→ 5551234567
-{{replaceAll text 'old' 'new'}}
-```
-
----
-
-### `initials`
-
-Extracts initials from a name.
-
-**Syntax:** `{{initials name}}`
-
-**Examples:**
-
-```handlebars
-{{initials 'John Doe'}}
-→ JD
-{{initials 'ACME Corp Services'}}
-→ ACS
-{{upper (initials clientName)}}
-→ JD
-```
-
----
-
-## Complex Examples
-
-### Document Reference Generation
-
-```handlebars
---- clientName: "Acme Corporation" contractType: "service agreement" year: 2025
-contractId: 42 --- Reference:
-{{upper (initials clientName)}}-{{upper
-  (kebabCase contractType)
-}}-{{year}}-{{padStart contractId 4 '0'}}
-```
-
-**Output:** `Reference: AC-SERVICE-AGREEMENT-2025-0042`
-
-### Name Formatting
-
-```handlebars
---- firstName: "john" lastName: "doe" --- **Full Name:**
-{{titleCase (concat firstName ' ' lastName)}}
-**Initials:**
-{{upper (concat (padStart firstName 1) (padStart lastName 1))}}
-**Username:**
-{{kebabCase (concat firstName '-' lastName)}}
-```
-
-**Output:**
-
-```
-Full Name: John Doe
-Initials: JD
-Username: john-doe
-```
-
----
-
-## See Also
-
-- [Utility Helpers](utility-helpers.md) - For concat
-- [Number Helpers](number-helpers.md) - For number formatting
-- [Built-in Handlebars](handlebars-builtins.md) - For conditionals
-
----
-
-[← Back to Helpers](README.md)
+- [Utility helpers](utility-helpers.md): `concat`, `join`, `length`, `default`
+- [Built-in helpers](handlebars-builtins.md)

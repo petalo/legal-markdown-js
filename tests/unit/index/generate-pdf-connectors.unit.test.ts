@@ -65,8 +65,9 @@ describe('public generatePdf connector routing', () => {
   });
 
   it('keeps puppeteer flow when resolver selects puppeteer', async () => {
+    const ast = { type: 'root', children: [] };
     const processMock = vi.fn().mockResolvedValue({
-      content: '# Agreement',
+      ast,
       metadata: { title: 'Agreement Title' },
     });
     const htmlMock = vi.fn();
@@ -98,9 +99,9 @@ describe('public generatePdf connector routing', () => {
     const result = await generatePdf('input', '/tmp/generated.pdf');
 
     expect(resolveConnectorMock).toHaveBeenCalledWith('auto');
-    expect(puppeteerPdfMock).toHaveBeenCalledWith('# Agreement', '/tmp/generated.pdf', {
+    expect(puppeteerPdfMock).toHaveBeenCalledWith(ast, '/tmp/generated.pdf', {
       cssPath: undefined,
-      highlightCssPath: expect.stringContaining('src/styles/highlight.css'),
+      highlightCssPath: undefined,
       includeHighlighting: undefined,
       title: 'Agreement Title',
       metadata: { title: 'Agreement Title' },

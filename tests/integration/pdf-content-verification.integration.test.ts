@@ -42,7 +42,7 @@ async function extractTextFromPdf(pdfBuffer: Buffer): Promise<string> {
   throw new Error('pdf-parse not installed. Run: npm install --save-dev pdf-parse');
 }
 
-describe.skip('PDF Content Verification', () => {
+describe.skip('PDF Content Verification', { tags: ['browser'] }, () => {
   let testDir: string;
 
   beforeAll(() => {

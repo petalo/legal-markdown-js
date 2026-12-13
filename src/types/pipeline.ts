@@ -1,4 +1,5 @@
-import type { LegalMarkdownOptions, YamlValue } from '../types';
+import type { LegalMdConfig } from '../config/schema.js';
+import type { LegalMarkdownOptions, YamlValue } from '../types.js';
 
 export interface ProcessingContext {
   content: string;
@@ -14,16 +15,23 @@ export interface ProcessingOptions extends LegalMarkdownOptions {
   html?: boolean;
   docx?: boolean;
   highlight?: boolean;
+  /** Stylesheet chosen by the user */
   css?: string;
+  /** Stylesheet chosen by the document, not confined yet */
+  documentCss?: string;
   title?: string;
   archiveSource?: string | boolean;
   toMarkdown?: boolean;
-  exportYaml?: boolean;
-  exportJson?: boolean;
+  /** Output path chosen by the user: wins over `outputName` */
   output?: string;
-  outputPath?: string;
+  /** Name of the output files chosen by the document, not confined yet */
+  outputName?: string;
+  /** Write text output to stdout instead of a file */
+  stdout?: boolean;
   format?: 'A4' | 'Letter' | 'Legal';
   landscape?: boolean;
+  pdfConnector?: LegalMdConfig['pdf']['connector'];
+  pdfMargin?: LegalMdConfig['pdf']['margin'];
   additionalMetadata?: Record<string, YamlValue>;
   includeHighlighting?: boolean;
   cssPath?: string;
@@ -32,5 +40,6 @@ export interface ProcessingOptions extends LegalMarkdownOptions {
   enableFieldTrackingInMarkdown?: boolean;
   astFieldTracking?: boolean;
   logicBranchHighlighting?: boolean;
+  bracketedAsPending?: boolean;
   autoPopulateHeaders?: boolean;
 }

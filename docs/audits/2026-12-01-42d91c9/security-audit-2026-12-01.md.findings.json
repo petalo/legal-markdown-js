@@ -1,0 +1,143 @@
+{
+  "audit": "security",
+  "snapshot": {
+    "sha": "42d91c97ddfe8dd2381fbdfdc4907eec7f968f52",
+    "dirty": false
+  },
+  "findings": [
+    {
+      "id": "S1",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "Documents are declared untrusted, yet nothing limits the files they read, the files they write or the options they set; docs/reference/security.md lists controls (flags, env vars, classes) that do not exist.",
+      "scenario": "A third-party document containing '@import /abs/or/../path' has that file's content copied into the output (src/plugins/remark/imports.ts:445-460). With 'force_commands: --export-json' plus 'meta-output-path' / 'meta-json-output' in its own frontmatter it writes author-controlled JSON/YAML to a path it chooses (force-commands-parser.ts:408-421, metadata-exporter.ts:90-158; end-to-end chain read but not run). DOCX generation reads any local path or URL given as <img src> (html-to-docx.ts:340-373). An operator who followed security.md believes --restrict-paths, --strict-security and LEGAL_MD_SECURITY_STRICT protect them; none is implemented.",
+      "file": "src/plugins/remark/imports.ts",
+      "line_start": 445,
+      "line_end": 460,
+      "reachability": "Public entry points: legal-md CLI and processLegalMarkdown / generate* library APIs, via document content alone.",
+      "recommended_direction": "Decide the trust model and make code and docs agree. If documents may be untrusted: add an import root (default the input file's directory, reject absolute paths and escapes after realpath), apply it to DOCX images, CSS and logos, refuse meta-output-path and --output-name values that leave the output directory, add an operator flag to disable force_commands, and rewrite docs/reference/security.md and docs/architecture/13_security.md to describe only what exists. If documents are always trusted: state that at the top of both docs and delete the fictional controls.",
+      "acceptance_check": "(1) for f in restrict-paths no-absolute-paths validate-imports strict-security; do grep -q -- \"--$f\" docs/reference/security.md && ! grep -rq -- \"$f\" src && echo \"documented-but-missing: $f\"; done  -> must print nothing. (2) d=$(mktemp -d) && mkdir \"$d/in\" && echo CANARY-OUTSIDE > \"$d/secret.md\" && printf '@import ../secret.md\\n' > \"$d/in/doc.md\" && legal-md \"$d/in/doc.md\" | grep -c CANARY-OUTSIDE  -> must print 0 under the default or the documented restricted mode."
+    },
+    {
+      "id": "S2",
+      "severity": "High",
+      "evidence": "PLAUSIBLE",
+      "issue": "Document HTML and scripts are rendered unsanitized in headless Chrome with the sandbox disabled, network enabled and a file:// origin.",
+      "scenario": "A document with raw HTML such as <iframe src=\"file:///etc/hosts\"> or <iframe src=\"http://internal-host/\"> is converted with --pdf. marked passes the HTML through (html-generator.ts:212); Chrome is launched with --no-sandbox --single-process (pdf-generator.ts:374-382; system-chrome-connector.ts:123-130) and loads the temp file from file:// with JavaScript and network on (pdf-generator.ts:804-808). Expected result, not exercised: local file or internal page content printed into the PDF, outbound requests from the operator's network position, and any renderer bug becoming host code execution.",
+      "file": "src/extensions/generators/pdf-generator.ts",
+      "line_start": 374,
+      "line_end": 382,
+      "reachability": "Public entry point: legal-md --pdf and the PDF generator API, for both Chrome-based connectors (puppeteer, system-chrome).",
+      "recommended_direction": "Keep the Chrome sandbox on by default with an explicit opt-out for containers. For untrusted input disable JavaScript, intercept and block every request that is not the temp file or a data: URL, escape title and metadata values in html-generator.ts:362 and :370, and offer an allow-list HTML sanitizer for raw HTML in markdown (required for the system-chrome path, which has no interception API).",
+      "acceptance_check": "(1) grep -n -- \"'--no-sandbox'\" src/extensions/generators/pdf-generator.ts src/extensions/generators/pdf-connectors/system-chrome-connector.ts  -> flag appears only behind an explicit opt-in. (2) printf '# t\\n\\n<iframe src=\"file:///etc/hosts\" width=\"600\" height=\"300\"></iframe>\\n' > /tmp/s2.md && legal-md /tmp/s2.md /tmp/s2.pdf --pdf && pdftotext /tmp/s2.pdf - | grep -c localhost  -> must print 0."
+    },
+    {
+      "id": "S3",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Release jobs expose publishing credentials to all dependency code and run third-party actions pinned to mutable tags.",
+      "scenario": "release.yml checks out with RELEASE_TOKEN and leaves it in .git/config (lines 27-30) while npm ci with lifecycle scripts, the build and the full test suite run; semantic-release then publishes from the same workspace (76-80). oven-sh/setup-bun@v2 (mutable tag, unpinned bun) runs in the job that compiles the macOS binaries and pushes to the Homebrew tap (102-221). actions/upload-release-asset@v1 is archived upstream. Workflow-level permissions (10-14) apply to both jobs. No npm provenance. A compromised dependency or action tag can ship a malicious release to npm, Homebrew and curl|sh users.",
+      "file": ".github/workflows/release.yml",
+      "line_start": 10,
+      "line_end": 221,
+      "recommended_direction": "Pin every action to a commit SHA; set persist-credentials: false and pass the token only to the release step; split build/test (contents: read, no secrets) from publish (protected environment) with dist handed over as an artifact; move permissions to job level; replace upload-release-asset@v1 with gh release upload; pin the bun version; adopt npm trusted publishing with provenance; scope the tap credential to the tap repository and keep it out of the clone URL."
+    },
+    {
+      "id": "S4",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Release binaries and install.sh are distributed with no signature, checksum or provenance a user can verify.",
+      "scenario": "README.md:71 tells users to run curl -fsSL .../releases/latest/download/install.sh | sh. install.sh downloads legal-md-macos-<arch> from releases/latest to the fixed path /tmp/legal-md, chmods it and moves it to /usr/local/bin with no verification (26-33). Binaries are cross-compiled on ubuntu with bun, unsigned and un-notarized, with no checksum file or attestation. Anyone able to replace a release asset, or a second local user racing the fixed /tmp path (worst under sudo), controls what gets installed.",
+      "file": "scripts/install.sh",
+      "line_start": 26,
+      "line_end": 33,
+      "recommended_direction": "Publish SHA256SUMS and a GitHub build-provenance attestation per binary; make install.sh use mktemp -d, pin the version it installs and verify the checksum before moving; document gh attestation verify; sign and notarize the macOS binaries if a Developer ID is available."
+    },
+    {
+      "id": "S5",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Lockfile is nine months stale: npm audit reports 61 advisories (22 in the production tree), including handlebars 4.7.8 and js-yaml 4.1.1 on the core path and in shipped bundles.",
+      "scenario": "npm audit --package-lock-only on 2026-12-01: 6 critical, 30 high, 23 moderate, 2 low; production subset 2 critical, 14 high. handlebars 4.7.8 carries GHSA-2w6w-674q-4c4q, GHSA-8r5x-fm3f-whwj, GHSA-p8wg-vrv2-v86f (critical) and GHSA-9cx6-37pm-9jff (DoS). The criticals are not reachable here: compile() receives strings only (handlebars-engine.ts:847-849) and allowProtoMethodsByDefault is never set. js-yaml 4.1.1 quadratic-CPU advisories (GHSA-52cp-r559-cp3m and others) are reachable from frontmatter, partly contained by size and alias limits. The locked versions are frozen into the compiled binaries, Homebrew, release zips and the Pages bundle. Advisory text for GHSA-3mfm-83xf-c92r and GHSA-9cx6-37pm-9jff could not be fetched, so their reachability is unverified.",
+      "file": "package-lock.json",
+      "recommended_direction": "npm update handlebars js-yaml, then npm audit fix, then take the semver-major updates (@puppeteer/browsers 3, vitest 4.1) deliberately. Find out why weekly Dependabot updates have not landed since 2026-03-07. Cut a release so binaries and Pages pick up the fixes."
+    },
+    {
+      "id": "S6",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Document content is written to predictable temp paths with default permissions and no cleanup on abnormal exit.",
+      "scenario": "system-chrome and weasyprint connectors write the full rendered document to <tmpdir>/legal-md-system-chrome/ and <tmpdir>/legal-md-weasyprint/ (fixed shared directories, default mode, Math.random names). On a shared Linux host another user can read the files, or pre-create the directory, own it and swap the HTML before the renderer opens it, changing the PDF. The puppeteer path writes <cwd>/.temp/temp-<Date.now()>.html (millisecond-only name, directory never removed). --stdin with formatted output writes the input to <tmpdir>/legal-md-stdin-*.md. Renderer spawns have no timeout, and files survive a kill or crash.",
+      "file": "src/extensions/generators/pdf-connectors/system-chrome-connector.ts",
+      "line_start": 113,
+      "line_end": 150,
+      "recommended_direction": "Create a private per-run directory with fs.mkdtemp (0700), write files 0600, remove the directory in finally and on SIGINT/SIGTERM, add a timeout to renderer processes, and use one helper for all four call sites (system-chrome-connector.ts:113-120, weasyprint-connector.ts:59-67, pdf-generator.ts:764-767 and 980-983, cli/index.ts:591-604)."
+    },
+    {
+      "id": "S7",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The published postinstall script runs apt-get and a browser download on consumers' machines, and PDF generation can run npx puppeteer at run time.",
+      "scenario": "npm install legal-markdown-js as root on Debian/Ubuntu (Docker build, CI image) runs apt-get update and apt-get install -y for 37 packages (scripts/postinstall.cjs:94-140). When node_modules/puppeteer sits beside the package the script runs npx puppeteer browsers install chrome with PUPPETEER_SKIP_DOWNLOAD forced to false (200-229), overriding package.json puppeteer.skipDownload and contradicting docs/architecture/13_security.md:52-53. At run time ensureChrome spawns npx puppeteer browsers install chrome from the current directory (src/extensions/generators/pdf-generator.ts:563-575); if puppeteer does not resolve there, npx fetches and executes the current registry version.",
+      "file": "scripts/postinstall.cjs",
+      "line_start": 89,
+      "line_end": 241,
+      "recommended_direction": "Remove the postinstall hook and offer the logic as an explicit command (for example legal-md setup-pdf). Never call a package manager with -y from a lifecycle script. At run time fail with instructions, or call the installed @puppeteer/browsers API, in place of spawning npx. If the hook stays, honour PUPPETEER_SKIP_DOWNLOAD and CI."
+    },
+    {
+      "id": "S8",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "CI security gate is ineffective and workflow token permissions are broader than the jobs need.",
+      "scenario": "ci.yml:110 runs 'npx audit-ci --config audit-ci.json || echo ...': the step always passes, and audit-ci is not in package.json or the lockfile so npx downloads and executes the current release. ci.yml:107 gates only production dependencies at high; with current advisory data it exits non-zero, so the job is either red on every pull request or not required. ci.yml:9-13 grants pull-requests, statuses and checks write that no step uses; pages.yml:8-11 gives pages and id-token write to the build job. docs/development/development-guide.md:415 claims audit-ci fails CI on high/critical.",
+      "file": ".github/workflows/ci.yml",
+      "line_start": 106,
+      "line_end": 110,
+      "recommended_direction": "Add audit-ci to devDependencies and drop the '|| echo', or remove the step and rely on npm audit with an explicit allow-list. Reduce ci.yml to contents: read. Move Pages permissions to the deploy job."
+    },
+    {
+      "id": "S9",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "Both playground servers listen on all network interfaces with no access control.",
+      "scenario": "legal-md playground calls server.listen(port) with no host (src/cli/playground/index.ts:184); legal-md-playground starts python3 -m http.server without --bind (scripts/web-serve.cjs:75-76). Any host on the same network can reach ports 7891-7900 while the console says http://localhost. Content is public static assets by default; --dir=<path> exposes any directory the operator names.",
+      "file": "src/cli/playground/index.ts",
+      "line_start": 184,
+      "line_end": 184,
+      "recommended_direction": "Bind to 127.0.0.1 in both servers (server.listen(port, '127.0.0.1'); --bind 127.0.0.1 for Python) and add an explicit --host flag for LAN use."
+    },
+    {
+      "id": "S10",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "The self-contained playground loads fonts from Google on every start; this is not documented.",
+      "scenario": "src/web/src/index.css:1 imports https://fonts.googleapis.com/css2?... . Each load of the hosted playground or of the copy embedded in the compiled binary sends the user's IP address to Google. No documentation mentions it.",
+      "file": "src/web/src/index.css",
+      "line_start": 1,
+      "line_end": 1,
+      "recommended_direction": "Bundle the two font families locally or fall back to system fonts so the local playground makes no outside request; otherwise document the request."
+    },
+    {
+      "id": "S11",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "Web-UI and dev-tool packages are declared as production dependencies, so every consumer installs them.",
+      "scenario": "react, react-dom, radix-ui, lucide-react, next-themes, sonner, tailwind-merge, class-variance-authority, clsx and react-resizable-panels are imported only under src/web/src, which Vite bundles at build time. tsx is imported nowhere in src or scripts and brings esbuild with an install script. jszip has no direct import; @types/js-beautify is a type package. The production tree is 320 packages.",
+      "file": "package.json",
+      "line_start": 124,
+      "line_end": 154,
+      "recommended_direction": "Move the playground packages, tsx and @types/* to devDependencies; drop jszip if nothing needs it directly; confirm with npm pack --dry-run and a clean install that the CLI still starts."
+    },
+    {
+      "id": "S12",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "No SECURITY.md or private vulnerability reporting channel; the security doc lists placeholder contacts.",
+      "scenario": "A researcher who finds an issue has only public GitHub issues. docs/reference/security.md:869-875 lists security@company.com, devops@company.com and legal@company.com, which are placeholders.",
+      "file": "docs/reference/security.md",
+      "line_start": 869,
+      "line_end": 875,
+      "recommended_direction": "Add SECURITY.md with supported versions and a contact, enable GitHub private vulnerability reporting, and remove the placeholder contacts."
+    }
+  ]
+}

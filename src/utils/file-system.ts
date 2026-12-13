@@ -12,7 +12,7 @@
  *
  * @example
  * ```typescript
- * import { readFileSync, writeFileSync, resolveFilePath } from './file-system';
+ * import { readFileSync, writeFileSync, resolveFilePath } from './file-system.js';
  *
  * // Read a file safely
  * const content = readFileSync('./document.md');
@@ -29,7 +29,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { FileNotFoundError } from '../errors/index';
+import { FileNotFoundError, InputReadError, OutputWriteError } from '../errors/index.js';
 
 /**
  * Ensures that a directory exists, creating it recursively if necessary
@@ -66,7 +66,7 @@ export function readFileSync(filePath: string): string {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
       throw new FileNotFoundError(filePath);
     }
-    throw error;
+    throw new InputReadError(filePath, error);
   }
 }
 
@@ -82,9 +82,36 @@ export function readFileSync(filePath: string): string {
  * ```
  */
 export function writeFileSync(filePath: string, content: string): void {
-  const dir = path.dirname(filePath);
-  ensureDirectoryExists(dir);
-  fs.writeFileSync(filePath, content, 'utf-8');
+  try {
+    ensureDirectoryExists(path.dirname(filePath));
+    fs.writeFileSync(filePath, content, 'utf-8');
+  } catch (error) {
+    throw new OutputWriteError(filePath, error);
+  }
+}
+
+/**
+ * Checks that a file can be written, without writing it. Its directory must exist.
+ *
+ * Used before an expensive render, and for outputs written by another process
+ * (Chrome, WeasyPrint) whose own error would not name the path.
+ *
+ * @param {string} filePath - The output about to be written
+ * @throws {OutputWriteError} When the path is a directory or is not writable
+ */
+export function assertWritable(filePath: string): void {
+  try {
+    if (!fs.existsSync(filePath)) {
+      fs.accessSync(path.dirname(filePath), fs.constants.W_OK);
+      return;
+    }
+    if (fs.statSync(filePath).isDirectory()) {
+      throw new Error('it is a directory');
+    }
+    fs.accessSync(filePath, fs.constants.W_OK);
+  } catch (error) {
+    throw new OutputWriteError(filePath, error);
+  }
 }
 
 /**

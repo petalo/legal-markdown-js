@@ -15,7 +15,7 @@ date: 2025-01-15
 
     await expect(processLegalMarkdown(legacy)).rejects.toThrow('Legacy template syntax detected');
     await expect(processLegalMarkdown(handlebars)).resolves.toMatchObject({
-      content: expect.stringContaining('US'),
+      content: '01/15/2025\n',
     });
   });
 

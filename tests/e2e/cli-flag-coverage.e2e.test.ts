@@ -5,7 +5,8 @@
  * cli-flag-manifest.ts. This ensures every new flag ships with a test.
  *
  * Also verifies that both targets (node CLI + compiled binary) expose
- * identical flags, protecting against the binary going stale.
+ * identical flags, protecting against the binary going stale. The binary
+ * checks run only when `LEGAL_MD_BINARY` names a compiled binary.
  */
 import { execSync } from 'child_process';
 import { TESTED_FLAGS, TESTED_SUBCOMMAND_FLAGS } from './cli-flag-manifest.js';
@@ -76,8 +77,8 @@ describe('CLI flag coverage guard', () => {
     }
   });
 
-  it('binary --help exposes only known flags', () => {
-    const help = getHelpOutput(BINARY_CMD);
+  it.skipIf(!BINARY_CMD)('binary --help exposes only known flags', () => {
+    const help = getHelpOutput(BINARY_CMD!);
     const found = parseFlags(help);
     const unknown = [...found].filter(f => !ALL_KNOWN.has(f));
 
@@ -90,23 +91,19 @@ describe('CLI flag coverage guard', () => {
     }
   });
 
-  it('node and binary --help are flag-identical', () => {
+  it.skipIf(!BINARY_CMD)('node and binary --help are flag-identical', () => {
     const nodeFlags = parseFlags(getHelpOutput(`node "${NODE_CLI}"`));
-    const binaryFlags = parseFlags(getHelpOutput(BINARY_CMD));
+    const binaryFlags = parseFlags(getHelpOutput(BINARY_CMD!));
 
     const onlyInNode = [...nodeFlags].filter(f => !binaryFlags.has(f));
     const onlyInBinary = [...binaryFlags].filter(f => !nodeFlags.has(f));
 
     const diffs: string[] = [];
-    if (onlyInNode.length > 0)
-      diffs.push(`Only in node: ${onlyInNode.join(', ')}`);
-    if (onlyInBinary.length > 0)
-      diffs.push(`Only in binary: ${onlyInBinary.join(', ')}`);
+    if (onlyInNode.length > 0) diffs.push(`Only in node: ${onlyInNode.join(', ')}`);
+    if (onlyInBinary.length > 0) diffs.push(`Only in binary: ${onlyInBinary.join(', ')}`);
 
     if (diffs.length > 0) {
-      throw new Error(
-        `node CLI and binary expose different flags:\n` + diffs.join('\n')
-      );
+      throw new Error(`node CLI and binary expose different flags:\n` + diffs.join('\n'));
     }
   });
 });

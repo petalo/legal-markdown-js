@@ -1,116 +1,98 @@
-# Field Tracking System <!-- omit in toc -->
+# Field Tracking System
 
-- [Overview](#overview)
-- [Tracking Data Structures](#tracking-data-structures)
-- [Status Classification](#status-classification)
-- [Processing Flow](#processing-flow)
-- [Report Generation](#report-generation)
-- [Pipeline Integration](#pipeline-integration)
+Field tracking lets a reviewer see which parts of a document came from a template: each printed value is marked, and a report lists every field with its status. It is off by default and costs nothing when off.
 
 ## Overview
 
-Field tracking surfaces how template fields are used across a document. It runs
-as part of the remark pipeline (Phase 2) and powers:
+Tracking has two parts that work together:
 
-- Highlighting for HTML/PDF outputs
-- Field usage reports for QA workflows
-- Metadata consumed by the CLI and interactive UI when displaying diagnostics
+- the **tracker** (`FieldTracker`, `src/extensions/tracking/field-tracker.ts`) records which fields the template printed. There is one tracker per call of `processLegalMarkdown`, so documents processed at once never see each other's fields
+- the **spans** mark where each value is in the output. A span is described by a `ValueSpan` (`src/core/pipeline/value-table.ts`) and travels in the value table; `remarkValues` turns it into nodes of the review tree
 
-The tracking logic lives in `src/plugins/remark/field-tracking.ts` and attaches
-results to the `LegalMarkdownProcessorResult.reports` payload.
+Both are decided in step 6 (the template) and realised in step 8 (`remarkValues`); see `03_processing_pipeline.md`.
 
-## Tracking Data Structures
+## Options
 
-```mermaid
-classDiagram
-    class TrackedField {
-        +name: string
-        +status: FieldStatus
-        +value: unknown
-        +originalValue: unknown
-        +hasLogic: boolean
-        +resolvedValue?: string
-        +isHighlighted?: boolean
-    }
+| Option                          | CLI flag                      | Effect                                                                          |
+| ------------------------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| `enableFieldTracking`           | (implied by `--highlight`)    | Record fields and make the tree of the review variant                           |
+| `enableFieldTrackingInMarkdown` | `--enable-field-tracking`     | Also write the spans in the Markdown output. It turns on the first              |
+| `astFieldTracking`              | `--ast-field-tracking`        | Allow the template to mark branches; with `logicBranchHighlighting`, it does    |
+| `logicBranchHighlighting`       | `--logic-branch-highlighting` | Mark the winning branch of `{{#if}}` and `{{#unless}}`                          |
+| `highlight`                     | `--highlight`                 | Write a review variant of the HTML, PDF and DOCX; implies `enableFieldTracking` |
 
-    class FieldReport {
-        +total: number
-        +filled: number
-        +empty: number
-        +logic: number
-        +fields: Map<string, TrackedField>
-        +statusCounts: Record<FieldStatus, number>
-    }
+The two branch options default to `true` and do nothing without tracking; see [the options](../processing/field-tracking.md#options). `resolveOptions` applies the other implications in one place (`src/core/options/resolve-options.ts`), so the CLI, the interactive UI and the library behave the same. The configuration keys `processing.enableFieldTracking`, `processing.astFieldTracking`, `processing.logicBranchHighlighting` and `processing.highlight` give the defaults.
 
-    TrackedField --> FieldStatus
-    FieldReport --> TrackedField
+## What a Span Looks Like
+
+With `--enable-field-tracking`, this document:
+
+```markdown
+---
+client: Acme
+paid: true
+---
+
+Client: {{client}}. Missing: {{absent}}.
+
+{{#if paid}}Paid in full.{{/if}}
 ```
+
+gives this Markdown:
+
+```text
+Client: <span class="legal-field imported-value" data-field="client">Acme</span>. Missing: <span class="legal-field missing-value" data-field="absent">{{absent}}</span>.
+
+<span class="legal-field highlight" data-field="logic.branch.1" data-logic-helper="if" data-logic-result="true">Paid in full.</span>
+```
+
+A span has a class `legal-field` plus one of:
+
+| Kind        | Class            | Meaning                                               |
+| ----------- | ---------------- | ----------------------------------------------------- |
+| `imported`  | `imported-value` | A field that had a value                              |
+| `missing`   | `missing-value`  | A field without a value; it stays literal in the text |
+| `highlight` | `highlight`      | A conditional branch or other marked stretch          |
+| `crossref`  | `highlight`      | A resolved cross-reference                            |
+
+`data-field` names the field; extra attributes (`data-logic-helper`, `data-logic-result`) describe a branch. Without tracking, the same document prints no spans.
+
+## Where Spans Go
+
+A span is never written as a string into the text. It is a `trackedSpan` node, or a `spanStart` and `spanEnd` pair around a stretch that crosses nodes (`src/plugins/remark/nodes.ts`):
+
+- code, a link destination, an `alt`, a title and a table cell get no span, because a tag there would be text or break the structure
+- a span never covers a line break at the edge of its text
+- `stringifyMarkdown` writes the nodes as inline HTML (`fieldSpanStart`, `FIELD_SPAN_END` in `src/extensions/tracking/field-span.ts`)
+- the tree of the result has none of them; they are in its `data.highlighted`, made from the same reading of the Markdown, which is what `renderHtmlBody` writes for the review variant (`highlight: true`)
+
+The clean and review HTML therefore never differ in anything but the spans.
 
 ## Status Classification
 
-Field statuses describe how each template reference resolved:
+`FieldStatus` (`src/core/tracking/field-state.ts`):
 
-- **`filled`** - metadata provided a non-empty value
-- **`empty`** - metadata missing or blank, signalling a potential QA issue
-- **`logic`** - expression involves helpers/conditionals and cannot be reduced
-  to a literal value without evaluation context
+| Status     | Meaning                                                                                                                |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `filled`   | The field was printed with a value                                                                                     |
+| `empty`    | The field has no value (an empty text is a value)                                                                      |
+| `logic`    | A found cross-reference, or a field of the front matter that a condition, a clause or a block reads and nothing prints |
+| `declared` | The front matter declares it and nothing reads it                                                                      |
 
-Classification happens inside the template-fields plugin, which records an event
-for the tracker whenever a field is visited.
+`FieldTracker.trackField` decides `logic` for a field with `hasLogic` or a `conditional`, `helper` or `loop` mixin, `empty` for an absent or `null` value, and `filled` otherwise.
 
-## Processing Flow
+## The Report
 
-```mermaid
-sequenceDiagram
-    participant Parser as Template Fields Plugin
-    participant Tracker as Field Tracking Plugin
-    participant Report as Report Builder
+With tracking on, the result has a `fieldReport`:
 
-    Parser->>Tracker: track(fieldName, rawValue, context)
-    Tracker->>Tracker: compute status & metadata
-    Tracker->>Report: update aggregate counts
-    Tracker-->Parser: provide highlight span metadata
-```
+- `totalFields`: how many times a field was printed
+- `uniqueFields`: how many different fields there are
+- `fields`: a `Map` from name to `TrackedField` (`name`, `status`, `value`, `originalValue`, `hasLogic`, `mixinUsed`)
 
-Key behaviours:
+After the template, `processLegalMarkdown` adds an entry for every front matter key that was not printed (keys that start with `_` are skipped): `logic` if the template reads it, `declared` if not. What the template reads, and the path of each field in the data, come from the scopes of its blocks (`src/extensions/template-scopes.ts`). Names and values pass through `restore`, so a field name that held code or an escape is reported as the author wrote it.
 
-1. Template-fields plugin emits tracking events whenever it resolves `{{field}}`
-   expressions
-2. Field-tracking plugin records `TrackedField` entries and, when highlighting
-   is enabled, annotates the AST with span nodes used later by HTML/PDF
-   generators
-3. After traversal the tracker produces `FieldReport` summaries attached to the
-   processor result
+`unresolvedFields` and `warnings` do not need tracking: they are always filled. `--strict` turns a non-empty `unresolvedFields` into exit code 7.
 
-## Report Generation
+## Playground
 
-`LegalMarkdownProcessorResult.reports?.fieldTracking` contains the structured
-report:
-
-```typescript
-interface FieldTrackingReport {
-  total: number;
-  filled: number;
-  empty: number;
-  logic: number;
-  fields: Record<string, TrackedField>;
-}
-```
-
-Consumers (CLI, integration tests, web UI) use this data to surface missing
-fields or highlight logic-driven sections. Outputs can be rendered as JSON, YAML
-or human-readable tables depending on caller preference.
-
-## Pipeline Integration
-
-- **Phase 1** (`buildProcessingContext`) enables field tracking automatically
-  whenever highlighting is requested, ensuring the tracker receives the proper
-  flag
-- **Phase 2** (`processLegalMarkdownWithRemark`) runs both template-fields and
-  field-tracking plugins in the validated order to keep tracking data in sync
-- **Phase 3** (`generateAllFormats`) reads highlight spans to emit dual HTML/PDF
-  outputs (normal + highlight) when requested and can export reports alongside
-  other metadata
-
-Field tracking therefore remains tightly coupled to the remark pipeline while
-still producing reusable artefacts for downstream tooling.
+The playground turns on `enableFieldTracking` from its options popover and calls `renderHtmlBody(result.ast, { highlight })`, so what it shows is what `--highlight` writes. See `06_web_interface.md`.

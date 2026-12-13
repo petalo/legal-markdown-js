@@ -7,7 +7,7 @@ describe('PDF availability utilities', () => {
   });
 
   it('isPdfAvailable returns true when puppeteer can be imported', async () => {
-    vi.doMock('puppeteer', () => ({ launch: vi.fn() }), { virtual: true });
+    vi.doMock('puppeteer-core', () => ({ launch: vi.fn() }), { virtual: true });
 
     const { isPdfAvailable } = await import('../../../../src/extensions/generators/pdf-generator');
 
@@ -16,7 +16,7 @@ describe('PDF availability utilities', () => {
 
   it('isPdfAvailable returns false when puppeteer import fails', async () => {
     vi.doMock(
-      'puppeteer',
+      'puppeteer-core',
       () => {
         throw new Error('Cannot find module puppeteer');
       },

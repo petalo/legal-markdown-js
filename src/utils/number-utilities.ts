@@ -2,7 +2,7 @@
  * Number Formatting Utilities
  *
  * Shared utilities for converting numbers to various formats (Roman numerals,
- * alphabetic labels), used by both header processing and cross-reference processing.
+ * alphabetic labels), used by the numbering of the headers.
  */
 
 /**

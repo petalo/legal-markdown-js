@@ -2,19 +2,9 @@
 
 ## 📦 Quick Summary
 
-**Yes, you can use the HTML without a server!** There are 2 options:
-
-### 🚀 Option 1: Standalone (NO server)
-
-- Download `legal-markdown-web-vX.X.X.zip`
-- Open `standalone.html` directly in the browser
-- ✅ **Works immediately** without installations
-
-### 🌐 Option 2: With server (full functionality)
-
-- Download `legal-markdown-web-vX.X.X.zip`
-- Run `python3 -m http.server 8080 --directory web`
-- Visit `http://localhost:8080`
+Each release publishes the npm package and two macOS binaries with `SHA256SUMS`
+and `install.sh`. See
+[releasing guide](../development/releasing.md) for details.
 
 ## 🔄 How to Generate Versions
 
@@ -24,7 +14,7 @@ The project uses **semantic-release** that generates versions automatically:
 
 ```bash
 # 1. Make commit with specific format
-git commit -m "feat: nueva funcionalidad"
+git commit -m "feat: add a new feature"
 
 # 2. Push to main
 git push origin main
@@ -36,9 +26,9 @@ git push origin main
 
 | Commit                       | Version   | Example       |
 | ---------------------------- | --------- | ------------- |
-| `fix: corregir bug`          | **PATCH** | 1.0.0 → 1.0.1 |
-| `feat: nueva funcionalidad`  | **MINOR** | 1.0.0 → 1.1.0 |
-| `feat!: cambio incompatible` | **MAJOR** | 1.0.0 → 2.0.0 |
+| `fix: fix a bug`             | **PATCH** | 1.0.0 → 1.0.1 |
+| `feat: add a new feature`    | **MINOR** | 1.0.0 → 1.1.0 |
+| `feat!: incompatible change` | **MAJOR** | 1.0.0 → 2.0.0 |
 
 ### Practical Examples
 
@@ -92,78 +82,44 @@ When you do `git push origin main`:
 1. **GitHub Actions** analyzes your commits
 2. **Determines** what type of version to create
 3. **Generates** changelog automatically
-4. **Creates** tag and release on GitHub
-5. **Builds** the 3 types of ZIP packages:
-   - `legal-markdown-web-vX.X.X.zip` (For end users)
-   - `legal-markdown-cli-vX.X.X.zip` (For developers)
-   - `legal-markdown-complete-vX.X.X.zip` (Complete package)
-6. **Uploads** the ZIPs as release assets
+4. **Creates** tag and release on GitHub and publishes to npm
+5. **Builds** the macOS binaries and uploads them with `SHA256SUMS` and
+   `install.sh`
+6. **Checks** that every asset is on the release, then updates Homebrew
 
 ## 📋 Complete Workflow
 
 ```bash
 # 1. Develop new functionality
-git checkout -b feature/nueva-funcionalidad
+git checkout -b feature/new-feature
 # ... make changes ...
 git add .
 git commit -m "feat: add new functionality"
 
 # 2. Merge to main
 git checkout main
-git merge feature/nueva-funcionalidad
+git merge feature/new-feature
 
 # 3. Push (this triggers automatic release!)
 git push origin main
 
-# 4. Wait ~2-5 minutes
-# 5. New release appears on GitHub with the ZIPs!
+# 4. Wait for the release workflow to finish
+# 5. New release appears on GitHub with the binaries!
 ```
 
 ## 🎯 For End Users
 
-### Super Simple Download
-
-1. Go to
-   [GitHub Releases](https://github.com/tu-usuario/legal-markdown-js/releases)
-2. Download `legal-markdown-web-vX.X.X.zip`
-3. Extract the ZIP
-4. Open `standalone.html` in the browser
-5. **Ready!** Processor working with complete library
-
-### Two Available Versions
-
-#### Standalone (standalone.html) - **RECOMMENDED**
-
-- ✅ Open directly in browser
-- ✅ No installations
-- ✅ **Complete library** of Legal Markdown
-- ✅ YAML frontmatter, mixins, loops
-- ✅ HTML export
-- ❌ No PDF (browser limitation)
-
-#### With Server (web/index.html)
-
-- ✅ All functionalities
-- ✅ PDF generation
-- ✅ Advanced functions
-- ⚠️ Requires `python3 -m http.server`
+1. Go to [GitHub Releases](https://github.com/petalo/legal-markdown-js/releases)
+2. Run the installer, or download the binary for your Mac and check it against
+   `SHA256SUMS`
+3. Or install from npm: `npm install -g legal-markdown-js`
 
 ## 🔧 Manual Configuration
 
-If you want to create releases manually:
+Releases are created by the workflow only. To preview the next version:
 
 ```bash
-# 1. Update version
-npm version patch  # or minor, major
-
-# 2. Build packages
-npm run build:packages
-
-# 3. Push with tags
-git push origin main --tags
-
-# 4. Create release on GitHub manually
-# 5. Upload ZIPs from packages/ as assets
+npm run release:dry
 ```
 
 ## 🚨 Troubleshooting
@@ -173,19 +129,6 @@ git push origin main --tags
 - Verify that the commit follows the correct format
 - Review GitHub Actions logs
 - Ensure there are changes since last release
-
-### HTML doesn't work without server
-
-- Use `standalone.html` instead of `web/index.html`
-- The standalone version has basic processing
-
-### Package build error
-
-```bash
-npm run clean
-npm install
-npm run build:packages
-```
 
 ## 📊 Complete Commit Conventions
 
@@ -217,6 +160,5 @@ Closes #123"
 ## 🎉 Summary
 
 1. **Commit with correct format** → **Push to main** → **Automatic release!**
-2. **End users** can download ZIP and use `standalone.html`
-3. **Developers** can use CLI or complete version
-4. **Everything automated** with GitHub Actions and semantic-release
+2. **End users** install the binary with `install.sh`, or use npm
+3. **Everything automated** with GitHub Actions and semantic-release

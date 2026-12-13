@@ -20,23 +20,9 @@ vi.mock('../../../../src/core/parsers/yaml-parser', () => ({
   parseYamlFrontMatter: vi.fn(),
 }));
 
-vi.mock('../../../../src/core/parsers/force-commands-parser', () => ({
-  extractForceCommands: vi.fn(),
-  parseForceCommands: vi.fn(),
-  applyForceCommands: vi.fn(),
-}));
-
 import { parseYamlFrontMatter } from '../../../../src/core/parsers/yaml-parser';
-import {
-  extractForceCommands,
-  parseForceCommands,
-  applyForceCommands,
-} from '../../../../src/core/parsers/force-commands-parser';
 
 const mockedParseYamlFrontMatter = parseYamlFrontMatter as ReturnType<typeof vi.fn>;
-const mockedExtractForceCommands = extractForceCommands as ReturnType<typeof vi.fn>;
-const mockedParseForceCommands = parseForceCommands as ReturnType<typeof vi.fn>;
-const mockedApplyForceCommands = applyForceCommands as ReturnType<typeof vi.fn>;
 
 describe('Phase 1: Context Builder', () => {
   beforeEach(() => {
@@ -55,7 +41,6 @@ author: John Doe
         content: '# Test Content',
         metadata: { title: 'Test Document', author: 'John Doe' },
       });
-      mockedExtractForceCommands.mockReturnValue(null);
 
       const context = await buildProcessingContext(rawContent, { debug: false }, '/test/path');
 
@@ -72,33 +57,34 @@ author: John Doe
       });
     });
 
-    it('should handle force-commands and merge options', async () => {
-      const rawContent = `---
-title: Test
-force_commands: '--pdf --title="Custom Title"'
----
-Content`;
+    const forced = { title: 'Test', force_commands: '--pdf --title "Custom Title" --export-json' };
 
-      mockedParseYamlFrontMatter.mockReturnValue({
-        content: 'Content',
-        metadata: { title: 'Test', force_commands: '--pdf --title="Custom Title"' },
-      });
-      mockedExtractForceCommands.mockReturnValue('--pdf --title="Custom Title"');
-      mockedParseForceCommands.mockReturnValue({ pdf: true, title: 'Custom Title' });
-      mockedApplyForceCommands.mockReturnValue({ pdf: true, title: 'Custom Title' });
+    it('ignores force-commands unless the caller honours them', async () => {
+      mockedParseYamlFrontMatter.mockReturnValue({ content: 'Content', metadata: forced });
 
-      const context = await buildProcessingContext(
-        rawContent,
-        { html: true, debug: false },
+      const { options } = await buildProcessingContext('Content', { html: true }, '/test');
+
+      expect(options.html).toBe(true);
+      expect(options.pdf).toBeUndefined();
+      expect(options.title).toBeUndefined();
+    });
+
+    it('applies force-commands, once, when the caller honours them', async () => {
+      mockedParseYamlFrontMatter.mockReturnValue({ content: 'Content', metadata: forced });
+
+      const { options } = await buildProcessingContext(
+        'Content',
+        { html: true, title: 'CLI', honorForceCommands: true },
         '/test'
       );
 
-      expect(mockedParseForceCommands).toHaveBeenCalledWith(
-        '--pdf --title="Custom Title"',
-        expect.any(Object),
-        expect.any(Object)
-      );
-      expect(mockedApplyForceCommands).toHaveBeenCalled();
+      expect(options).toMatchObject({
+        html: true,
+        pdf: true,
+        title: 'Custom Title',
+        honorForceCommands: false,
+      });
+      expect(options.exportMetadata).toBeUndefined();
     });
 
     it('should enable field tracking when highlight is requested', async () => {
@@ -106,7 +92,6 @@ Content`;
         content: 'Test',
         metadata: {},
       });
-      mockedExtractForceCommands.mockReturnValue(null);
 
       const context = await buildProcessingContext('Test', { highlight: true }, '/test');
 
@@ -119,7 +104,6 @@ Content`;
         content: 'Test',
         metadata: { title: 'Original' },
       });
-      mockedExtractForceCommands.mockReturnValue(null);
 
       const context = await buildProcessingContext(
         'Test',
@@ -138,7 +122,6 @@ Content`;
         content: '# Plain Content',
         metadata: null,
       });
-      mockedExtractForceCommands.mockReturnValue(null);
 
       const context = await buildProcessingContext('# Plain Content', {}, '/test');
 
@@ -153,7 +136,6 @@ Content`;
         content: 'Content',
         metadata: { title: 'Test' },
       });
-      mockedExtractForceCommands.mockReturnValue(null);
 
       const context = await buildProcessingContext(rawContent, {}, '/test');
 
@@ -298,23 +280,14 @@ Content`;
         content: 'Content',
         metadata: { title: 'Test', force_commands: '--pdf' },
       });
-      mockedExtractForceCommands.mockReturnValue('--pdf');
-      mockedParseForceCommands.mockReturnValue({ pdf: true });
-      mockedApplyForceCommands.mockImplementation((options, forceCommands) => ({
-        ...options,
-        ...forceCommands,
-      }));
 
       const context = await buildProcessingContext(
         rawContent,
-        { html: true, pdf: false }, // CLI says no PDF
+        { html: true, pdf: false, honorForceCommands: true }, // CLI says no PDF
         '/test'
       );
 
-      expect(mockedApplyForceCommands).toHaveBeenCalledWith(
-        expect.objectContaining({ pdf: false }),
-        { pdf: true }
-      );
+      expect(context.options).toMatchObject({ html: true, pdf: true });
     });
   });
 });

@@ -1,422 +1,233 @@
 # Field Tracking
 
-Field tracking and highlighting system for Legal Markdown JS, providing visual
-indicators and detailed reports for template variable usage and document
-completeness.
+Field tracking records what each `{{field}}`, helper call and cross-reference
+printed: a value from the document data, a value computed by a helper, or
+nothing because the data is missing. It has two products:
+
+- **Tracking markup**: a `<span>` around each printed value, used by the review
+  (`.HIGHLIGHT`) variant of the outputs. See
+  [Field Highlighting](../output/field-highlighting.md) for how a reviewer reads
+  it.
+- **The field report**: `result.fieldReport`, a summary you read from code.
 
 ## Table of Contents
 
-- [Overview](#overview)
-- [Output Format Behavior](#output-format-behavior)
-- [Span Generation](#span-generation)
-- [Field Reports](#field-reports)
-- [Configuration](#configuration)
-- [CLI Usage](#cli-usage)
-- [Programmatic Usage](#programmatic-usage)
+- [Where tracking is on](#where-tracking-is-on)
+- [The markup](#the-markup)
+- [The field report](#the-field-report)
+- [Options](#options)
 - [Troubleshooting](#troubleshooting)
-- [Best Practices](#best-practices)
 
-## Overview
+## Where tracking is on
 
-Field tracking in Legal Markdown JS provides visibility into template variable
-usage, helping identify missing data, validate document completeness, and
-facilitate document review workflows.
+| Output                                              | Tracking markup                           |
+| --------------------------------------------------- | ----------------------------------------- |
+| Markdown (CLI or `processLegalMarkdown`)            | Only with `--enable-field-tracking`       |
+| HTML, PDF, DOCX normal variant (`<name>.html` ...)  | Never: the normal variant has no markup   |
+| HTML, PDF, DOCX review variant (`<name>.HIGHLIGHT`) | Always                                    |
+| `generateHtml`, `generatePdf`, `generateDocx`       | Process with tracking on, as the CLI does |
 
-### Key Features
+The review variant exists only when you ask for it with `--highlight` (or
+`processing.highlight` in the configuration). The normal variant is the same
+document without the markup, so it can be sent as it is.
 
-- **Visual highlighting** - Color-coded indicators for different field states
-- **Detailed reporting** - Field usage statistics via `fieldReport`
-- **Format-specific behavior** - Tracking auto-enabled for HTML/PDF, opt-in for
-  markdown
-- **AST-based accuracy** - Remark plugin processes fields within the AST,
-  skipping code blocks
-
-## Output Format Behavior
-
-Field tracking behavior differs based on the target output format.
-
-### Markdown Output
-
-**Default Behavior:** Clean output (tracking disabled)
-
-- Maintains compatibility with Ruby LegalMarkdown
-- Produces clean markdown suitable for further processing
-- No HTML spans or tracking markup
-
-**Enabled Behavior:** Tracking with HTML spans
+Markdown output stays clean by default, so it can go to other tools:
 
 ```bash
-# Enable tracking in markdown output
-legal-md --enable-field-tracking document.md output.md
+legal-md contract.md --stdout
 ```
+
+```text
+# 1. Parties
+
+Client: Acme Corp. Email: {{client.email}}. Fee: $50,000.00.
+```
+
+With `--enable-field-tracking` the same Markdown carries the spans:
+
+```bash
+legal-md contract.md --enable-field-tracking --stdout
+```
+
+```text
+# 1. Parties
+
+Client: <span class="legal-field imported-value" data-field="client.name">Acme Corp</span>. Email: <span class="legal-field missing-value" data-field="client.email">{{client.email}}</span>. Fee: <span class="legal-field highlight" data-field="amount">$50,000.00</span>.
+```
+
+Both commands print `[WARN] 1 unresolved field: client.email` to stderr. Tracking
+never changes the text: it only adds the spans.
+
+Text in code (fences and inline code) is not a field: `{{in_code}}` inside a
+code block is printed as written and is not tracked.
+
+## The markup
+
+Every tracked value is wrapped in `<span class="legal-field KIND" data-field="NAME">`.
+
+| Kind class       | When                                                                  |
+| ---------------- | --------------------------------------------------------------------- |
+| `imported-value` | A field that has a value, printed from the document data              |
+| `missing-value`  | A field or helper call that could not be resolved; printed literally  |
+| `highlight`      | The result of a helper, a cross-reference, or the winning `#if` block |
+
+`data-field` is the name of the field:
+
+- For a field, its path as it is written: `client.name`; `name` inside `{{#with client}}`.
+- For a helper call, the path of its argument when it has exactly one field
+  argument, otherwise the name of the helper.
+- For a cross-reference, `crossref.` followed by the key.
+- For an `{{#if}}` or `{{#unless}}` block, `logic.branch.N`.
+- For `{{this}}`, the current item of an `{{#each}}`, `.`.
 
 ```markdown
-<!-- Input -->
-
-Client: {{client_name}} Amount: {{formatCurrency(amount, "EUR")}}
-
-<!-- Output with tracking enabled -->
-
-Client: <span class="legal-field imported-value" data-field="client_name">Acme
-Corp</span> Amount:
-<span class="legal-field highlight" data-field="amount">1,234.56 EUR</span>
+{{titleCase p.contact.name}} {{max 10 25}} {{concat code "-" suffix}}
 ```
-
-### HTML Output
-
-**Default Behavior:** Field tracking is always enabled
-
-`generateHtml()` forces `enableFieldTracking: true` automatically. No opt-in
-required.
-
-```bash
-# HTML generation with field highlighting
-legal-md --html --highlight document.md
-```
-
-### PDF Output
-
-**Default Behavior:** Field tracking is always enabled
-
-`generatePdf()` forces `enableFieldTracking: true` automatically. No opt-in
-required.
-
-```bash
-# PDF generation with field highlighting
-legal-md --pdf --highlight document.md
-```
-
-## Span Generation
-
-Spans are generated by `src/extensions/tracking/field-span.ts` via
-`fieldSpan(fieldName, content, kind)`. The `kind` parameter controls the
-compound CSS class emitted:
-
-| Kind        | Compound class               |
-| ----------- | ---------------------------- |
-| `imported`  | `legal-field imported-value` |
-| `missing`   | `legal-field missing-value`  |
-| `highlight` | `legal-field highlight`      |
-| `crossref`  | `legal-field highlight`      |
-
-All spans carry a `data-field` attribute with the template variable name,
-enabling JavaScript-based field inspection and automation.
-
-### `data-field` policy for helpers
-
-For top-level helper calls, `data-field` follows this rule:
-
-1. If exactly one source field path is detected in helper arguments, use that
-   path.
-2. If zero or multiple source fields are detected, fallback to the helper name.
-
-Examples:
-
-- `{{titleCase provider.contact.name}}` -> `data-field="provider.contact.name"`
-- `{{max 10 25}}` -> `data-field="max"` (no source field path)
-- `{{concat code "-" suffix}}` -> `data-field="concat"` (multiple source fields)
-
-### HTML Structure
 
 ```html
-<!-- Filled field -->
-<span class="legal-field imported-value" data-field="client_name"
-  >Acme Corporation</span
->
+<span class="legal-field highlight" data-field="p.contact.name">Jane Doe</span>
+<span class="legal-field highlight" data-field="max">25</span>
+<span class="legal-field highlight" data-field="concat">AB-7</span>
+```
 
-<!-- Field processed with helper -->
-<span class="legal-field highlight" data-field="amount">$50,000.00</span>
+(The real output is on one line; it is wrapped here to read.)
 
-<!-- Missing field -->
-<span class="legal-field missing-value" data-field="missing_data"
-  >[[missing_data]]</span
+### Logic branches
+
+The branch of an `{{#if}}` or `{{#unless}}` that prints is wrapped too, with three
+more attributes:
+
+```html
+<span
+  class="legal-field highlight"
+  data-field="logic.branch.1"
+  data-logic-helper="if"
+  data-logic-result="true"
+  >Yes</span
 >
 ```
 
-### Highlight Colors
+`data-logic-helper` is `if` or `unless`. `data-logic-result` is the value of the
+condition. Only the branch that printed is wrapped; the one that did not print
+leaves nothing.
 
-| Color      | Class            | Description                             |
-| ---------- | ---------------- | --------------------------------------- |
-| **Blue**   | `imported-value` | Successfully filled fields              |
-| **Red**    | `missing-value`  | Required fields without values          |
-| **Yellow** | `highlight`      | Helper functions or complex expressions |
+## The field report
 
-### CSS Classes
-
-Default styling for field highlighting:
-
-```css
-.imported-value {
-  background-color: #e3f2fd;
-  border: 1px solid #2196f3;
-  padding: 2px 4px;
-  border-radius: 3px;
-}
-
-.missing-value {
-  background-color: #ffebee;
-  border: 1px solid #f44336;
-  padding: 2px 4px;
-  border-radius: 3px;
-}
-
-.highlight {
-  background-color: #fff3e0;
-  border: 1px solid #ff9800;
-  padding: 2px 4px;
-  border-radius: 3px;
-}
-```
-
-## Field Reports
-
-The processor returns a `fieldReport` object with field tracking statistics.
-
-### Report Structure
+`processLegalMarkdown` returns `fieldReport` when tracking is on, and `undefined`
+otherwise.
 
 ```typescript
-// From the processor result
-interface FieldReport {
-  totalFields: number; // Total field occurrences processed
-  uniqueFields: number; // Number of distinct field names
-  fields: Map<string, TrackedField>; // Map of field name to tracked state
-}
+import { processLegalMarkdown } from 'legal-markdown-js';
 
-type FieldStatus = 'filled' | 'empty' | 'logic';
+const result = await processLegalMarkdown(content, {
+  enableFieldTracking: true,
+});
+
+console.log(result.fieldReport?.totalFields); // times a field was printed
+console.log(result.fieldReport?.uniqueFields); // distinct names, declared ones included
+```
+
+```typescript
+interface FieldReport {
+  totalFields: number; // occurrences printed in the document
+  uniqueFields: number; // entries in `fields`
+  fields: Map<string, TrackedField>; // by name
+}
 
 interface TrackedField {
-  name: string; // Field name (e.g., 'client.name')
-  status: FieldStatus; // filled | empty | logic
-  value?: YamlValue; // Resolved value, if available
-  originalValue?: YamlValue; // Value before processing
-  hasLogic: boolean; // True when field uses helpers or conditional logic
-  mixinUsed?: string; // Name of mixin used for processing
+  name: string;
+  status: 'filled' | 'empty' | 'logic' | 'declared';
+  value?: YamlValue; // the data behind it
+  originalValue?: YamlValue; // what the template wrote, such as '{{client.email}}'
+  hasLogic: boolean;
+  mixinUsed?: string;
 }
 ```
 
-### Report Example
+| Status     | Meaning                                                                                                                                  |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `filled`   | Printed a value. An empty string counts as a value                                                                                       |
+| `empty`    | No value in the data: the field stays `{{field}}` in the output                                                                          |
+| `logic`    | A cross-reference that found its header, or a field in the front matter that is not printed and decides a condition, a clause or a block |
+| `declared` | In the front matter but never used in the document                                                                                       |
+
+`fields` has one entry per name: a name used twice is counted twice in
+`totalFields` and once in `uniqueFields`. A field that is only read, and not printed,
+is not counted in `totalFields`.
+
+The name is the path in the data of the document, wherever the field is read:
+`{{name}}` is `client.name` inside `{{#with client}}`, and `items.0.name`,
+`items.1.name` inside `{{#each items}}`, whose list is `logic`. The same goes for
+`../`, `@root`, `this`, the names of `as |item|` and the arguments of a helper. What a
+helper gives to a block, as in `{{#with (default a b)}}`, has no path and is not in the
+report. A condition on a field that the data does not have adds nothing.
+
+A field that stays literal is also in `result.unresolvedFields` and, as a
+sentence, in `result.warnings`. The CLI prints those as the `[WARN]` line and exits
+with code 7 under `--strict`.
+
+### A completeness check
+
+This is the quality gate for a CI job: the share of the fields the document uses
+that found a value.
 
 ```typescript
-import { processLegalMarkdown } from 'legal-markdown-js';
-
 const result = await processLegalMarkdown(content, {
   enableFieldTracking: true,
 });
 
-console.log(result.fieldReport);
-// {
-//   totalFields: 15,
-//   uniqueFields: 12,
-//   fields: Map {
-//     'client_name' => { name: 'client_name', status: 'filled', value: 'Acme Corp', hasLogic: false },
-//     'amount'      => { name: 'amount', status: 'logic', value: '$50,000', hasLogic: true },
-//     'due_date'    => { name: 'due_date', status: 'empty', value: undefined, hasLogic: false }
-//   }
-// }
+const used = [...(result.fieldReport?.fields.values() ?? [])].filter(
+  field => field.status !== 'declared'
+);
+const found = used.filter(field => field.status !== 'empty').length;
+const percent = used.length === 0 ? 100 : (found / used.length) * 100;
+
+console.log(`Document ${percent.toFixed(0)}% complete`);
 ```
 
-### Report Analysis
+For a document with one filled and one missing field it prints
+`Document 50% complete`.
 
-```typescript
-function analyzeFieldReport(report) {
-  const allFields = Array.from(report.fields.values());
-  const filledCount = allFields.filter(f => f.status === 'filled').length;
-  const emptyCount = allFields.filter(f => f.status === 'empty').length;
-  const logicCount = allFields.filter(f => f.status === 'logic').length;
-  const completeness = (filledCount / report.uniqueFields) * 100;
+## Options
 
-  console.log(`Document Completeness: ${completeness.toFixed(1)}%`);
-  console.log(`Fields Filled: ${filledCount}/${report.uniqueFields}`);
-  console.log(`Missing Fields: ${emptyCount}`);
-  console.log(`Complex Fields: ${logicCount}`);
+| Option                    | Type    | Default | Effect                                                    |
+| ------------------------- | ------- | ------- | --------------------------------------------------------- |
+| `enableFieldTracking`     | boolean | `false` | Adds the spans to `content` and returns `fieldReport`     |
+| `astFieldTracking`        | boolean | `true`  | `false` turns the `logic.branch.N` spans off              |
+| `logicBranchHighlighting` | boolean | `true`  | `false` turns the `logic.branch.N` spans off, too         |
+| `bracketedAsPending`      | boolean | `false` | A value such as `[TBD]` counts as `empty` and stays as is |
 
-  // List missing fields
-  const missingFields = allFields.filter(f => f.status === 'empty');
-  if (missingFields.length > 0) {
-    console.log('\nMissing Fields:');
-    missingFields.forEach(field => {
-      console.log(`- ${field.name}`);
-    });
-  }
-}
-```
+The same settings exist on the command line (`--enable-field-tracking`,
+`--ast-field-tracking`, `--logic-branch-highlighting`, `--bracketed-as-pending`)
+and in the configuration as `processing.enableFieldTracking`,
+`processing.astFieldTracking`, `processing.logicBranchHighlighting` and
+`processing.bracketedAsPending`. See the [CLI reference](../cli_reference.md). There
+are no environment variables for them.
 
-## Configuration
-
-### Processing Options
-
-Field tracking is controlled by these options:
-
-| Option                                 | Type    | Default | Description                                             |
-| -------------------------------------- | ------- | ------- | ------------------------------------------------------- |
-| `enableFieldTracking`                  | boolean | false   | Enable field tracking in markdown                       |
-| `astFieldTracking`                     | boolean | false   | Emit internal tracking tokens in Phase 2, render in 3  |
-| `logicBranchHighlighting`              | boolean | false   | Annotate winner branches for conditional Handlebars     |
-
-For HTML and PDF output, field tracking is always enabled automatically by
-`generateHtml()` and `generatePdf()`.
-
-### Field Tracking Behavior by Format
-
-| Output Format | Default Behavior           | How to Enable                        |
-| ------------- | -------------------------- | ------------------------------------ |
-| **Markdown**  | Clean output (no tracking) | `enableFieldTracking: true` option   |
-| **HTML**      | Always enabled             | Automatic (forced by `generateHtml`) |
-| **PDF**       | Always enabled             | Automatic (forced by `generatePdf`)  |
-
-## CLI Usage
-
-```bash
-# Enable field tracking in markdown output
-legal-md --enable-field-tracking contract.md reviewed-contract.md
-
-# Generate HTML with automatic field tracking
-legal-md --html --highlight contract.md
-
-# Generate PDF with automatic field tracking
-legal-md --pdf --highlight contract.md
-
-# Field tracking with metadata export
-legal-md --enable-field-tracking --export-json contract.md processed-contract.md
-```
-
-## Programmatic Usage
-
-### Basic Usage
-
-```typescript
-import { processLegalMarkdown } from 'legal-markdown-js';
-
-const result = await processLegalMarkdown(content, {
-  enableFieldTracking: true,
-});
-
-// Access field report
-if (result.fieldReport) {
-  const allFields = Array.from(result.fieldReport.fields.values());
-  const filledCount = allFields.filter(f => f.status === 'filled').length;
-  const total = result.fieldReport.uniqueFields;
-  console.log(
-    `Document ${total > 0 ? (filledCount / total) * 100 : 0}% complete`
-  );
-}
-```
-
-### HTML Generation
-
-```typescript
-import { generateHtml } from 'legal-markdown-js';
-
-// Field tracking is always enabled for HTML
-const result = await generateHtml(content);
-
-// The result includes fieldReport automatically
-const report = result.fieldReport;
-if (report) {
-  for (const [name, field] of report.fields) {
-    console.log(`${name}: ${field.status} (hasLogic=${field.hasLogic})`);
-  }
-}
-```
-
-### Document Validation
-
-```typescript
-async function validateDocument(content, requiredFields) {
-  const result = await generateHtml(content);
-
-  const missingRequired = requiredFields.filter(field => {
-    const tracked = result.fieldReport?.fields.get(field);
-    return !tracked || tracked.status !== 'filled';
-  });
-
-  if (missingRequired.length > 0) {
-    throw new Error(`Missing required fields: ${missingRequired.join(', ')}`);
-  }
-
-  return result;
-}
-```
+The two branch options do nothing without tracking. With it, the branches are marked when both
+are `true`, as they are by default; a `false` in the library or in the configuration turns the
+marks off. On the command line, `--logic-branch-highlighting` (also in `force_commands`) turns
+both on and marks the branches whatever the configuration says. `--ast-field-tracking` overrides
+only `processing.astFieldTracking`: with `processing.logicBranchHighlighting: false` the
+branches stay unmarked.
 
 ## Troubleshooting
 
-### Common Issues
+**The Markdown output has no spans.** Tracking is off unless you pass
+`--enable-field-tracking`. The `.HIGHLIGHT.html`, `.HIGHLIGHT.pdf` and
+`.HIGHLIGHT.docx` files always carry the markup.
 
-**Field tracking not visible in markdown output:**
+**`fieldReport` is `undefined`.** Pass `enableFieldTracking: true`. Only
+`processLegalMarkdown` returns it: `generateHtml` returns a string.
 
-```bash
-# Solution: Explicitly enable tracking
-legal-md --enable-field-tracking document.md output.md
-```
+**A field in a code block is not tracked.** Code is not a field, on purpose.
 
-Field tracking is disabled by default for markdown output to maintain Ruby
-LegalMarkdown compatibility.
-
-**Fields in code blocks being tracked:**
-
-The remark plugin skips code blocks and inline code automatically. If you see
-fields being tracked inside code blocks, ensure the markdown syntax is valid
-(proper backtick fencing).
-
-### Debug Mode
-
-```bash
-# Enable debug mode to see field tracking details
-legal-md --debug --enable-field-tracking document.md
-```
-
-Debug mode logs field tracking counts, plugin execution details, and processing
-time.
-
-## Best Practices
-
-### 1. Use Field Reports for Validation
-
-```typescript
-const result = await generateHtml(template, data);
-const report = result.fieldReport;
-const allFields = report ? Array.from(report.fields.values()) : [];
-const emptyCount = allFields.filter(f => f.status === 'empty').length;
-
-if (emptyCount > 0) {
-  console.warn(`Document incomplete: ${emptyCount} missing fields`);
-}
-```
-
-### 2. Review Workflow
-
-```typescript
-// Step 1: Generate with highlighting (always on for HTML)
-const draftResult = await generateHtml(template, partialData);
-
-// Step 2: Review field report for missing data
-const allFields = Array.from(draftResult.fieldReport.fields.values());
-const missingFields = allFields
-  .filter(f => f.status === 'empty')
-  .map(f => f.name);
-
-// Step 3: Fill missing data and generate final output
-const finalData = { ...partialData, ...additionalData };
-const finalResult = await generatePdf(template, finalData);
-```
-
-### 3. Keep Markdown Output Clean
-
-For markdown output intended for further processing (e.g., piping to pandoc),
-leave field tracking disabled (the default). Only enable it when you need visual
-review of field status in the markdown itself.
-
-## Source Files
-
-- `src/extensions/tracking/field-tracker.ts` - FieldTracker class
-- `src/extensions/tracking/field-span.ts` - HTML span generation
-- `src/core/tracking/field-state.ts` - Core field state interfaces and enums
-- `src/plugins/remark/template-fields.ts` - Remark plugin for field processing
+**A cross-reference to a key nobody defined is `filled` with an empty value.** It
+also appears in `unresolvedFields` as `|key|`; use that list to find it.
 
 ## See Also
 
-- [Remark Processing](remark-processing.md) - AST-based processing pipeline
-- [Field Highlighting](../output/field-highlighting.md) - Visual highlighting
-  details
-- [HTML Generation](../output/html-generation.md) - HTML output with field
-  tracking
+- [Field Highlighting](../output/field-highlighting.md) - reading the review
+  variant
+- [HTML Generation](../output/html-generation.md) - the HTML outputs
+- [CSS Classes](../output/css-classes.md) - styling the classes above

@@ -6,7 +6,6 @@ Additional reference materials and resources for Legal Markdown JS.
 
 - [Security](security.md) - Security considerations and best practices
 - [Versioning](versioning.md) - Version management and compatibility
-- [Troubleshooting](troubleshooting.md) - Common issues and solutions
 
 ## Quick Reference Links
 
@@ -18,16 +17,15 @@ Additional reference materials and resources for Legal Markdown JS.
 
 ### Security Topics
 
-- Input validation guidelines
-- Template sandboxing
-- Path traversal prevention
-- Reserved fields protection
+- [Path confinement](security.md#path-confinement) - what a document may read and write
+- [What a document can ask for](security.md#what-a-document-can-ask-for) - `force_commands` and the metadata export
+- [Configuration files run code](security.md#configuration-files-run-code)
+- [Network access](security.md#network-access) and [Output](security.md#output)
 
 ### Version Information
 
-- Semantic versioning policy
-- Breaking changes documentation
-- Migration guides between versions
+- [Versioning](versioning.md) - commit conventions and how a release is made
+- [Migration to 5.0](../migration-5.0.md) - the breaking changes and how to adapt
 
 ## Navigation
 

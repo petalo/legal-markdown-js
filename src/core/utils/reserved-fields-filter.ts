@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { filterReservedFields, isReservedField } from './reserved-fields-filter';
+ * import { filterReservedFields, isReservedField } from './reserved-fields-filter.js';
  *
  * const importedMetadata = {
  *   'level-one': 'HACKED',        // Reserved - will be filtered
@@ -28,7 +28,13 @@
  * ```
  */
 
-import { logger } from '../../utils/logger';
+import { logger } from '../../utils/logger.js';
+
+/** The other spellings of a header format: `level-1`, `level_one`. */
+function headerFormatAliases(): string[] {
+  const names = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+  return names.flatMap((name, index) => [`level-${index + 1}`, `level_${name}`]);
+}
 
 /**
  * Complete list of reserved field names that should not be imported
@@ -44,6 +50,10 @@ export const RESERVED_FIELDS = [
   'level-four',
   'level-five',
   'level-six',
+  'level-seven',
+  'level-eight',
+  'level-nine',
+  ...headerFormatAliases(),
   'level-indent',
   'no-reset',
   'no-indent',
@@ -57,7 +67,6 @@ export const RESERVED_FIELDS = [
   // Date and localization configuration
   'date-format',
   'dateFormat',
-  'timezone',
   'tz',
   'locale',
   'lang',
@@ -218,12 +227,16 @@ export function getReservedFieldsByCategory(): Record<string, string[]> {
       'level-four',
       'level-five',
       'level-six',
+      'level-seven',
+      'level-eight',
+      'level-nine',
+      ...headerFormatAliases(),
       'level-indent',
       'no-reset',
       'no-indent',
     ],
     metadata: ['meta-yaml-output', 'meta-json-output', 'meta-output-path', 'meta-include-original'],
-    localization: ['date-format', 'dateFormat', 'timezone', 'tz', 'locale', 'lang'],
+    localization: ['date-format', 'dateFormat', 'locale', 'lang'],
     security: ['force_commands', 'force-commands', 'forceCommands', 'commands'],
     imports: ['import-tracing', 'import-tracing-format', 'disable-frontmatter-merge'],
     system: [

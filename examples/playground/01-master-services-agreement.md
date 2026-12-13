@@ -244,6 +244,7 @@ ll. Background IP
 Each party retains all right, title, and interest in and to its Background Intellectual Property. Nothing in this Agreement grants either party any license to the other's Background Intellectual Property except as expressly set forth herein.
 
 ll. Deliverable Ownership
+
 {{#if includeNonSolicitation}}
 
 All Deliverables created by {{provider.shortName}} specifically for {{client.shortName}} under this Agreement shall constitute works made for hire to the fullest extent permitted by applicable law. To the extent any Deliverable does not qualify as a work made for hire, {{provider.shortName}} hereby irrevocably assigns to {{client.shortName}} all right, title, and interest therein.
@@ -267,6 +268,7 @@ ll. Provider Warranties
 {{provider.shortName}} additionally warrants that: (a) Services will be performed in a professional and workmanlike manner consistent with industry standards; (b) personnel assigned to this engagement possess the qualifications represented; and (c) {{provider.shortName}} shall maintain errors and omissions insurance with limits of not less than {{formatDollar (multiply payment.retainerAmount 4)}} per occurrence.
 
 ll. Disclaimer
+
 {{#unless includeEscalation}}
 
 EXCEPT AS EXPRESSLY SET FORTH HEREIN, NEITHER PARTY MAKES ANY WARRANTY, EXPRESS OR IMPLIED, INCLUDING ANY IMPLIED WARRANTY OF MERCHANTABILITY OR FITNESS FOR A PARTICULAR PURPOSE.

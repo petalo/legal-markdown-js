@@ -1,158 +1,190 @@
 # Template Loops
 
-Template loops allow you to iterate over arrays and objects in your Legal
-Markdown documents using Handlebars block syntax.
+`{{#each list}}...{{/each}}` repeats a block for every item of a list or object in the frontmatter:
+a table row per product, a header per party, a bullet per item.
 
-## Basic Syntax
+Every example on this page is run by the docs test (`tests/unit/docs/docs-outputs.test.ts`). The
+variables of a loop (`this`, `@index`, `@first`, `@last`, `@key`, `../`, `@root`) are listed in
+[Special values](../helpers/special-values.md).
 
-### Iterating Over Arrays
+## A list of texts
 
-Use `{{#each}}` to loop over an array defined in your YAML front matter:
-
-```yaml
+```markdown
 ---
 items:
   - Apple
   - Banana
   - Cherry
 ---
-```
 
-```markdown
 {{#each items}}
-
-- {{this}} {{/each}}
+- {{this}}
+{{/each}}
 ```
 
-Output:
-
-```
+```text
 - Apple
 - Banana
 - Cherry
 ```
 
-### Object Arrays
+## A list of objects
 
-When iterating over arrays of objects, access properties by name:
+Inside the block, the fields of the current item are written without a prefix. Dates, amounts and
+every helper work on them as anywhere else. A date prints in the `date-format` of the document.
 
-```yaml
+```markdown
 ---
+date-format: legal
 products:
   - name: Laptop
     price: 999
+    since: 2025-01-15
   - name: Mouse
     price: 29
+    since: 2024-06-01
 ---
-```
 
-```markdown
+| Product | Price | Since |
+| --- | --- | --- |
 {{#each products}}
+| {{name}} | {{formatDollar price}} | {{since}} |
+{{/each}}
 
-- {{name}}: ${{price}} {{/each}}
+{{#each products}}
+- {{name}}, offered since {{formatDate since "MMMM YYYY"}}{{#if @last}}.{{else}};{{/if}}
+{{/each}}
 ```
 
-## Special Variables
+```text
+| Product | Price   | Since            |
+| ------- | ------- | ---------------- |
+| Laptop  | $999.00 | January 15, 2025 |
+| Mouse   | $29.00  | June 1, 2024     |
 
-Inside an `{{#each}}` block, several special variables are available:
+- Laptop, offered since January 2025;
+- Mouse, offered since June 2024.
+```
 
-| Variable      | Type         | Description                                         |
-| ------------- | ------------ | --------------------------------------------------- |
-| `{{this}}`    | current item | The current iteration value (for primitive arrays)  |
-| `{{@index}}`  | number       | Zero-based index of the current iteration           |
-| `{{@total}}`  | number       | Total number of items in the array                  |
-| `{{@first}}`  | boolean      | `true` on the first iteration                       |
-| `{{@last}}`   | boolean      | `true` on the last iteration                        |
-| `{{@parent}}` | object       | Access to the parent loop context (in nested loops) |
+A field that the item lacks is missing, and prints as written; it does not take the value that the
+document has with the same name. Use `{{../name}}` or `{{@root.name}}` to read the document's.
 
-### Example with Special Variables
+## Headers in a loop
+
+Legal headers inside a loop are numbered one after another, as if you had written them.
 
 ```markdown
-{{#each items}} {{@index}}. {{this}}{{#unless @last}},{{/unless}} {{/each}}
+---
+parties:
+  - name: Acme
+    role: Provider
+  - name: Beta
+    role: Client
+---
+
+l. Parties
+
+{{#each parties}}
+ll. {{name}}
+
+{{role}} of the agreement.
+
+{{/each}}
 ```
 
-## Dot Notation
+```text
+# 1. Parties
 
-You can iterate over nested properties using dot notation:
+##   1. Acme
 
-```yaml
+Provider of the agreement.
+
+##   2. Beta
+
+Client of the agreement.
+```
+
+## An empty list, and `{{else}}`
+
+```markdown
+---
+exhibits: []
+---
+
+{{#each exhibits}}
+- {{this}}
+{{else}}
+No exhibits are attached.
+{{/each}}
+```
+
+```text
+No exhibits are attached.
+```
+
+## Conditions and nested loops
+
+```markdown
 ---
 services:
-  included:
-    - Water
-    - Electricity
-    - Internet
+  - name: Hosting
+    price: 500
+    tags: [cloud, eu]
+  - name: Support
+    price: 50
+    tags: [24x7]
 ---
+
+{{#each services}}
+**{{name}}**{{#if price > 100}} (premium){{/if}}
+
+{{#each tags}}
+- {{this}} ({{../name}})
+{{/each}}
+
+{{/each}}
 ```
+
+```text
+**Hosting** (premium)
+
+- cloud (Hosting)
+- eu (Hosting)
+
+**Support**
+
+- 24x7 (Support)
+```
+
+## An object
+
+Over an object, `{{@key}}` is the key and `{{this}}` the value.
 
 ```markdown
-{{#each services.included}}
-
-- {{this}} {{/each}}
-```
-
-## Nested Loops
-
-Loops can be nested up to 10 levels deep. Use `{{@parent}}` to access the outer
-loop context:
-
-```yaml
 ---
-departments:
-  - name: Engineering
-    members:
-      - Alice
-      - Bob
-  - name: Design
-    members:
-      - Carol
+rates:
+  hourly: 150
+  daily: 1000
 ---
+
+{{#each rates}}
+- {{@key}}: {{this}}
+{{/each}}
 ```
 
-```markdown
-{{#each departments}}
-
-### {{name}}
-
-{{#each members}}
-
-- {{this}} (Department {{@parent.@index}}) {{/each}} {{/each}}
+```text
+- hourly: 150
+- daily: 1000
 ```
 
-## Conditionals
+## Blank lines
 
-Use `{{#if}}` and `{{#unless}}` for conditional rendering:
+The Markdown output keeps the lines as you write them. A table needs its rows on consecutive lines
+and a list its items on consecutive lines, so put the `{{#each}}` and `{{/each}}` tags on their own
+lines, as in the examples, and leave a blank line between paragraphs of the repeated block.
 
-```markdown
-{{#if active}} This contract is currently active. {{else}} This contract is
-inactive. {{/if}}
+## See also
 
-{{#unless terminated}} The agreement remains in effect. {{/unless}}
-```
-
-## Context Scoping with `{{#with}}`
-
-Use `{{#with}}` to scope into a nested object:
-
-```yaml
----
-client:
-  name: Acme Corp
-  contact:
-    email: legal@acme.com
-    phone: 555-0100
----
-```
-
-```markdown
-{{#with client.contact}} Email: {{email}} Phone: {{phone}} {{/with}}
-```
-
-## Safety Limits
-
-To prevent runaway processing, the engine enforces:
-
-- **Maximum nesting depth**: 10 levels
-- **Maximum iterations**: 10,000 total iterations across all loops
-
-Exceeding these limits raises a `ProcessingError`.
+- [Special values](../helpers/special-values.md)
+- [Built-in helpers](../helpers/handlebars-builtins.md): `#each`, `#with`, `lookup`
+- [Conditionals](conditionals.md)

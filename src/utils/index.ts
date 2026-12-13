@@ -7,10 +7,10 @@
  * @module
  */
 
-export * from './archive-manager';
-export * from './file-naming';
-export * from './file-system';
-export * from './functional';
-export * from './logger';
-export * from './number-utilities';
-export * from './validation';
+export * from './archive-manager.js';
+export * from './file-naming.js';
+export * from './file-system.js';
+export * from './functional.js';
+export * from './logger.js';
+export * from './number-utilities.js';
+export * from './validation.js';

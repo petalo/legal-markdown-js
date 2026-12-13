@@ -4,7 +4,7 @@
  * These tests snapshot the exact HTML body structure produced by generateHtml
  * for markdown constructs that are sensitive to upgrades in marked, cheerio, or remark.
  *
- * Snapshots live in tests/golden/html-snapshots/ and are committed to the repo.
+ * Characterisation snapshots: they live in tests/golden/snapshots/html/ and are committed to the repo.
  * Regenerate with: UPDATE_GOLDEN=1 npx vitest run tests/golden/html.test.ts
  *
  * What these catch:
@@ -24,7 +24,7 @@ import { generateHtml } from '../../src/index';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const snapshotDir = path.join(__dirname, 'html-snapshots');
+const snapshotDir = path.join(__dirname, 'snapshots', 'html');
 
 /**
  * Extract only the <body> content for stable snapshot comparisons.

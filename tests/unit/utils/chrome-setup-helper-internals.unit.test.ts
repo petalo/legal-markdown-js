@@ -55,7 +55,7 @@ describe('chrome-setup-helper.ts', () => {
     it('provides suggestions when no Chrome found', () => {
       mockExistsSync.mockReturnValue(false);
       const status = checkChromeStatus();
-      expect(status.suggestions).toContain('npx puppeteer browsers install chrome');
+      expect(status.suggestions).toContain('legal-md install-browser');
     });
 
     it('provides no suggestions when system Chrome is found', () => {

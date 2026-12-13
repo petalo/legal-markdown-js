@@ -12,11 +12,11 @@ Markdown.
 
 l. **Definitions**
 
-ll. **Payment Terms** |payment_terms|
+ll. |payment_terms| **Payment Terms**
 
 Payment shall be made within thirty (30) days of invoice receipt.
 
-ll. **Confidentiality** |confidentiality|
+ll. |confidentiality| **Confidentiality**
 
 All information shared under this agreement shall remain confidential.
 

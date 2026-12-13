@@ -34,7 +34,7 @@ describe('Path Constants', () => {
     expect(PATHS.STYLES_DIR).toBe('.');
     expect(PATHS.DEFAULT_INPUT_DIR).toBe('.');
     expect(PATHS.DEFAULT_OUTPUT_DIR).toBe('.');
-    expect(PATHS.ARCHIVE_DIR).toBe('.');
+    expect(PATHS.ARCHIVE_DIR).toBe('./processed');
   });
 
   it('resolves absolute paths from configured relative values', () => {

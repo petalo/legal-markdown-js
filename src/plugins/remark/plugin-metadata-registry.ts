@@ -7,9 +7,9 @@
  * @module plugins/remark/plugin-metadata-registry
  */
 
-import type { PluginMetadata, PluginMetadataRegistry } from './types';
-import { ProcessingPhase } from './types';
-import { createPluginRegistry } from './plugin-order-validator';
+import type { PluginMetadata, PluginMetadataRegistry } from './types.js';
+import { ProcessingPhase } from './types.js';
+import { createPluginRegistry } from './plugin-order-validator.js';
 
 /**
  * Metadata for all remark plugins
@@ -19,45 +19,22 @@ import { createPluginRegistry } from './plugin-order-validator';
  * the correct execution order based on phases and constraints.
  */
 const PLUGIN_METADATA_LIST: PluginMetadata[] = [
-  // ========== PHASE 1: CONTENT LOADING ==========
-  {
-    name: 'remarkImports',
-    phase: ProcessingPhase.CONTENT_LOADING,
-    description: 'Process @import directives and insert content as AST nodes',
-    capabilities: ['content:imported', 'metadata:merged'],
-    runBefore: ['remarkLegalHeadersParser', 'remarkMixins'],
-    required: false,
-    version: '2.0.0', // Version 2.0 uses AST-based insertion
-  },
-
-  // ========== PHASE 2: VARIABLE EXPANSION ==========
-  {
-    name: 'remarkMixins',
-    phase: ProcessingPhase.VARIABLE_EXPANSION,
-    description: 'Expand mixin definitions ({{variable}} patterns)',
-    requiresPhases: [ProcessingPhase.CONTENT_LOADING],
-    requiresCapabilities: ['metadata:merged'],
-    capabilities: ['mixins:expanded'],
-    runBefore: ['remarkTemplateFields'],
-    required: false,
-  },
-  {
-    name: 'remarkTemplateFields',
-    phase: ProcessingPhase.VARIABLE_EXPANSION,
-    description: 'Process {{field}} template patterns and resolve values',
-    runAfter: ['remarkMixins'],
-    capabilities: ['fields:expanded', 'variables:resolved'],
-    required: true,
-  },
-
   // ========== PHASE 4: STRUCTURE PARSING ==========
   {
     name: 'remarkLegalHeadersParser',
     phase: ProcessingPhase.STRUCTURE_PARSING,
     description: 'Parse legal header markers (l., ll., lll.) into structured headers',
-    requiresPhases: [ProcessingPhase.CONTENT_LOADING],
-    runBefore: ['remarkHeaders', 'remarkCrossReferences'],
+    runBefore: ['remarkHeaderNumbers', 'remarkHeaders', 'remarkCrossReferences'],
     capabilities: ['headers:parsed'],
+    required: true,
+  },
+  {
+    name: 'remarkHeaderNumbers',
+    phase: ProcessingPhase.STRUCTURE_PARSING,
+    description: 'Compute the numbering of the legal headers',
+    runBefore: ['remarkCrossReferences', 'remarkHeaders'],
+    requiresCapabilities: ['headers:parsed'],
+    capabilities: ['headers:numbered'],
     required: true,
   },
   {
@@ -66,37 +43,37 @@ const PLUGIN_METADATA_LIST: PluginMetadata[] = [
     description: 'Process cross-references between document sections',
     runAfter: ['remarkLegalHeadersParser'],
     runBefore: ['remarkHeaders'],
-    requiresCapabilities: ['headers:parsed'],
+    requiresCapabilities: ['headers:numbered'],
     capabilities: ['crossrefs:resolved'],
     required: false,
   },
   {
     name: 'remarkHeaders',
     phase: ProcessingPhase.STRUCTURE_PARSING,
-    description: 'Number headers and add CSS classes',
+    description: 'Write the numbering of the legal headers before their titles',
     // Note: remarkLegalHeadersParser.runBefore already declares the parser→headers dependency,
     // so we don't need to duplicate it here with runAfter: ['remarkLegalHeadersParser'].
     // Declaring dependencies from both sides causes double in-degree increments in topological sort.
     runAfter: ['remarkCrossReferences'],
-    requiresCapabilities: ['headers:parsed'],
-    capabilities: ['headers:numbered'],
+    requiresCapabilities: ['headers:numbered'],
     required: true,
   },
 
   // ========== PHASE 5: POST-PROCESSING ==========
-  {
-    name: 'remarkDates',
-    phase: ProcessingPhase.POST_PROCESSING,
-    description: 'Process date fields and formatting',
-    capabilities: ['dates:formatted'],
-    required: false,
-  },
   {
     name: 'remarkSignatureLines',
     phase: ProcessingPhase.POST_PROCESSING,
     description: 'Process signature line markers',
     capabilities: ['signatures:processed'],
     required: false,
+  },
+  {
+    name: 'remarkValues',
+    phase: ProcessingPhase.POST_PROCESSING,
+    description: 'Put the printed values in place of their markers, after every other plugin',
+    runAfter: ['remarkSignatureLines', 'remarkHeaders'],
+    capabilities: ['fields:expanded', 'variables:resolved'],
+    required: true,
   },
 ];
 

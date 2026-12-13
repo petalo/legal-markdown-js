@@ -1,686 +1,109 @@
-# Remark Integration Architecture
+# Remark Integration
 
-- [Remark Integration Architecture](#remark-integration-architecture)
-  - [Overview](#overview)
-  - [Relationship to the Three-Phase Pipeline](#relationship-to-the-three-phase-pipeline)
-    - [Preventing Reprocessing: PDF Generation](#preventing-reprocessing-pdf-generation)
-  - [Plugin Suite](#plugin-suite)
-    - [Phase-Aligned Groups](#phase-aligned-groups)
-    - [Key Plugin Responsibilities](#key-plugin-responsibilities)
-  - [Plugin Metadata Registry \& Order Validation](#plugin-metadata-registry--order-validation)
-    - [How It Works](#how-it-works)
-    - [Plugin Metadata Registry](#plugin-metadata-registry)
-    - [Dependency Declarations](#dependency-declarations)
-    - [Automatic Validation](#automatic-validation)
-    - [Plugin Order Validator](#plugin-order-validator)
-      - [Validation Result](#validation-result)
-    - [Common Plugin Ordering Patterns](#common-plugin-ordering-patterns)
-      - [Pattern 1: Content Loading First (Phase 1)](#pattern-1-content-loading-first-phase-1)
-      - [Pattern 2: Variables Before Conditionals (Phase 2 → Phase 3)](#pattern-2-variables-before-conditionals-phase-2--phase-3)
-      - [Pattern 3: Header Parsing Before Processing (Within Phase 4)](#pattern-3-header-parsing-before-processing-within-phase-4)
-      - [Pattern 4: Cross-References Before Headers (Within Phase 4)](#pattern-4-cross-references-before-headers-within-phase-4)
-    - [Troubleshooting Plugin Order Issues](#troubleshooting-plugin-order-issues)
-      - [Problem: Validation Warnings](#problem-validation-warnings)
-      - [Problem: Processing Produces Incorrect Output](#problem-processing-produces-incorrect-output)
-      - [Problem: Circular Dependencies](#problem-circular-dependencies)
-    - [Adding New Plugins](#adding-new-plugins)
-    - [Best Practices](#best-practices)
-  - [Legal Markdown Processor Result](#legal-markdown-processor-result)
-  - [Diagnostics \& Tooling](#diagnostics--tooling)
-  - [Testing Coverage](#testing-coverage)
+Steps 7 to 9 of the pipeline work on a Markdown tree (mdast) built with the unified ecosystem. This page covers the parser setup, the plugins and their order, the nodes they add, the plugin that puts values in the tree, and how Markdown and HTML are written from it.
 
-## Overview
+## The Processor
 
-The remark integration is the core AST-processing engine for Legal Markdown JS.
-It replaces legacy regex transforms with unified/remark plugins that understand
-markdown structure and enables safe manipulation of document content. This
-module powers Phase 2 of the processing pipeline and exposes a single entry
-point: `processLegalMarkdownWithRemark`.
+`createLegalMarkdownProcessor` (in `src/extensions/remark/legal-markdown-processor.ts`) builds one `unified` processor per call:
 
-## Relationship to the Three-Phase Pipeline
-
-Phase 2 of the pipeline (`docs/architecture/03_processing_pipeline.md`)
-delegates all markdown transformation work to the remark processor. The
-surrounding phases set the stage:
-
-1. **Phase 1 (Context Builder)** provides merged CLI options, force-commands and
-   metadata through a `ProcessingContext`
-2. **Phase 2 (Remark Processor)** consumes that context and runs the plugin
-   suite once, caching the resulting AST
-3. **Phase 3 (Format Generator)** reuses the cached AST and processed markdown
-   to produce HTML, PDF, Markdown and metadata exports without re-processing
-
-This separation keeps the remark integration focused on AST manipulation while
-allowing external services (CLI, API, workers) to orchestrate input/output
-concerns without duplicating work.
-
-### Preventing Reprocessing: PDF Generation
-
-**Historical Issue**: An earlier implementation of `generatePdfFormats()` called
-`PdfGenerator.generatePdf(markdown)`, which internally regenerated HTML from
-markdown. This violated the 3-phase pipeline's "process once, output many"
-principle, causing:
-
-- Double HTML conversion (once for HTML output, once inside PDF generation)
-- Inconsistent output between saved HTML files and embedded PDF HTML
-- Path resolution issues for CSS files (especially `highlight.css`)
-- Performance degradation
-
-**Solution**: Phase 3 now uses a two-step approach:
-
-1. Generate HTML once using `HtmlGenerator.generateHtml(markdown, options)`
-2. Convert that pre-generated HTML to PDF using
-   `PdfGenerator.generatePdfFromHtml(html, outputPath, options)`
-
-This ensures the PDF uses **exactly the same HTML** that would be saved to disk,
-with all CSS already resolved and applied.
-
-**Verification**: See `tests/integration/no-reprocessing.integration.test.ts`
-which uses spies to verify:
-
-- `generateHtml()` is called exactly once per variant (normal/highlight)
-- `generatePdfFromHtml()` is used instead of `generatePdf()`
-- The remark processor runs exactly once regardless of output formats
-
-## Plugin Suite
-
-Remark plugins live under `src/plugins/remark`. They follow unified conventions,
-receive the shared options object, and can rely on the metadata collected during
-Phase 1.
-
-### Phase-Aligned Groups
-
-The plugin suite is organized into **5 explicit processing phases** to ensure
-deterministic execution order and prevent subtle bugs like variables evaluating
-after conditionals (Issue #120):
-
-| Phase | Group                  | Plugins                                                                                          | Description                                                                                                 |
-| ----- | ---------------------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| 1     | Content Loading        | `remarkImports`                                                                                  | Load and merge external content via `@import` directives. Must run first to establish complete document AST |
-| 2     | Variable Expansion     | `remarkMixins`, `remarkTemplateFields`                                                           | Expand mixin definitions and resolve `{{field}}` template variables. **Critical: runs BEFORE conditionals** |
-| 3     | Conditional Evaluation | `processTemplateLoops`, `remarkClauses`                                                          | Evaluate conditional logic and loops. Variables are guaranteed to be resolved at this point                 |
-| 4     | Structure Parsing      | `remarkLegalHeadersParser`, `remarkHeaders`, `remarkCrossReferences`, `remarkCrossReferencesAst` | Parse document structure, legal headers and cross-references. Requires fully-expanded content               |
-| 5     | Post-Processing        | `remarkDates`, `remarkSignatureLines`, `remarkFieldTracking`, `remarkDebugAst`                   | Final transformations, date resolution, field tracking and debugging utilities                              |
-
-This phase-based architecture ensures that:
-
-- Variables are **always expanded before** conditional evaluation (fixes Issue
-  #120)
-- Imports load content **before** any transformation plugins run
-- Document structure is parsed **after** all content expansions complete
-- Field tracking and reporting happen **last** to capture the final state
-
-### Key Plugin Responsibilities
-
-- **AST-based imports** ensure embedded documents retain structure and HTML
-- **Template field resolution** integrates helper functions and guards against
-  double-processing by modifying nodes directly
-- **Field tracking** differentiates `filled`, `empty` and `logic` fields and is
-  the basis for highlight output and reporting
-  (`docs/architecture/05_field_tracking.md`)
-- **Header parsing** externalises legal-numbering rules so downstream tools can
-  reference consistent identifiers and CSS classes (see updated table in
-  `docs/output/css-classes.md`)
-
-## Plugin Metadata Registry & Order Validation
-
-The Legal Markdown processing pipeline includes an automatic plugin order
-validation system that ensures plugins are executed in the correct sequence.
-This is critical because some plugins depend on the output of others, and
-incorrect ordering can lead to processing errors or incorrect document output.
-
-### How It Works
-
-The plugin order validation system uses metadata-driven dependency declarations
-with topological sorting to determine the correct plugin execution order.
-
-### Plugin Metadata Registry
-
-Each plugin registers its metadata including **phase assignment** and
-**capabilities** in `src/plugins/remark/plugin-metadata-registry.ts`:
-
-```typescript
-export const PLUGIN_METADATA_LIST: PluginMetadata[] = [
-  // PHASE 1: CONTENT_LOADING
-  {
-    name: 'remarkImports',
-    phase: ProcessingPhase.CONTENT_LOADING,
-    description: 'Process @import directives and insert content as AST nodes',
-    capabilities: ['content:imported', 'metadata:merged'],
-    runBefore: ['remarkLegalHeadersParser', 'remarkMixins'],
-    required: false,
-    version: '2.0.0',
-  },
-
-  // PHASE 2: VARIABLE_EXPANSION
-  {
-    name: 'remarkMixins',
-    phase: ProcessingPhase.VARIABLE_EXPANSION,
-    description: 'Expand mixin definitions from frontmatter',
-    requiresPhases: [ProcessingPhase.CONTENT_LOADING],
-    requiresCapabilities: ['metadata:merged'],
-    capabilities: ['mixins:expanded'],
-    runBefore: ['remarkTemplateFields'],
-    required: false,
-  },
-  {
-    name: 'remarkTemplateFields',
-    phase: ProcessingPhase.VARIABLE_EXPANSION,
-    description: 'Expand template fields ({{field}}) with metadata values',
-    capabilities: ['fields:expanded', 'variables:resolved'],
-    runAfter: ['remarkMixins'],
-    required: true,
-  },
-
-  // PHASE 3: CONDITIONAL_EVAL
-  {
-    name: 'processTemplateLoops',
-    phase: ProcessingPhase.CONDITIONAL_EVAL,
-    description: 'Process conditional loops and template logic',
-    requiresPhases: [ProcessingPhase.VARIABLE_EXPANSION],
-    requiresCapabilities: ['variables:resolved'],
-    capabilities: ['conditionals:evaluated'],
-    required: true,
-  },
-  {
-    name: 'remarkClauses',
-    phase: ProcessingPhase.CONDITIONAL_EVAL,
-    description: 'Process conditional clauses {{#if condition}}...{{/if}}',
-    required: false,
-  },
-
-  // PHASE 4: STRUCTURE_PARSING
-  {
-    name: 'remarkLegalHeadersParser',
-    phase: ProcessingPhase.STRUCTURE_PARSING,
-    description: 'Parse legal header syntax (l., ll., lll.) into AST metadata',
-    requiresPhases: [ProcessingPhase.CONTENT_LOADING],
-    capabilities: ['headers:parsed'],
-    runBefore: ['remarkHeaders', 'remarkCrossReferences'],
-    required: true,
-  },
-  {
-    name: 'remarkCrossReferences',
-    phase: ProcessingPhase.STRUCTURE_PARSING,
-    description: 'Process cross-references between document sections',
-    requiresCapabilities: ['headers:parsed'],
-    capabilities: ['crossrefs:resolved'],
-    runAfter: ['remarkLegalHeadersParser'],
-    runBefore: ['remarkHeaders'],
-    required: false,
-  },
-  {
-    name: 'remarkHeaders',
-    phase: ProcessingPhase.STRUCTURE_PARSING,
-    description: 'Process and number legal headers',
-    requiresCapabilities: ['headers:parsed'],
-    capabilities: ['headers:numbered'],
-    runAfter: ['remarkLegalHeadersParser', 'remarkCrossReferences'],
-    required: true,
-  },
-
-  // PHASE 5: POST_PROCESSING
-  {
-    name: 'remarkDates',
-    phase: ProcessingPhase.POST_PROCESSING,
-    description: 'Process date references (@today syntax)',
-    required: false,
-  },
-  {
-    name: 'remarkFieldTracking',
-    phase: ProcessingPhase.POST_PROCESSING,
-    description: 'Track field usage for highlighting and reporting',
-    requiresCapabilities: ['fields:expanded'],
-    required: false,
-  },
-];
+```text
+unified()
+  .use(remarkParse)
+  .use(legalMarkdownSyntax)
+  .use(remarkLegalHeadersParser)      // unless --no-headers
+  .use(remarkHeaderNumbers)           // unless --no-headers
+  .use(remarkSignatureLines)
+  .use(remarkCrossReferences)         // unless --no-references
+  .use(remarkHeaders)                 // unless --no-headers
+  .use(literals.restoreTree)          // the masked code and escapes come back
+  .use(remarkValues)
+  .use(compiler)                      // stringifyMarkdown; the tree is kept as `result.ast`
 ```
 
-**Key Metadata Fields:**
-
-- **`phase`**: Explicit phase assignment (1-5) ensures deterministic ordering
-- **`capabilities`**: Semantic tags describing what the plugin produces (e.g.,
-  `'variables:resolved'`, `'headers:parsed'`)
-- **`requiresPhases`**: Which phases must complete before this plugin runs
-- **`requiresCapabilities`**: Which capabilities must be available before this
-  plugin runs
-- **`runBefore`/`runAfter`**: Fine-grained ordering within a phase (legacy
-  constraints, still supported)
-- **`required`**: Whether the plugin is mandatory for correct processing
-
-### Dependency Declarations
-
-Plugins declare dependencies using a **two-tier system**:
-
-**1. Phase-Level Dependencies (Coarse-Grained)**
-
-- **`phase`**: Mandatory field assigning the plugin to one of 5 phases
-- **`requiresPhases`**: Array of phases that must complete before this plugin
-  runs
-- **`requiresCapabilities`**: Array of semantic capabilities that must be
-  available (e.g., `'variables:resolved'`)
-- **`capabilities`**: Array of semantic tags this plugin provides (e.g.,
-  `'headers:parsed'`)
-
-**2. Plugin-Level Dependencies (Fine-Grained, within phases)**
-
-- **`runBefore`**: Array of plugin names that must run AFTER this plugin
-- **`runAfter`**: Array of plugin names that must run BEFORE this plugin
-
-**Example: Phase-based ordering prevents Issue #120**
-
-```typescript
-// remarkTemplateFields runs in Phase 2 (VARIABLE_EXPANSION)
-{
-  phase: ProcessingPhase.VARIABLE_EXPANSION,
-  capabilities: ['variables:resolved']
-}
-
-// processTemplateLoops runs in Phase 3 (CONDITIONAL_EVAL)
-// and explicitly requires variables to be resolved first
-{
-  phase: ProcessingPhase.CONDITIONAL_EVAL,
-  requiresPhases: [ProcessingPhase.VARIABLE_EXPANSION],
-  requiresCapabilities: ['variables:resolved']
-}
-```
-
-This guarantees that **variables always expand before conditionals evaluate**,
-preventing the subtle bug where conditionals would evaluate against unexpanded
-`{{variable}}` syntax instead of actual values.
-
-These constraints create a dependency graph that the validator resolves using
-topological sorting within each phase.
-
-### Automatic Validation
-
-The `legal-markdown-processor.ts` automatically validates plugin order when
-`validatePluginOrder` option is enabled (default in development):
-
-```typescript
-// Validate plugin order if requested
-if (options.validatePluginOrder) {
-  const validationResult = validatePluginOrder(orderedPluginNames);
-
-  if (!validationResult.isValid) {
-    console.warn('[Plugin Order Validation] Issues detected:');
-    validationResult.violations.forEach(violation => {
-      console.warn(`  - ${violation}`);
-    });
-
-    if (validationResult.hasCriticalViolations) {
-      throw new Error(
-        'Critical plugin order violations detected. ' +
-          'The processing pipeline may produce incorrect results.'
-      );
-    }
-  }
-}
-```
-
-### Plugin Order Validator
-
-The `PluginOrderValidator` class
-(`src/plugins/remark/plugin-order-validator.ts`) provides comprehensive
-validation logic including:
-
-- **Dependency violations**: `runBefore`/`runAfter` constraint violations
-- **Conflicts**: Plugins that cannot be used together
-- **Circular dependencies**: Detects impossible ordering scenarios
-- **Capability validation**: Ensures required capabilities are provided before
-  use
-- **Phase validation**: Verifies plugins don't require later phases
-
-```typescript
-import { PluginOrderValidator } from './plugins/remark/plugin-order-validator';
-import { GLOBAL_PLUGIN_REGISTRY } from './plugins/remark/plugin-metadata-registry';
-
-const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
-
-const result = validator.validate(
-  ['remarkImports', 'remarkTemplateFields', 'remarkHeaders'],
-  {
-    throwOnError: false,
-    logWarnings: true,
-    debug: false,
-  }
-);
-
-if (!result.valid) {
-  console.error('Validation errors:', result.errors);
-  console.warn('Validation warnings:', result.warnings);
-  console.log('Suggested order:', result.suggestedOrder);
-}
-```
-
-#### Validation Result
-
-The validator returns a detailed result object:
-
-```typescript
-interface PluginOrderValidationResult {
-  valid: boolean; // Overall validation status
-  errors: PluginOrderError[]; // Critical errors
-  warnings: PluginOrderWarning[]; // Non-critical warnings
-  suggestedOrder?: string[]; // Suggested correct order (if validation failed)
-}
-
-interface PluginOrderError {
-  type:
-    | 'dependency-violation'
-    | 'conflict'
-    | 'circular-dependency'
-    | 'capability-missing' // NEW in Phase 3
-    | 'phase-dependency'; // NEW in Phase 3
-  plugin: string;
-  relatedPlugin?: string;
-  message: string;
-}
-```
-
-**NEW in Phase 3**: The validator now automatically checks:
-
-1. **Capability Dependencies**: Ensures that when a plugin requires a capability
-   (via `requiresCapabilities`), there's at least one earlier plugin in the
-   execution order that provides it (via `capabilities`)
-
-2. **Phase Dependencies**: Validates that plugins with `requiresPhases` only
-   reference earlier phases, preventing impossible dependencies
-
-```typescript
-// Example: Capability validation catches this error
-const result = validator.validate(['processTemplateLoops']); // Missing remarkTemplateFields
-
-// Error: Plugin "processTemplateLoops" requires capability "variables:resolved"
-// but no earlier plugin provides it
-```
-
-### Common Plugin Ordering Patterns
-
-#### Pattern 1: Content Loading First (Phase 1)
-
-Content imports must always run in Phase 1 to establish the complete document:
-
-```typescript
-// ✅ CORRECT - remarkImports in Phase 1
-{
-  phase: ProcessingPhase.CONTENT_LOADING; // Phase 1
-}
-
-// ❌ INCORRECT - Would violate phase ordering
-{
-  phase: ProcessingPhase.VARIABLE_EXPANSION; // Phase 2 - TOO LATE
-}
-```
-
-#### Pattern 2: Variables Before Conditionals (Phase 2 → Phase 3)
-
-**Critical for Issue #120**: Variables MUST expand before conditionals evaluate:
-
-```typescript
-// ✅ CORRECT - Variables in Phase 2, Conditionals in Phase 3
-{
-  name: 'remarkTemplateFields',
-  phase: ProcessingPhase.VARIABLE_EXPANSION,  // Phase 2
-  capabilities: ['variables:resolved']
-}
-{
-  name: 'processTemplateLoops',
-  phase: ProcessingPhase.CONDITIONAL_EVAL,  // Phase 3
-  requiresCapabilities: ['variables:resolved']
-}
-
-// ❌ INCORRECT - Would cause conditionals to evaluate against {{var}} syntax
-// (This was the bug in Issue #120)
-{
-  name: 'processTemplateLoops',
-  phase: ProcessingPhase.VARIABLE_EXPANSION,  // Phase 2 - WRONG
-}
-{
-  name: 'remarkTemplateFields',
-  phase: ProcessingPhase.CONDITIONAL_EVAL,  // Phase 3 - WRONG
-}
-```
-
-#### Pattern 3: Header Parsing Before Processing (Within Phase 4)
-
-Header parsing must happen before header numbering, both in Phase 4:
-
-```typescript
-// ✅ CORRECT - Both in Phase 4, but runBefore/runAfter ensures order
-{
-  name: 'remarkLegalHeadersParser',
-  phase: ProcessingPhase.STRUCTURE_PARSING,  // Phase 4
-  runBefore: ['remarkHeaders']
-}
-{
-  name: 'remarkHeaders',
-  phase: ProcessingPhase.STRUCTURE_PARSING,  // Phase 4
-  runAfter: ['remarkLegalHeadersParser']
-}
-
-// ❌ INCORRECT - Wrong phase assignment
-{
-  name: 'remarkHeaders',
-  phase: ProcessingPhase.VARIABLE_EXPANSION,  // Phase 2 - TOO EARLY
-}
-```
-
-#### Pattern 4: Cross-References Before Headers (Within Phase 4)
-
-Cross-references must extract `|key|` patterns before header numbering:
-
-```typescript
-// ✅ CORRECT - Explicit ordering within Phase 4
-{
-  name: 'remarkCrossReferences',
-  phase: ProcessingPhase.STRUCTURE_PARSING,  // Phase 4
-  runBefore: ['remarkHeaders']
-}
-{
-  name: 'remarkHeaders',
-  phase: ProcessingPhase.STRUCTURE_PARSING,  // Phase 4
-  runAfter: ['remarkCrossReferences']
-}
-```
-
-### Troubleshooting Plugin Order Issues
-
-#### Problem: Validation Warnings
-
-**Symptom**: Console warnings about plugin order violations
-
-**Solution**:
-
-1. Check the violation messages for specific ordering requirements
-2. Review plugin metadata in `plugin-metadata-registry.ts`
-3. Reorder plugins in processor to match suggested order
-4. Run tests to verify correct behavior
-
-#### Problem: Processing Produces Incorrect Output
-
-**Symptom**: Document output doesn't match expectations
-
-**Diagnostic Steps**:
-
-1. Enable plugin order validation: `{ validatePluginOrder: true }`
-2. Check console for validation warnings
-3. Enable debug mode: `{ debug: true }`
-4. Review plugin execution order in logs
-5. Compare with expected order from metadata registry
-
-**Example Debug Output**:
-
-```typescript
-const result = await processLegalMarkdownWithRemark(content, {
-  validatePluginOrder: true,
-  debug: true,
-});
-
-// Output:
-// [Plugin Order Validation] Checking order: remarkImports, remarkTemplateFields, ...
-// [Plugin Order Validation] ✓ Valid order
-// [remarkImports] Processing 2 imports
-// [remarkTemplateFields] Expanding 5 template fields
-// [remarkHeaders] Processing 3 headers
-```
-
-#### Problem: Circular Dependencies
-
-**Symptom**: Error: "Circular dependency detected"
-
-**Solution**:
-
-1. Review plugin metadata for conflicting constraints
-2. Remove unnecessary `runBefore`/`runAfter` declarations
-3. Ensure constraints form a directed acyclic graph (DAG)
-
-**Example Fix**:
-
-```typescript
-// ❌ INCORRECT - Circular dependency
-{
-  name: 'pluginA',
-  runAfter: ['pluginB']
-},
-{
-  name: 'pluginB',
-  runAfter: ['pluginA']
-}
-
-// ✅ CORRECT - Remove one constraint
-{
-  name: 'pluginA',
-  runAfter: ['pluginB']
-},
-{
-  name: 'pluginB',
-  // No runAfter needed
-}
-```
-
-### Adding New Plugins
-
-When adding a new plugin to the processing pipeline:
-
-1. **Determine the correct phase** for your plugin:
-   - Phase 1 (CONTENT_LOADING): Loads external content
-   - Phase 2 (VARIABLE_EXPANSION): Expands variables/mixins
-   - Phase 3 (CONDITIONAL_EVAL): Evaluates conditions/loops
-   - Phase 4 (STRUCTURE_PARSING): Parses document structure
-   - Phase 5 (POST_PROCESSING): Final transformations
-
-2. **Register plugin metadata** in `plugin-metadata-registry.ts`:
-
-```typescript
-{
-  name: 'remarkMyNewPlugin',
-  phase: ProcessingPhase.STRUCTURE_PARSING,  // Choose appropriate phase
-  description: 'Description of what it does',
-
-  // Phase-level dependencies
-  requiresPhases: [ProcessingPhase.VARIABLE_EXPANSION],  // If needed
-  requiresCapabilities: ['variables:resolved'],  // If needed
-  capabilities: ['my-feature:processed'],  // What this provides
-
-  // Fine-grained ordering within phase (if needed)
-  runAfter: ['remarkImports'],
-  runBefore: ['remarkHeaders'],
-
-  required: false,
-}
-```
-
-3. **Add plugin to processor** in `legal-markdown-processor.ts`:
-
-```typescript
-processor.use(remarkMyNewPlugin, {
-  metadata: result.metadata,
-  debug: options.debug,
-});
-```
-
-4. **Add unit tests** to verify plugin behavior:
-
-```bash
-# Create test file
-tests/unit/plugins/remark/my-new-plugin.unit.test.ts
-
-# Test phase assignment, capabilities, and interactions
-```
-
-5. **Run validation** to ensure correct ordering:
-
-```bash
-npm test -- tests/integration/plugin-order-validation.integration.test.ts
-npm test -- tests/unit/plugins/remark/plugin-metadata-registry.unit.test.ts
-```
-
-6. **Verify behavior** with integration tests showing plugin interactions
-
-### Best Practices
-
-1. **Choose the Right Phase**: Assign plugins to the earliest phase where they
-   can safely run
-2. **Use Capabilities**: Declare semantic capabilities to make dependencies
-   explicit and self-documenting
-3. **Minimal Constraints**: Only declare necessary `runBefore`/`runAfter`
-   constraints within a phase
-4. **Document Dependencies**: Explain why ordering matters in plugin description
-   and comments
-5. **Test Phase Assignment**: Add unit tests to
-   `plugin-metadata-registry.unit.test.ts` for new plugins
-6. **Integration Tests**: Add tests for plugin interaction scenarios, especially
-   cross-phase dependencies
-7. **Enable Validation**: Always validate in development mode to catch ordering
-   issues early
-8. **Monitor Output**: Watch for validation warnings in production logs
-
-**Phase Assignment Guidelines:**
-
-- If your plugin **loads content from files** → Phase 1 (CONTENT_LOADING)
-- If your plugin **expands variables or mixins** → Phase 2 (VARIABLE_EXPANSION)
-- If your plugin **evaluates conditionals or loops** → Phase 3
-  (CONDITIONAL_EVAL)
-- If your plugin **parses structure (headers, refs)** → Phase 4
-  (STRUCTURE_PARSING)
-- If your plugin **does final formatting or tracking** → Phase 5
-  (POST_PROCESSING)
-
-## Legal Markdown Processor Result
-
-`processLegalMarkdownWithRemark` returns a `LegalMarkdownProcessorResult` with:
-
-- `content`  processed markdown (respecting `noIndent`, `noHeaders`, etc.)
-- `metadata`  merged metadata, including values injected during Phase 1
-- `ast`  cached mdast tree available for downstream format generation
-- `exportedFiles`  metadata exports written during processing
-- `reports`  field tracking and diagnostic reports when enabled
-
-Phase 3 consumes this object directly, so any plugin that needs to expose extra
-information can attach it here without reprocessing documents.
-
-## Diagnostics & Tooling
-
-- Enable `debug: true` to see plugin-by-plugin logging, order validation output
-  and timing information throughout the pipeline
-- Use `remarkDebugAst` locally to inspect AST transformations
-- Dedicated utilities (`tests/unit/utils/plugin-order-validator.unit.test.ts`)
-  cover the validator behaviour, ensuring dependency errors are actionable
-- Repository scripts continue to expose quick smoke checks for HTML comment
-  preservation, legal header numbering and cross-reference resolution
-
-## Testing Coverage
-
-- `tests/integration/plugin-order-validation.integration.test.ts` asserts that
-  order violations are detected and reported with actionable guidance
-- Suite-specific unit tests (e.g.
-  `tests/unit/plugins/remark/imports.unit.test.ts`,
-  `tests/unit/plugins/remark/css-classes.unit.test.ts`) verify plugin-specific
-  behaviours such as AST insertion, CSS class application and highlight markup
-- Field tracking expectations remain documented and enforced in
-  `tests/unit/plugins/remark/html-comments.unit.test.ts` and related cases
-- `tests/integration/legacy-remark-parity.integration.test.ts` verifies
-  functional equivalence between legacy processors and remark plugins
-- `tests/integration/imports-with-html.integration.test.ts` provides end-to-end
-  verification of HTML preservation through the import pipeline
+The processor is built for each call, with the value table, the tracker and the source map of that call. Nothing is shared between calls, so documents can be processed at once.
+
+### The Markdown dialect
+
+`legalMarkdownSyntax` (`src/core/pipeline/markdown-syntax.ts`) is GitHub Flavored Markdown with three changes:
+
+- a run of ten or more underscores (`SIGNATURE_LENGTH`) is a line to sign on, never emphasis
+- an e-mail address or a URL in prose is a link that keeps the way it was written: the Markdown output writes it back as it was, and the HTML, PDF and DOCX have the link. A value that a field prints is text, and so is an address in code or in braces
+- a text node remembers which of its underscores were escaped, in `data.escapes`
+
+`parseMarkdown` builds a tree with the same dialect, for the places that start from Markdown text instead of a result.
+
+## The Plugins
+
+All plugins live in `src/plugins/remark/` and are exported from its `index.ts`. They recognise directives by node type, not by regular expressions over the text.
+
+| Plugin                     | What it does                                                                                                                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `remarkLegalHeadersParser` | A line that starts with one to nine `l`, a point and a blank is a legal header. Its title keeps its nodes (links, emphasis, code). Levels 1 to 6 become headings, 7 to 9 paragraphs; both carry `data.legalHeader` |
+| `remarkHeaderNumbers`      | Computes the numbering of every legal header and leaves it in `data.legalHeader.prefix`                                                                                                                            |
+| `remarkSignatureLines`     | A run of ten or more underscores becomes a `signatureLine` node with the class `signature-line`                                                                                                                    |
+| `remarkCrossReferences`    | `\|key\|` at the start of a header title defines a key; anywhere else in text it prints that header's prefix                                                                                                       |
+| `remarkHeaders`            | Writes the prefix before each legal header title                                                                                                                                                                   |
+| `remarkValues`             | Puts the printed values in place of their markers, last                                                                                                                                                            |
+
+### Legal headers and numbering
+
+A `l.` line is a request for a number, so every legal header takes one, whatever its title says and whatever the output is. Any other heading takes none. The format of a level comes from `level-1`, `level-one` or `level_one` in the front matter, `%n.` by default. In a format:
+
+- `%n` and `%o` are the number of the header; `%a` and `%c`, a lowercase letter; `%A`, an uppercase one; `%r` and `%R`, a Roman numeral
+- tokens written together are consecutive levels, the last one being the header's own: `%n%a%r` in level 5 is the number of level 3, the letter of level 4 and the Roman numeral of level 5
+- `%l1` to `%l9` are the number of that level; `%s`, `%t`, `%f` and `%i`, the one of 1, 2, 3 and 4 levels above; they stay as written when there is no such level
+- `%02n` and `%02l1` have leading zeros
+
+`--no-reset` makes the numbering continuous, and `--no-indent` writes the Markdown headings flat.
+
+### Cross-references
+
+`l. |pay| Payment` defines the key `pay`. Elsewhere, `|pay|` prints what the header prints before its title (`LegalHeader.prefix`): there is no other numbering, so the reference and the header cannot disagree. A key has letters, digits, `_`, `.` and `-`; it is defined only at the start of a title and never falls back to metadata. Only a key that is defined is replaced, and only in text: code, HTML, addresses and the values of fields stay as they are. A reference to a key that no header defines stays literal and counts as unresolved. Any other text between pipes, such as `wire | cheque | cash`, is prose. A key defined twice throws `TemplateError` with both lines.
+
+### Signature lines
+
+The line is a node, not a string with a tag in it. Alone in its line it is a signature line and not a thematic break.
+
+## The Nodes Plugins Add
+
+`src/plugins/remark/nodes.ts` defines them. A plugin never writes tags as a string; it adds a node with the properties of its HTML element (`data.hName`, `data.hProperties`), and each output writes it its own way.
+
+| Node                   | Made by                                             | Markdown writes                | HTML writes                     |
+| ---------------------- | --------------------------------------------------- | ------------------------------ | ------------------------------- |
+| `signatureLine`        | `remarkSignatureLines`                              | the underscores                | `<span class="signature-line">` |
+| `trackedSpan`          | `remarkValues` with field tracking                  | a `<span class="legal-field">` | the same span                   |
+| `spanStart`, `spanEnd` | `remarkValues`, around a stretch that crosses nodes | the open and close tags        | `placeSpans`                    |
+
+## Putting the Values in the Tree
+
+`remarkValues` (`src/plugins/remark/values.ts`) runs after every other plugin, so no plugin reads a value as a directive. It splits each text node at its markers and replaces each marker with its entry of the value table. What the value becomes depends on the node its marker is in:
+
+- in text: literal text; with field tracking on, inside a tracking span. The value of `{{{field}}}` is read as inline Markdown with a second parser that has block syntax disabled, so a heading or HTML in a value is text too
+- in a link destination, a title, an `alt` or code: the text of the value alone
+- in HTML: the text escaped, with a span only where one can be
+- in a table cell or a link: a single line, so a value with line breaks is joined with spaces; a blank line in a value elsewhere ends the paragraph
+
+An entry that carries a line (`markDefinitions`) prints nothing; it tells `remarkCrossReferences` where its key was defined.
+
+## Markdown from the Tree
+
+`stringifyMarkdown` (`src/core/pipeline/markdown-options.ts`) is `remark-stringify` with GFM and handlers for the project's nodes. Underscores are written as they were: the escaped ones are in the tree, and no other is emphasis where it stands. Emphasis and bold are written only with asterisks, also when nested: `mdast-util-to-markdown` 2.2 would choose underscores for some. The compiler stores the tree in `DocumentState` before writing, which is how `result.ast` is the same tree the Markdown was written from. Markdown with tracking spans is written from its `data.highlighted`.
+
+## HTML from the Tree
+
+`renderHtmlBody` (`src/core/pipeline/html-body.ts`) is the only way from a document to HTML. The HTML, PDF and DOCX outputs and the browser bundle all use it.
+
+1. It clones the tree, so the result can be rendered again. With `highlight` the tree is its `data.highlighted`, the one of the review variant.
+2. With `highlight`, `placeSpans` makes the tracking spans.
+3. `remark-rehype` and `rehype-stringify` write the HTML. Code and text are escaped whatever they hold; HTML that the author wrote is kept.
+4. `applyDomTransformations` adapts it to a legal document with cheerio: short lists get `no-break`, one-paragraph items are compacted, tables are wrapped in `table-responsive`, images get an empty `alt`, and footnotes become a `footnotes` block.
+
+`HtmlGenerator` (`src/extensions/generators/html-generator.ts`) wraps the body in a document with the default stylesheet (from `package-resources.ts`) or the one the caller gives, plus the highlight stylesheet in the review variant.
+
+## What Is Not a Plugin
+
+- Imports: resolved before parsing (step 3)
+- Optional clauses and the template: before parsing (steps 5 and 6)
+- Field substitution: markers in the text and `remarkValues` on the tree
+
+The clause plugin of earlier versions no longer exists. See `plugin-capabilities.md` for how plugin order is enforced.

@@ -11,7 +11,7 @@
  *
  * @example
  * ```typescript
- * import { isValidUrl, sanitizeFileName } from './validation';
+ * import { isValidUrl, sanitizeFileName } from './validation.js';
  *
  * // Validate URLs
  * const isValid = isValidUrl('https://example.com');

@@ -5,31 +5,25 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('Header Leading Zero Variables', () => {
@@ -39,7 +33,7 @@ describe('Header Leading Zero Variables', () => {
 ll. Second Header
 lll. Third Header`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%02n.',
           'level-2': '%02n.',
@@ -59,7 +53,7 @@ lll. Third Header`;
       const input = `l. Header One
 ll. Header Two`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%03n.',
           'level-2': '%03n.'
@@ -86,7 +80,7 @@ l. Nine
 l. Ten
 l. Eleven`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%02n.'
         },
@@ -106,7 +100,7 @@ l. Eleven`;
       const input = `l. First Level
 ll. Second Level`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Article %n.',
           'level-2': 'Section %02l1.%n.'
@@ -126,7 +120,7 @@ ll. Background
 lll. Previous Work
 ll. Methodology`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%02n.',
           'level-2': '%02l1.%02l2',
@@ -150,7 +144,7 @@ ll. Methodology`;
 ll. Second Level
 lll. Third Level`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%02l1.',
           'level-2': '%02l1.%02l2',
@@ -172,7 +166,7 @@ ll. Section One
 lll. Subsection One
 llll. Item One`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Chapter %03l1',
           'level-2': 'Section %02l1.%02l2',
@@ -196,7 +190,7 @@ llll. Item One`;
       const input = `l. First
 ll. Second`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': '%03n.',
           'level-2': '%02n.%02l1'
@@ -215,7 +209,7 @@ ll. Second`;
 ll. Chapter One
 lll. Section One`;
       
-      const options: RemarkHeadersOptions = {
+      const options: HeaderOptions = {
         metadata: {
           'level-1': 'Part %R',
           'level-2': 'Chapter %02n (%A)',

@@ -6,15 +6,16 @@ support.
 ## 📋 What this example demonstrates
 
 - Field tracking in headers
-- Header highlighting
-- Processing analytics
-- Visual feedback
+- The review variant of the HTML (`--highlight`)
+- The Markdown, which is the same with or without `--highlight`
 
 ## 📁 Files
 
 - **tracked-document.md** - Document with trackable fields in headers
-- **tracked-document.output.md** - Processed with field markers
-- **tracked-document.output.html** - HTML with field highlighting
+- **tracked-document.output.md** - Processed Markdown (no tracking markup)
+- **tracked-document.output.html** - HTML as it is sent
+- **tracked-document.output.HIGHLIGHT.html** - HTML with the review markup of
+  each field
 
 ## 🚀 Usage
 
@@ -25,9 +26,9 @@ support.
 ## 🔍 Key features shown
 
 1. **Field Tracking**: Monitoring field usage in headers
-2. **Visual Highlighting**: CSS classes for field identification
-3. **Analytics**: Processing statistics and reports
-4. **Review Support**: Tools for document review and validation
+2. **Visual Highlighting**: CSS classes for field identification, in the
+   `HIGHLIGHT` variant only
+3. **Review Support**: A variant of the document for whoever reviews it
 
 ## 💡 Learn more
 

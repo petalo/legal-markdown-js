@@ -1,84 +1,175 @@
-# Golden Fixtures
+# Golden fixtures
 
-Golden fixtures provide a stable output baseline for
-`processLegalMarkdownAsync`.
+Golden fixtures send whole documents through `processLegalMarkdown` (exported
+from `src/index.ts`, the library seam) and compare the result with a file on
+disk. There are two kinds, kept in separate directories:
+
+| Directory             | Runner              | What `expected.md` means                               | `UPDATE_GOLDEN`         |
+| --------------------- | ------------------- | ------------------------------------------------------ | ----------------------- |
+| `spec/`               | `spec.test.ts`      | The correct output, written and reviewed by hand       | Refused: the run aborts |
+| `snapshots/markdown/` | `snapshots.test.ts` | What the code outputs today, defects included          | Allowed, diff justified |
+| `snapshots/html/`     | `html.test.ts`      | Today's HTML `<body>` for five plain Markdown snippets | Allowed, diff justified |
+
+The product decisions the spec expectations follow are in section 2 of
+`docs/audits/fix-plan-2026-12-01.md`.
+
+## How a fixture is compared
+
+`harness.ts` holds the shared code. For each fixture directory it reads
+`input.md` as is, applies `config.yaml`, calls
+`processLegalMarkdown(input, { ...options, basePath: <fixtureDir> })` with the
+clock fixed at `2026-03-04T12:00:00Z`, and checks:
+
+- `expected.md` byte for byte. Line endings, trailing spaces and the final
+  newline are part of the expectation; nothing is normalised. An output with a
+  stray `\r` fails.
+- `expected.html` (spec), the `<body>` of the clean HTML, and
+  `expected.highlight.html`, when present, the one of the review variant. They
+  are compared as trees, whatever the blanks that HTML ignores and the order of
+  the attributes; everything else counts.
+- `expected-metadata.yaml`, when present, against `result.metadata`. Dates are
+  compared by value (as ISO strings): change a date in the file and the test
+  turns red.
+
+`.gitattributes` marks `spec/` and `snapshots/` as `-text` so Git never rewrites
+their line endings (`124-crlf-input/input.md` is CRLF on purpose).
+`.prettierignore` keeps Prettier away from both directories.
 
 ## Fixture layout
 
-Each fixture lives in its own directory under `tests/golden/fixtures/` and
-follows:
-
 ```text
-tests/golden/fixtures/NN-category-name/
+tests/golden/spec/NN-category-name/
 ├── input.md                  # required
 ├── expected.md               # required
+├── expected.html             # required in spec/, unless an error is expected
+├── expected.highlight.html   # optional: the review variant
 ├── config.yaml               # optional
 ├── expected-metadata.yaml    # optional
 └── imports/                  # optional, for @import cases
 ```
 
-## Naming convention
+`snapshots/markdown/` uses the same layout, without HTML.
 
-Use: `NN-category-name`
+Name fixtures `NN-category-name`, with a number not used by another fixture of
+the same directory. A snapshot that records today's output for a spec fixture
+uses the same name as the spec fixture (its twin).
 
-- `NN` = numeric range by scenario family (e.g. `00`, `10`, `50`, `99`)
-- `category-name` = short kebab-case description
-
-Examples:
-
-- `00-noop-passthrough`
-- `21-headers-no-indent`
-- `51-frontmatter-import-nested`
-
-## `config.yaml` schema
-
-Supported keys:
+## `config.yaml`
 
 ```yaml
-options: # passed to processLegalMarkdownAsync options
-  exportMetadata: true
-  exportFormat: 'json'
-  enableFieldTracking: false
-  highlight: false
+options: # passed to processLegalMarkdown (processor option keys only)
+  enableFieldTracking: true
+  noIndent: true
 
-metadata: # injected as frontmatter override before processing
+metadata: # merged over the input's frontmatter before processing
   key: value
 
-expectedError: # if set, fixture expects a thrown error matching regex
+expectedError: # the fixture expects processLegalMarkdown to reject
   pattern: 'some regex'
 
-skip: # if true, fixture is skipped
-  reason: 'Pending feature X'
+skip: # skip the fixture
+  reason: 'why'
 
-async: true # default true (runner uses async API only)
+expectedFailure: # spec/ only: the expectation is right, the code is not yet
+  task: T45
+  reason: 'what is wrong today (audit and backlog IDs)'
 ```
 
-Notes:
+Unknown keys are an error.
 
-- Runner always uses `processLegalMarkdownAsync`.
-- Runner always passes `basePath: <fixtureDir>` so `@import` resolves within
-  that fixture.
+## Adding or changing a spec fixture
 
-## Updating snapshots
+1. Create `spec/NN-category-name/` with `input.md`.
+2. Write `expected.md` and `expected.html` by hand from the decisions in the
+   plan, not from the output. If the code does not produce it yet, add
+   `expectedFailure` with the task that will fix it, and add the fixture to the
+   list below.
+3. Run `npx vitest run tests/golden/spec.test.ts`.
+4. When a change to the code changes a spec output, edit `expected.md` by hand
+   in the same PR and say in the PR why the new output is the correct one.
 
-Use update mode to regenerate `expected.md` and existing/needed metadata
-snapshots:
+`expectedFailure` runs the test with `it.fails`: it stays green while the output
+differs and turns red as soon as it matches. The task named in it must then
+delete the `expectedFailure` block, and delete the snapshot twin if there is
+one.
+
+## Regenerating snapshots
 
 ```bash
-UPDATE_GOLDEN=1 npx vitest run tests/golden/
+UPDATE_GOLDEN=1 npx vitest run tests/golden/snapshots.test.ts tests/golden/html.test.ts
 ```
 
-Then run normally to verify:
+Snapshots are characterisation: they catch unintended changes, they do not say
+the output is right. A PR that regenerates one shows the diff and explains it.
+Never point `UPDATE_GOLDEN` at `spec.test.ts`; it refuses to run.
 
-```bash
-npx vitest run tests/golden/
-```
+## Expected failures
 
-## Adding a new fixture
+None. A spec fixture whose expectation the code does not meet yet is listed
+here, with the task that turns it green and removes the marker:
 
-1. Create a new `NN-category-name` directory.
-2. Add `input.md`.
-3. Add optional `config.yaml` and `imports/` files.
-4. Run snapshot update mode (`UPDATE_GOLDEN=1 ...`) to generate expected
-   outputs.
-5. Run golden tests normally and confirm they pass.
+| Fixture | Task | What is wrong today |
+| ------- | ---- | ------------------- |
+
+## Classification of the 34 fixtures that pinned defective output
+
+Audit finding C79 (backlog F48) found 34 of the 64 fixtures recording a defect
+as the expected output. For each one: what section 2 of the plan says the output
+must be, which task fixes it, and where the fixture lives now. "Twin" means a
+spec fixture with that output plus a snapshot of today's output under the same
+name.
+
+| Fixture                                | Defect pinned (audit ID)                                                                               | Correct output per section 2                                                                                                                                                                                                              | Task     | Now                                                                                                                                   |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `13-optional-clauses-subs`             | Nested clause leaves `\[Outer ...]{show_outer}` (C84)                                                  | `Outer starts  and continues.`: the inner clause is removed, the outer kept, no brackets                                                                                                                                                  | T41      | Spec, green                                                                                                                           |
+| `20-headers-basic`                     | Headers on one run-on line (C88)                                                                       | One header per line: `Article 1.`, `Section 1.`, `(1)`, `(2)`, `Section 2.`, ...                                                                                                                                                          | T05      | Spec, rewritten, green                                                                                                                |
+| `21-headers-no-indent`                 | Same (C88)                                                                                             | One header per line, no indentation with `noIndent`                                                                                                                                                                                       | T05      | Spec, rewritten, green                                                                                                                |
+| `25-headers-no-reset`                  | Same (C88)                                                                                             | One header per line; with `noReset` level 2 runs 1, 2, 3, 4 across articles                                                                                                                                                               | T05      | Spec, rewritten, green                                                                                                                |
+| `30-headers-leader-types`              | Same, and no leader token at all (C88)                                                                 | One header per line, with `%R`, `%A`, `%a`, `%r` formats                                                                                                                                                                                  | T05      | Spec, rewritten, green                                                                                                                |
+| `36-headers-with-crossrefs`            | Same, plus the warning badge in a heading (C88, C81)                                                   | Key defined as `l. \|key\| Title`; references print the cited prefix (`Article 1.`); no badge                                                                                                                                             | T47      | Spec, green (T47)                                                                                                                     |
+| `40-combo-headers-and-mixins`          | Headers on one line (C88)                                                                              | One header per line with fields resolved                                                                                                                                                                                                  | T05      | Spec, rewritten, green                                                                                                                |
+| `42-combo-headers-clauses-and-mixins`  | Same, plus a dangling `lll.` after a removed clause (C88, C84)                                         | One header per line; clauses in the body and inside a title are kept or removed by their condition                                                                                                                                        | T05      | Spec, rewritten, green. Open: what a header whose whole title is a removed clause becomes is not decided in section 2; T41 should ask |
+| `50-frontmatter-import-single`         | `Jurisdiction: {{jurisdiction}}` (C10)                                                                 | `Jurisdiction: Chile`; the main document wins on `author`                                                                                                                                                                                 | T40      | Spec, green                                                                                                                           |
+| `51-frontmatter-import-nested`         | Fused blocks and unresolved imported fields (C3, C10); the fixture imported a path that does not exist | `Layer two body.` / `Layer one body.` as separate paragraphs; `Client: Example Client Region: LATAM`, `Currency: CLP`. The spec twin fixes the import path; the snapshot keeps the original                                               | T40      | Spec, green                                                                                                                           |
+| `52-frontmatter-conflict-source-wins`  | `{{party.counterparty}}` unresolved (C10); metadata date compared as `{}` (C91)                        | Main wins on `title`, `date`, `party.name`; leaf merge brings `party.counterparty: Imported Counterparty`                                                                                                                                 | T40      | Spec, green; metadata written by hand                                                                                                 |
+| `53-frontmatter-nested-objects`        | Imported nested fields unresolved (C10)                                                                | `Industry: Finance`, `Phone: 555-0101`, `Storage: 500`; main wins on the rest                                                                                                                                                             | T40      | Spec, green                                                                                                                           |
+| `54-frontmatter-arrays-atomic`         | `{{extra_items.0}}` unresolved (C10)                                                                   | `Extra: alpha`; arrays from the main document are not merged with imported ones                                                                                                                                                           | T40      | Spec, green                                                                                                                           |
+| `55-frontmatter-type-mismatches`       | `{{currency}}` unresolved (C10)                                                                        | `Currency: USD`; main values win whatever the imported type                                                                                                                                                                               | T40      | Spec, green                                                                                                                           |
+| `56-frontmatter-force-commands`        | `{{output_mode}}` unresolved (C10)                                                                     | `Output mode: print`; the main `force_commands` wins                                                                                                                                                                                      | T40      | Spec, green                                                                                                                           |
+| `61-frontmatter-reserved-fields`       | `{{author}}` unresolved (C10)                                                                          | `Author: Imported Author`; reserved keys (`level-one`, `no-reset`) are filtered, so `{{level-one}}` stays literal and counts as unresolved                                                                                                | T40      | Spec, green                                                                                                                           |
+| `63-date-processing-format`            | Fixed in T32 (`date-format: US` was ignored, C38); the metadata lost from `"@today"` (C6), in T31      | `@today` is recognised quoted or not, so every key survives and `Stored effective` prints today's date; `"@today[long]"` is a whole-value `@today` with a format; `date-format` applies to dates printed without an explicit format (T32) | T32      | Snapshot only                                                                                                                         |
+| `65-crossrefs-body-text`               | `\|Definitions\|` never defined: fixture error                                                         | `l. \|definitions\| Definitions`; the reference prints `1.`                                                                                                                                                                               | T47      | Spec, green (T47)                                                                                                                     |
+| `66-mixed-features-combo`              | `\|Services\|` never defined: fixture error                                                            | `l. \|services\| Services` in the import; the reference prints `Article 2.`                                                                                                                                                               | T47      | Spec, green (T47)                                                                                                                     |
+| `67-large-document-stress`             | `[Advance payment required]{true}` deleted (C4)                                                        | The clause is kept: `Advance payment required` under `# 3. Payment`                                                                                                                                                                       | T41      | Spec, green                                                                                                                           |
+| `70-circular-import-self`              | Blocks fused around the failed import (C3)                                                             | Error naming file and line: a circular import is fatal (exit 3)                                                                                                                                                                           | T40      | Spec, green                                                                                                                           |
+| `71-circular-import-pair`              | Same (C3)                                                                                              | Same as 70                                                                                                                                                                                                                                | T40      | Spec, green                                                                                                                           |
+| `72-deep-import-chain`                 | Blocks fused; `@import level-11.md` left literal (C3)                                                  | Error at the depth limit, 10 nested imports (exit 3)                                                                                                                                                                                      | T40      | Spec, green                                                                                                                           |
+| `80-headers-default-no-yaml`           | Headers on one line (C88)                                                                              | One header per line with the default `%n.` at every level                                                                                                                                                                                 | T05      | Spec, rewritten, green                                                                                                                |
+| `81-headers-default-with-other-yaml`   | Same (C88)                                                                                             | Same                                                                                                                                                                                                                                      | T05      | Spec, rewritten, green                                                                                                                |
+| `82-combo-headers-default-with-mixins` | Same (C88)                                                                                             | Same, with fields resolved in titles                                                                                                                                                                                                      | T05      | Spec, rewritten, green                                                                                                                |
+| `83-bom-utf8-handling`                 | YAML printed into the body, fields unresolved (C70)                                                    | Identical to the same document without the BOM                                                                                                                                                                                            | T31      | Spec, green                                                                                                                           |
+| `87-all-nine-header-levels`            | Levels 7 to 9 as `####### 1. ...` text (C44)                                                           | Levels 7 to 9 numbered with their formats and emitted as paragraphs with their own CSS class. In Markdown, a paragraph with the prefix and no `#`                                                                                         | T46      | Spec, green                                                                                                                           |
+| `91-real-employment-contract`          | Levels 7 to 9 (C44); references print `Article 1.` where the header prints `1.` (C9)                   | Levels 7 to 9 as in 87; keys defined at the start of the title; references print `1.` and `2.`                                                                                                                                            | T46, T47 | Spec, green (T47); levels 7 to 9 rewritten in T46                                                                                     |
+| `97-helpers-combined`                  | Literal `## l. Term` headings: fixture error                                                           | `l. Term` lines numbered `# 1.` to `# 5.`                                                                                                                                                                                                 | T05      | Spec, rewritten, green                                                                                                                |
+| `99-integration-all-features`          | Headers on one line, unresolved imported field, warning badge (C88, C10, C81)                          | One header per line, `Service tier: Gold`, reference prints `Article 1.`                                                                                                                                                                  | T40, T47 | Spec, green (T47)                                                                                                                     |
+| `101-helpers-case-converters`          | Tracking spans inside code spans (C46)                                                                 | Code spans stay literal: `` `{{camelCase field_name}}` ``                                                                                                                                                                                 | T41      | Spec, green                                                                                                                           |
+| `105-crossref-misplaced-key`           | `Article 1.` reference text and the warning badge (C9, C81)                                            | Key at the start of the title; reference prints the header prefix; a `\|key\|` elsewhere in a title is a reference, left literal when undefined; no badge                                                                                 | T47      | Spec, green (T47)                                                                                                                     |
+| `106-loop-missing-value-placeholders`  | `[Other Party]` rendered as missing; empty loop items as `[[...]]` with `data-field="."` (C83, C85)    | `[Other Party]` is an ordinary value; an empty string prints nothing and counts as filled, in loops too                                                                                                                                   | T44      | Spec, green; markup written by hand                                                                                                   |
+
+One more fixture pins output outside the 34, now decided:
+
+| Fixture                  | Issue                                                         | Task    | Now                                            |
+| ------------------------ | ------------------------------------------------------------- | ------- | ---------------------------------------------- |
+| `103-helpers-power-trim` | Unrounded floats (`1.1576250000000001`) from the power helper | Decided | No rounding, by decision; snapshot stays as is |
+
+## Known limits
+
+- The clock is fixed at noon, local time, on 2026-03-04. CI runs the suite with
+  `TZ=UTC`, `America/Los_Angeles` and `Pacific/Auckland`.
+- Tracking markup (`<span class="legal-field ...">`) in `95`, `98`, `101`, `106`
+  and `107` is pinned as documented. T43 replaced the tracker and kept the
+  markup.
+- The C79 check (`grep` for `{{field}}`, `@import `, `cross-ref not extracted`
+  and mid-line `ll.` in every `expected.md`) only prints lines that are so on
+  purpose: a field with no value stays literal (`61`, `125`), escaped or code
+  text stays as written (`122`), and a line is one header (`26`).

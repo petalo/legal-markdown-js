@@ -1,399 +1,97 @@
-# Phase 2: String Transformations
+# String Transformations
 
-## Overview
+Steps 4 to 6 of the pipeline work on the assembled text, before remark sees it. They are the only steps that read text as text, so they are built to leave nothing for later steps to misread. The entry is `applyStringTransformations` in `src/core/pipeline/string-transformations.ts`.
 
-Phase 2 performs **string-level transformations** on raw markdown content BEFORE
-remark AST parsing. These transformations handle patterns that would be
-fragmented and impossible to match once the content is parsed into an AST.
+## Why These Steps Run Before the Parser
 
-**Module:** `src/core/pipeline/string-transformations.ts` **Related Issue:**
-[#149 - Refactor pipeline to separate string transformations from AST plugins](https://github.com/petalo/legal-markdown-js/issues/149)
-
-## Why String Transformations Exist
-
-### The AST Fragmentation Problem
-
-When remark parses markdown into an Abstract Syntax Tree (AST), it splits
-content into typed nodes (paragraphs, text, strong, emphasis, etc.). Multi-line
-patterns with markdown formatting get fragmented across these nodes, making it
-**impossible** for AST-based plugins to match complete patterns.
-
-### Example: Multi-line Optional Clause
-
-Consider this optional clause with markdown formatting:
+A Markdown parser splits a document into nodes. A clause such as the following spans a heading line, a blank line and a paragraph, and in the tree it is fragmented over several nodes, so a plugin cannot match it as one pattern. A template has the same problem: `{{#each}}` opens in one block and closes in another.
 
 ```markdown
 [l. **Warranties**
 
-The seller provides warranties.]{includeWarranties}
+The seller provides warranties.]{include_warranties}
 ```
 
-**As String (BEFORE remark):**
-
-```text
-✅ Regex can match the complete pattern:
-   /\[(.*?)\]\{(.*?)\}/s
-```
-
-**As AST (AFTER remark parsing):**
+The text is therefore transformed first. What keeps this safe is the order and the use of markers:
 
-```text
-❌ Plugin cannot see complete pattern - it's fragmented:
+1. mask what must not be read (code and escapes)
+2. translate the clauses into template blocks
+3. run the template, printing markers instead of values
 
-Paragraph {
-  children: [
-    Text("["),
-    Text("l. "),
-    Strong("Warranties"),      ← Markdown formatting creates nodes
-    Text("]{"),
-    Text("includeWarranties"),
-    Text("}")
-  ]
-}
-Paragraph {
-  children: [
-    Text("The seller provides warranties.")  ← New paragraph
-  ]
-}
-```
+After step 6 the text has no values in it; it has markers. A value can never be read as Markdown, a clause, an `@import` or a template, because it is not in the text when anything reads the text.
 
-The opening `[` and closing `]{condition}` are in different parts of the AST,
-and the content spans multiple paragraphs with nested formatting. No AST plugin
-can match this pattern.
+## Step 4: Masking
 
-## Transformation Order
+`maskLiteralText` (`src/core/pipeline/literal-text.ts`) scans the text once with `scanMarkdown` (`src/core/utils/markdown-scan.ts`), which asks the Markdown parser where fences and inline code are. In each of them, and in each `\{{field}}` or `\{{{field}}}` escape, every ASCII punctuation character is replaced by a private character that appears in neither the document nor its metadata.
 
-String transformations run in a specific order to handle dependencies:
+- fences and code spans keep their length, so Markdown parses the same code in the same place
+- a table cell can hold `\|` in code; it is kept
+- the private characters are chosen per call; `literals.mark` and the alphabet of the value markers come from the same pool
+- `literals.restoreTree` puts the characters back in a Markdown tree once the plugins have run, and `literals.restore` does it for a string (error messages, the titles that references read)
 
-```text
-1. Field Pattern Normalization
-   ├─ Convert custom patterns to standard {{field}} format
-   └─ Must run BEFORE template loops (Handlebars needs consistent syntax)
+The mask is why `` `{{client.name}}` `` in a document prints the braces and why `\{{client.name}}` prints `{{client.name}}`.
 
-2. Optional Clauses Processing
-   ├─ Evaluate [content]{condition} patterns
-   └─ Must run BEFORE template loops (allows Handlebars inside clauses)
+## Step 5: Optional Clauses
 
-3. Template Loops Processing
-   ├─ Expand {{#each}}, {{#if}}, etc. (Handlebars blocks)
-   └─ Must run AFTER field normalization (all fields use {{}} syntax)
-```
+`translateClauses` (`src/core/pipeline/optional-clauses.ts`) recognises two forms:
 
-## Decision Tree: String Transform vs AST Plugin
+- `[text]{condition}`: the text appears when the condition holds
+- `[{{key}}text]`: the text appears when `key` is true; the value is not printed, and one that is not a yes or a no gives a warning
 
-Use this decision tree to determine whether a feature should be implemented as a
-string transformation or a remark plugin:
+The scanner goes through the text once with a stack of open brackets: a `]` closes the last `[`. It skips template tags and escaped brackets. These are ordinary Markdown and are left alone:
 
-```text
-┌─ Does the pattern span multiple lines?
-│  └─ YES → String Transformation
-│
-├─ Does the pattern contain markdown formatting (**, *, [], etc.)?
-│  └─ YES → String Transformation
-│
-├─ Does the pattern need to see complete blocks (like {{#each}}...{{/each}})?
-│  └─ YES → String Transformation
-│
-├─ Does the pattern need AST context (node types, parent/child relationships)?
-│  └─ YES → Remark Plugin
-│
-├─ Does the feature need to insert or modify AST nodes?
-│  └─ YES → Remark Plugin
-│
-└─ Does the feature work on simple text replacement?
-   ├─ YES → Can be either (prefer String Transformation for simplicity)
-   └─ NO  → Remark Plugin
-```
+- the label of a reference link (`[text][label]{x}`), and `[label]{x}` when the document defines `label`
+- a footnote (`[^1]{x}`)
+- the box of a task item (`- [ ]{x}`)
 
-## Current String Transformations
+A `[` that stays open in front of a clause may have cut it: `checkLooseBrackets` (`src/core/pipeline/unpaired-brackets.ts`) parses the text once, only when there is such a bracket, and throws `TemplateError` when both are in the same block or the bracket has the form of a clause of several blocks. In the other cases it is a warning. `checkStrayEnds` does the same with a `]{condition}` that has no `[` left, after a bracket that is closed.
 
-### 1. Field Pattern Normalization
+Each clause becomes the block `{{#__lmClause ...}}...{{/__lmClause}}` (the helper name is `CLAUSE_HELPER`). The condition is the one that `{{#if}}` evaluates, so there is a single evaluator: comparisons, `&&`, `||` and helper calls in parentheses work the same way in both. A condition that cannot be evaluated throws `TemplateError` with the file and line of the clause, found through the source map. `--no-clauses` skips this step.
 
-**Purpose:** Convert custom field patterns to standard `{{field}}` format
+## Step 6: The Template Pass
 
-**Why String-Level:** Simple text replacement that must happen before Handlebars
-compilation
+`renderTemplate` (`src/extensions/template-loops.ts`) compiles the text with Handlebars once and renders it with the metadata of the document. The helpers (`src/extensions/helpers/`) are registered in `src/extensions/handlebars-engine.ts`.
 
-**Example:**
+### Printing
 
-```markdown
-<!-- Before -->
+Every expression that prints (a field, a path, a helper call) goes through one function, `renderValue` (`src/core/pipeline/render-value.ts`), so a value gives the same text wherever it is read:
 
-The price is |price| and tax is <tax>
+| Value                                | What it prints                       |
+| ------------------------------------ | ------------------------------------ |
+| absent, `null`, not a number or date | nothing to print: it is unresolved   |
+| an object, or a list that holds one  | nothing to print: it is unresolved   |
+| empty text                           | nothing, and it counts as filled     |
+| `false`, `0`                         | `false`, `0`                         |
+| a date                               | in its own format, or ISO            |
+| a list                               | its items, joined by commas          |
+| `[TEXT]`                             | `[TEXT]`, or pending with the option |
 
-<!-- After -->
+A value that is unresolved stays in the document as the literal `{{field}}` and is added to `unresolvedFields`. `--bracketed-as-pending` makes a value such as `[To be defined]` count as unresolved too. A text that starts with `\[` and ends with `\]` is how a field holds a value with real brackets.
 
-The price is {{price}} and tax is {{tax}}
-```
+`{{field}}` prints its value as literal text. `{{{field}}}` prints it as inline Markdown (emphasis, links, code); anything else a value holds, such as a heading or HTML, is text too.
 
-**Future:** May support additional custom patterns like `|field|` or `<field>`
+### The value table
 
-### 2. Optional Clauses
+The template never writes a value into the text. It writes a marker and keeps the value in the `ValueTable` of the call (`src/core/pipeline/value-table.ts`):
 
-**Purpose:** Conditionally include/exclude content blocks based on metadata
+- a marker is `open`, the digits of an index, `close`; all of them are private characters of the alphabet the mask reserved
+- an entry is a value (with its text, whether it is Markdown and, when tracking is on, its span), the start of a tracked stretch, or its end
+- markers are replaced in one pass, so a value that looks like a marker is just text
+- two documents processed at once share nothing: the table belongs to the call
 
-**Why String-Level:** Multi-line content with markdown formatting gets
-fragmented in AST (see example above)
+`remarkValues` reads the table at step 8.
 
-**Syntax:** `[content]{condition}`
+### Cross-reference definitions
 
-**Example:**
+Before the template runs, `markDefinitions` puts a marker, which prints nothing, after each `|key|` that follows an `l.`. It records the line of the document. The lines that templates add and remove would move the others, and the error for a key defined twice needs the right line.
 
-```markdown
-<!-- Input -->
+### Errors
 
-[l. **Warranties**
+A template error is a `LocatedTemplateError` with a line of the template. `applyStringTransformations` turns it into a `TemplateError` whose message starts with the file and line (`contract.md:12`), after restoring the masked text and the values in the message. A clause condition error names the clause.
 
-The seller provides the following warranties:
+## What Does Not Happen Here
 
-- Warranty 1
-- Warranty 2]{includeWarranties}
-
-<!-- With includeWarranties=true: -->
-
-l. **Warranties**
-
-The seller provides the following warranties:
-
-- Warranty 1
-- Warranty 2
-
-<!-- With includeWarranties=false: -->
-
-(removed)
-```
-
-**Implementation:** `preprocessOptionalClauses()` in `string-transformations.ts`
-
-### 3. Template Loops
-
-**Purpose:** Expand Handlebars blocks (`{{#each}}`, `{{#if}}`) with data
-
-**Why String-Level:** Handlebars blocks span multiple lines and need to see
-complete block structures that would be fragmented in AST
-
-**Syntax:**
-
-- Handlebars (standard): `{{#each items}}...{{/each}}`
-- Legacy (deprecated): `{{#items}}...{{/items}}`
-
-**Example:**
-
-```markdown
-<!-- Input -->
-
-{{#each services}} l. **{{name}}**
-
-Description: {{description}} Price: {{formatCurrency price "USD"}} {{/each}}
-
-<!-- Output with services=[{name:"Design", description:"...", price:1000}] -->
-
-l. **Design**
-
-Description: ... Price: $1,000.00
-```
-
-**Implementation:** `processTemplateLoops()` in
-`src/extensions/template-loops.ts`
-
-#### Experimental token emission
-
-With `enableFieldTracking=true` and `astFieldTracking=true`,
-template-loop helper resolution emits internal tracking tokens:
-
-- `lm-field` for value/helper tracking
-- `lm-logic-start` / `lm-logic-end` for winner branch markers (when
-  `logicBranchHighlighting=true`)
-
-These tokens are converted to final legal-field spans in Phase 3. Legacy mode
-continues emitting spans directly in Phase 2 for backward compatibility.
-
-## Features That MUST Be String Transformations
-
-These features **cannot** work as remark plugins:
-
-| Feature                 | Reason                                               |
-| ----------------------- | ---------------------------------------------------- |
-| Optional clauses        | Multi-line content with markdown formatting          |
-| Template loops          | Handlebars blocks span multiple paragraphs           |
-| Field normalization     | Must happen before Handlebars compilation            |
-| Multi-line conditionals | Condition and content span different AST nodes       |
-| Block-level expansions  | Need to see complete blocks before AST fragmentation |
-
-## Features That MUST Be AST Plugins
-
-These features **require** AST context:
-
-| Feature                 | Reason                                                   |
-| ----------------------- | -------------------------------------------------------- |
-| Imports (`@import`)     | Need to insert AST nodes at specific positions           |
-| Legal headers (l., ll.) | Need to identify paragraph nodes and convert to headings |
-| Cross-references        | Need AST context to resolve section numbers              |
-| Dates (`@today`)        | Simple text nodes work fine in AST                       |
-| Signature lines         | Need to wrap text nodes with HTML nodes                  |
-
-## Implementation Details
-
-### Entry Point
-
-```typescript
-import { applyStringTransformations } from './core/pipeline/string-transformations';
-
-const result = await applyStringTransformations(content, {
-  metadata: { ...yamlMetadata, ...additionalMetadata },
-  debug: true,
-  enableFieldTracking: true,
-  noClauses: false,
-});
-
-// result.content is ready for remark AST parsing
-// result.metadata includes field mappings and tracking data
-```
-
-### Adding a New String Transformation
-
-To add a new string transformation:
-
-1. **Determine if it should be a string transformation** (use decision tree
-   above)
-
-2. **Add transformation function** in `string-transformations.ts`:
-
-   ```typescript
-   function myNewTransformation(
-     content: string,
-     metadata: Record<string, any>,
-     debug: boolean = false
-   ): string {
-     // Transform content
-     return processedContent;
-   }
-   ```
-
-3. **Add to transformation order** in `applyStringTransformations()`:
-
-   ```typescript
-   // Step N: My new transformation
-   processedContent = myNewTransformation(
-     processedContent,
-     metadata,
-     options.debug || false
-   );
-   ```
-
-4. **Add tests** in `tests/unit/core/pipeline/string-transformations.test.ts`
-
-5. **Update documentation** (this file)
-
-## Performance Considerations
-
-String transformations are **fast**:
-
-- Run once per document (before AST parsing)
-- Simple regex-based matching
-- No AST traversal overhead
-- Process raw strings directly
-
-Compared to AST plugins:
-
-| Aspect      | String Transformation | AST Plugin    |
-| ----------- | --------------------- | ------------- |
-| Speed       | ⚡ Very fast          | 🐌 Slower     |
-| Complexity  | ✅ Simple regex       | ❌ Node walk  |
-| Multi-line  | ✅ Easy               | ❌ Impossible |
-| AST context | ❌ None               | ✅ Full       |
-
-## Debugging
-
-Enable debug logging to trace string transformations:
-
-```typescript
-const result = await applyStringTransformations(content, {
-  metadata: metadata,
-  debug: true, // ← Enable debug logging
-});
-```
-
-Debug output includes:
-
-```text
-[String Transformations] Starting Phase 2 transformations
-[String Transformations] Content length: 1234
-[normalizeFieldPatterns] Normalized 3 custom field patterns
-[preprocessOptionalClauses] Found 2 optional clauses
-[preprocessOptionalClauses] Condition "includeWarranties" = true (include: true)
-[String Transformations] Template loops processed
-[String Transformations] Final content length: 1567
-```
-
-## Testing Strategy
-
-### Unit Tests
-
-Test each transformation individually:
-
-```typescript
-import { applyStringTransformations } from './string-transformations';
-
-it('processes optional clauses correctly', async () => {
-  const content = '[Optional content]{showThis}';
-  const metadata = { showThis: true };
-
-  const result = await applyStringTransformations(content, {
-    metadata,
-    debug: false,
-  });
-
-  expect(result.content).toBe('Optional content');
-});
-```
-
-### Integration Tests
-
-Test complete pipeline flow:
-
-```typescript
-import { processLegalMarkdownWithRemark } from './legal-markdown-processor';
-
-it('handles multi-line optional clauses with markdown', async () => {
-  const content = `
-[l. **Warranties**
-
-The seller provides warranties.]{includeWarranties}
-`;
-
-  const result = await processLegalMarkdownWithRemark(content, {
-    additionalMetadata: { includeWarranties: true },
-  });
-
-  expect(result.content).toContain('Warranties');
-});
-```
-
-## Migration from remarkClauses
-
-The old `remarkClauses` plugin has been removed because it:
-
-1. **Could not handle multi-line clauses** - AST fragmentation prevented
-   matching
-2. **Was redundant** - `preprocessOptionalClauses()` already handled clauses
-3. **Caused confusion** - Dual processing of the same feature
-
-Migration is transparent - optional clauses continue to work identically, but
-now process correctly in all cases (including multi-line with markdown).
-
-## Related Documentation
-
-- [Processing Pipeline Architecture](./03_processing_pipeline.md) - Overall
-  4-phase pipeline
-- [Remark Integration](./04_remark_integration.md) - Phase 3 AST plugins
-- [Template Loops](../../src/extensions/template-loops.ts) - Handlebars
-  processing
-- [Issue #149](https://github.com/petalo/legal-markdown-js/issues/149) -
-  Original refactoring proposal
-
-## References
-
-- **Remark AST Specification:** <https://github.com/syntax-tree/mdast>
-- **Handlebars Documentation:** <https://handlebarsjs.com/>
-- **CommonMark Spec:** <https://spec.commonmark.org/>
+- no value is ever written into the text
+- no step looks inside code or an escape
+- imports are not resolved here: the document is already one text (step 3)
+- headers and references are not touched: they belong to the tree (step 7)

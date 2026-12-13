@@ -138,7 +138,8 @@ describe('Number Helpers', () => {
     });
 
     it('should handle string input', () => {
-      expect(round('1.234', 2)).toBe(1.23);
+      expect(round('1.234', 2, 'en')).toBe(1.23);
+      expect(round('1.2345', 2)).toBe(1.23);
     });
   });
 });

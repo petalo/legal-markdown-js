@@ -1,8 +1,10 @@
 import * as fsp from 'fs/promises';
-import * as os from 'os';
 import * as path from 'path';
-import { execFile, spawn } from 'child_process';
-import type { ConnectorInfo, PdfConnector, PdfOptions } from './types';
+import { execFile } from 'child_process';
+import { withPrivateTempDir } from '../../../utils/private-temp-dir.js';
+import { withPageDefaults } from './page-footer.js';
+import { runRenderProcess } from './run-process.js';
+import type { ConnectorInfo, PdfConnector, PdfOptions } from './types.js';
 
 function execFileAsync(
   command: string,
@@ -43,11 +45,6 @@ export class WeasyprintConnector implements PdfConnector {
     return Boolean(await this.detectExecutablePath());
   }
 
-  private buildPageCss(options: PdfOptions): string {
-    const size = options.landscape ? `${options.format} landscape` : options.format;
-    return `@page { size: ${size}; margin: ${options.margin.top} ${options.margin.right} ${options.margin.bottom} ${options.margin.left}; }`;
-  }
-
   async generatePdf(html: string, outputPath: string, options: PdfOptions): Promise<void> {
     const executablePath = await this.detectExecutablePath();
     if (!executablePath) {
@@ -56,48 +53,18 @@ export class WeasyprintConnector implements PdfConnector {
 
     await fsp.mkdir(path.dirname(outputPath), { recursive: true });
 
-    const tempDir = path.join(os.tmpdir(), 'legal-md-weasyprint');
-    await fsp.mkdir(tempDir, { recursive: true });
-    const id = `${Date.now()}-${Math.random()}`;
-    const tempHtmlPath = path.join(tempDir, `input-${id}.html`);
-    const tempCssPath = path.join(tempDir, `print-${id}.css`);
+    await withPrivateTempDir(async tempDir => {
+      // In the document: a stylesheet of the command line is a user stylesheet, and the
+      // ones of the document win over it
+      const tempHtmlPath = await tempDir.writeFile('input.html', withPageDefaults(html, options));
 
-    try {
-      await fsp.writeFile(tempHtmlPath, html, 'utf8');
-      await fsp.writeFile(tempCssPath, this.buildPageCss(options), 'utf8');
+      const args = ['--media-type', 'print', tempHtmlPath, path.resolve(outputPath)];
 
-      const args = [
-        '--media-type',
-        'print',
-        '--stylesheet',
-        tempCssPath,
-        tempHtmlPath,
-        path.resolve(outputPath),
-      ];
-
-      await new Promise<void>((resolve, reject) => {
-        const child = spawn(executablePath, args, {
-          stdio: 'ignore',
-        });
-
-        child.on('error', error => {
-          reject(error);
-        });
-
-        child.on('exit', code => {
-          if (code === 0) {
-            resolve();
-            return;
-          }
-          reject(new Error(`weasyprint exited with code ${code ?? 'unknown'}`));
-        });
+      await runRenderProcess(executablePath, args, {
+        label: 'weasyprint',
+        timeoutMs: options.timeoutMs,
       });
-    } finally {
-      await Promise.all([
-        fsp.unlink(tempHtmlPath).catch(() => undefined),
-        fsp.unlink(tempCssPath).catch(() => undefined),
-      ]);
-    }
+    });
   }
 
   async getInfo(): Promise<ConnectorInfo> {

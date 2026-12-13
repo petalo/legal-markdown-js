@@ -25,6 +25,13 @@ active: true
 premium: false
 score: 85
 threshold: 70
+client:
+  name: Acme Corp
+  country: US
+rates:
+  hourly: 150
+  daily: 1000
+kind: daily
 level-1: "%n."
 level-2: "%l1.%n"
 level-3: "%l1.%l2.%n"
@@ -44,13 +51,13 @@ name: john doe
 
 ll. Case Conversion
 
-| Helper | Input | Output |
-|--------|-------|--------|
-| `\{{capitalize name}}` | {{capitalize name}} | first letter upper |
-| `\{{capitalizeWords name}}` | {{capitalizeWords name}} | each word upper |
-| `\{{upper name}}` | {{upper name}} | all uppercase |
-| `\{{lower "HELLO WORLD"}}` | {{lower "HELLO WORLD"}} | all lowercase |
-| `\{{titleCase "a tale of two cities"}}` | {{titleCase "a tale of two cities"}} | smart title case |
+| Helper | Output | What it does |
+|--------|--------|--------------|
+| `{{capitalize name}}` | {{capitalize name}} | first letter upper |
+| `{{capitalizeWords name}}` | {{capitalizeWords name}} | each word upper |
+| `{{upper name}}` | {{upper name}} | all uppercase |
+| `{{lower "HELLO WORLD"}}` | {{lower "HELLO WORLD"}} | all lowercase |
+| `{{titleCase "a tale of two cities"}}` | {{titleCase "a tale of two cities"}} | smart title case |
 
 ll. Case Format Conversion
 
@@ -58,12 +65,12 @@ ll. Case Format Conversion
 company: acme corporation
 ```
 
-| Helper | Input | Output |
-|--------|-------|--------|
-| `\{{camelCase company}}`| {{camelCase company}} | camelCase |
-| `\{{pascalCase company}}` | {{pascalCase company}} | PascalCase |
-| `\{{kebabCase company}}` | {{kebabCase company}} | kebab-case |
-| `\{{snakeCase company}}` | {{snakeCase company}} | snake_case |
+| Helper | Output | What it does |
+|--------|--------|--------------|
+| `{{camelCase company}}` | {{camelCase company}} | camelCase |
+| `{{pascalCase company}}` | {{pascalCase company}} | PascalCase |
+| `{{kebabCase company}}` | {{kebabCase company}} | kebab-case |
+| `{{snakeCase company}}` | {{snakeCase company}} | snake_case |
 
 ll. String Manipulation
 
@@ -87,18 +94,19 @@ premium: false
 
 | Helper | Output |
 |--------|--------|
-| `\{{initials name}}` | {{initials name}} |
-| `\{{truncate company 15 "..."}}` | {{truncate company 15 "..."}} |
-| `\{{clean sentence}}` | {{clean sentence}} |
-| `\{{replaceAll name " " "_"}}` | {{replaceAll name " " "_"}} |
-| `\{{padStart "42" 8 "0"}}` | {{padStart "42" 8 "0"}} |
-| `\{{padEnd "42" 8 "0"}}` | {{padEnd "42" 8 "0"}} |
-| `\{{pluralize "item" 1}}` | {{pluralize "item" 1}} |
-| `\{{pluralize "item" 5}}` | {{pluralize "item" 5}} |
-| `\{{join names ", "}}` | {{join names ", "}} |
-| `\{{length products}}` | {{length products}} items |
-| `\{{default premium "N/A"}}` | {{default premium "N/A"}} |
-| `\{{concat "REF-" (padStart "42" 4 "0") "-A"}}` | {{concat "REF-" (padStart "42" 4 "0") "-A"}} |
+| `{{initials name}}` | {{initials name}} |
+| `{{truncate company 15 "..."}}` | {{truncate company 15 "..."}} |
+| `{{clean sentence}}` | {{clean sentence}} |
+| `{{replaceAll name " " "_"}}` | {{replaceAll name " " "_"}} |
+| `{{contains company "CORP"}}` | {{contains company "CORP"}} |
+| `{{padStart "42" 8 "0"}}` | {{padStart "42" 8 "0"}} |
+| `{{padEnd "42" 8 "0"}}` | {{padEnd "42" 8 "0"}} |
+| `{{pluralize "item" 1}}` | {{pluralize "item" 1}} |
+| `{{pluralize "item" 5}}` | {{pluralize "item" 5}} |
+| `{{join names ", "}}` | {{join names ", "}} |
+| `{{length products}}` | {{length products}} items |
+| `{{default premium "N/A"}}` | {{default premium "N/A"}} |
+| `{{concat "REF-" (padStart "42" 4 "0") "-A"}}` | {{concat "REF-" (padStart "42" 4 "0") "-A"}} |
 
 l. Number Helpers
 
@@ -110,11 +118,11 @@ ll. Currency Formatting
 
 | Helper | Output |
 |--------|--------|
-| `\{{formatDollar amount}}` | {{formatDollar amount}} |
-| `\{{formatEuro amount}}` | {{formatEuro amount}} |
-| `\{{formatPound amount}}` | {{formatPound amount}} |
-| `\{{formatCurrency amount "USD"}}` | {{formatCurrency amount "USD"}} |
-| `\{{formatCurrency amount "EUR"}}` | {{formatCurrency amount "EUR"}} |
+| `{{formatDollar amount}}` | {{formatDollar amount}} |
+| `{{formatEuro amount}}` | {{formatEuro amount}} |
+| `{{formatPound amount}}` | {{formatPound amount}} |
+| `{{formatCurrency amount "USD"}}` | {{formatCurrency amount "USD"}} |
+| `{{formatCurrency amount "EUR"}}` | {{formatCurrency amount "EUR"}} |
 
 ll. Number Formatting
 
@@ -127,19 +135,19 @@ negative: -42
 
 | Helper | Output |
 |--------|--------|
-| `\{{formatInteger bigNumber}}` | {{formatInteger bigNumber}} |
-| `\{{formatInteger bigNumber "."}}` | {{formatInteger bigNumber "."}} |
-| `\{{formatPercent taxRate 2}}` | {{formatPercent taxRate 2}} |
-| `\{{numberToWords amount}}` | {{numberToWords amount}} |
-| `\{{round price 2}}` | {{round price 2}} |
-| `\{{round price 0}}` | {{round price 0}} |
-| `\{{ordinal 1}}` | {{ordinal 1}} |
-| `\{{ordinal 2}}` | {{ordinal 2}} |
-| `\{{ordinal 3}}` | {{ordinal 3}} |
-| `\{{ordinal 23}}` | {{ordinal 23}} |
-| `\{{abs negative}}` | {{abs negative}} |
-| `\{{max 10 25}}` | {{max 10 25}} |
-| `\{{min 10 25}}` | {{min 10 25}} |
+| `{{formatInteger bigNumber}}` | {{formatInteger bigNumber}} |
+| `{{formatInteger bigNumber "."}}` | {{formatInteger bigNumber "."}} |
+| `{{formatPercent taxRate 2}}` | {{formatPercent taxRate 2}} |
+| `{{numberToWords amount}}` | {{numberToWords amount}} |
+| `{{round price 2}}` | {{round price 2}} |
+| `{{round price 0}}` | {{round price 0}} |
+| `{{ordinal 1}}` | {{ordinal 1}} |
+| `{{ordinal 2}}` | {{ordinal 2}} |
+| `{{ordinal 3}}` | {{ordinal 3}} |
+| `{{ordinal 23}}` | {{ordinal 23}} |
+| `{{abs negative}}` | {{abs negative}} |
+| `{{max 10 25}}` | {{max 10 25}} |
+| `{{min 10 25}}` | {{min 10 25}} |
 
 l. Math Helpers
 
@@ -150,12 +158,12 @@ quantity: 12
 
 | Helper | Expression | Output |
 |--------|-----------|--------|
-| `\{{add 10 5}}` | 10 + 5 | {{add 10 5}} |
-| `\{{subtract 10 3}}` | 10 - 3 | {{subtract 10 3}} |
-| `\{{multiply 12 8}}` | 12 x 8 | {{multiply 12 8}} |
-| `\{{divide 100 4}}` | 100 / 4 | {{divide 100 4}} |
-| `\{{modulo 17 5}}` | 17 mod 5 | {{modulo 17 5}} |
-| `\{{power 2 10}}` | 2^10 | {{power 2 10}} |
+| `{{add 10 5}}` | 10 + 5 | {{add 10 5}} |
+| `{{subtract 10 3}}` | 10 - 3 | {{subtract 10 3}} |
+| `{{multiply 12 8}}` | 12 x 8 | {{multiply 12 8}} |
+| `{{divide 100 4}}` | 100 / 4 | {{divide 100 4}} |
+| `{{modulo 17 5}}` | 17 mod 5 | {{modulo 17 5}} |
+| `{{power 2 10}}` | 2^10 | {{power 2 10}} |
 
 **Chained math:** Price x Qty = {{formatDollar (multiply price quantity)}}
 
@@ -169,16 +177,16 @@ ll. Wrapped @today Syntax
 
 | Format | Output |
 |--------|--------|
-| `\{{@today}}` | {{@today}} |
-| `\{{@today[ISO]}}` | {{@today[ISO]}} |
-| `\{{@today[long]}}` | {{@today[long]}} |
-| `\{{@today[legal]}}` | {{@today[legal]}} |
-| `\{{@today[EU]}}` | {{@today[EU]}} |
-| `\{{@today[medium]}}` | {{@today[medium]}} |
-| `\{{@today+30d}}` | {{@today+30d}} |
-| `\{{@today+1y}}` | {{@today+1y}} |
-| `\{{@today+6m}}` | {{@today+6m}} |
-| `\{{@today-90d}}` | {{@today-90d}} |
+| `{{@today}}` | {{@today}} |
+| `{{@today[ISO]}}` | {{@today[ISO]}} |
+| `{{@today[long]}}` | {{@today[long]}} |
+| `{{@today[legal]}}` | {{@today[legal]}} |
+| `{{@today[EU]}}` | {{@today[EU]}} |
+| `{{@today[medium]}}` | {{@today[medium]}} |
+| `{{@today+30d}}` | {{@today+30d}} |
+| `{{@today+1y}}` | {{@today+1y}} |
+| `{{@today+6m}}` | {{@today+6m}} |
+| `{{@today-90d}}` | {{@today-90d}} |
 
 ll. Date Helpers with Variables
 
@@ -188,15 +196,16 @@ startDate: 2026-01-15
 
 | Helper | Output |
 |--------|--------|
-| `\{{formatDate startDate "YYYY-MM-DD"}}` | {{formatDate startDate "YYYY-MM-DD"}} |
-| `\{{formatDate startDate "MMMM D, YYYY"}}` | {{formatDate startDate "MMMM D, YYYY"}} |
-| `\{{formatDate startDate "dddd, MMMM Do, YYYY"}}` | {{formatDate startDate "dddd, MMMM Do, YYYY"}} |
-| `\{{formatDate startDate "DD/MM/YYYY"}}` | {{formatDate startDate "DD/MM/YYYY"}} |
-| `\{{formatDate startDate "MMMM YYYY"}}` | {{formatDate startDate "MMMM YYYY"}} |
-| `\{{formatDate (addYears startDate 2) "MMMM D, YYYY"}}` | {{formatDate (addYears startDate 2) "MMMM D, YYYY"}} |
-| `\{{formatDate (addMonths startDate 6) "MMMM D, YYYY"}}` | {{formatDate (addMonths startDate 6) "MMMM D, YYYY"}} |
-| `\{{formatDate (addDays startDate 30) "MMMM D, YYYY"}}` | {{formatDate (addDays startDate 30) "MMMM D, YYYY"}} |
-| `\{{formatDate (addDays startDate -90) "MMMM D, YYYY"}}` | {{formatDate (addDays startDate -90) "MMMM D, YYYY"}} |
+| `{{formatBasicDate startDate}}` | {{formatBasicDate startDate}} |
+| `{{formatDate startDate "YYYY-MM-DD"}}` | {{formatDate startDate "YYYY-MM-DD"}} |
+| `{{formatDate startDate "MMMM D, YYYY"}}` | {{formatDate startDate "MMMM D, YYYY"}} |
+| `{{formatDate startDate "dddd, MMMM Do, YYYY"}}` | {{formatDate startDate "dddd, MMMM Do, YYYY"}} |
+| `{{formatDate startDate "DD/MM/YYYY"}}` | {{formatDate startDate "DD/MM/YYYY"}} |
+| `{{formatDate startDate "MMMM YYYY"}}` | {{formatDate startDate "MMMM YYYY"}} |
+| `{{formatDate (addYears startDate 2) "MMMM D, YYYY"}}` | {{formatDate (addYears startDate 2) "MMMM D, YYYY"}} |
+| `{{formatDate (addMonths startDate 6) "MMMM D, YYYY"}}` | {{formatDate (addMonths startDate 6) "MMMM D, YYYY"}} |
+| `{{formatDate (addDays startDate 30) "MMMM D, YYYY"}}` | {{formatDate (addDays startDate 30) "MMMM D, YYYY"}} |
+| `{{formatDate (addDays startDate -90) "MMMM D, YYYY"}}` | {{formatDate (addDays startDate -90) "MMMM D, YYYY"}} |
 
 l. Logic and Conditionals
 
@@ -219,6 +228,15 @@ Score is {{score}}, threshold is {{threshold}}:
 {{/if}}
 {{#if (neq score threshold)}}
 - Score **differs from** the threshold (neq = true)
+{{/if}}
+{{#if (eq score 85)}}
+- Score **equals** 85 (eq = true)
+{{/if}}
+{{#if (lt threshold score)}}
+- Threshold is **below** the score (lt = true)
+{{/if}}
+{{#if (lte threshold score)}}
+- Threshold is **at most** the score (lte = true)
 {{/if}}
 
 ll. Boolean Logic
@@ -254,6 +272,7 @@ l. Loops and Iteration
 
 ```yaml
 title: Helpers & Handlebars Reference
+company: acme corporation
 products:
   - name: Alpha
     value: 100
@@ -261,6 +280,17 @@ products:
     value: 200
   - name: Gamma
     value: 300
+names:
+  - Alpha
+  - Beta
+  - Gamma
+rates:
+  hourly: 150
+  daily: 1000
+kind: daily
+client:
+  name: Acme Corp
+  country: US
 ```
 
 ll. Basic #each Loop
@@ -282,6 +312,23 @@ ll. Nested Context Access
 
 - {{name}} (from list "{{../title}}")
 {{/each}}
+
+ll. Lists of Values: this
+
+{{#each names}}{{this}}{{#unless @last}}, {{/unless}}{{/each}}
+
+ll. Object Loops: @key and @root
+
+{{#each rates}}
+
+- {{@key}}: {{formatDollar this}} (company: {{@root.company}})
+{{/each}}
+
+ll. Object Context: #with and lookup
+
+{{#with client}}{{name}} ({{country}}){{/with}}
+
+Rate for `kind`: {{lookup rates kind}}. Hourly rate: {{lookup rates "hourly"}}.
 
 l. Signature Lines
 

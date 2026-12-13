@@ -1,12 +1,12 @@
 /**
  * HTML Generation Module for Legal Markdown Documents
  *
- * This module provides functionality to convert processed Legal Markdown content
+ * This module provides functionality to convert the tree of a processed document
  * into well-formatted HTML documents with CSS styling, accessibility features,
  * and print optimization.
  *
  * Features:
- * - Markdown to HTML conversion using marked
+ * - HTML from the Markdown tree of the document
  * - DOM manipulation with cheerio for enhanced formatting
  * - Custom CSS injection and styling
  * - Field highlighting for document review
@@ -16,9 +16,10 @@
  *
  * @example
  * ```typescript
- * import { htmlGenerator } from './html-generator';
+ * import { htmlGenerator } from './html-generator.js';
  *
- * const html = await htmlGenerator.generateHtml(markdownContent, {
+ * const { ast } = await processLegalMarkdown(content);
+ * const html = await htmlGenerator.generateHtml(ast, {
  *   title: 'Legal Agreement',
  *   cssPath: './styles.css',
  *   includeHighlighting: true
@@ -28,15 +29,21 @@
  * @module
  */
 
-import { marked } from 'marked';
-import * as cheerio from 'cheerio';
+import type { Root } from 'mdast';
 import * as fs from 'fs/promises';
-import * as path from 'path';
-import { logger } from '../../utils/logger';
-import { RESOLVED_PATHS } from '../../constants/index';
-import type { MarkdownString, HtmlString } from '../../types/content-formats';
-import { isHtml } from '../../types/content-formats';
-import { configureMarkedForLegal, formatHtml } from '../../utils/html-format';
+import { documentTitle, headMetaText } from './document-title.js';
+import { escapeHtml } from '../tracking/field-span.js';
+import { logger } from '../../utils/logger.js';
+import { InputReadError, LegalMarkdownError, PipelineError } from '../../errors/index.js';
+import { getDefaultCss, getHighlightCss } from '../../utils/package-resources.js';
+import type { MarkdownString, HtmlString } from '../../types/content-formats.js';
+import { isHtml } from '../../types/content-formats.js';
+import { embedCss, formatHtml } from '../../utils/html-format.js';
+import { renderHtmlBody } from '../../core/pipeline/html-body.js';
+import { parseMarkdown } from '../../core/pipeline/markdown-syntax.js';
+
+/** Frontmatter keys published as <meta> tags in the HTML head (plus `title` and `lang`). */
+const HEAD_META_KEYS = ['author', 'description', 'date', 'keywords'] as const;
 
 /**
  * Configuration options for HTML generation
@@ -50,7 +57,7 @@ export interface HtmlGeneratorOptions {
   highlightCssPath?: string;
   /** Whether to include field highlighting styles */
   includeHighlighting?: boolean;
-  /** Document title for the HTML page */
+  /** Document title for the HTML page. Default: the `title` of the metadata */
   title?: string;
   /** Additional metadata to include in HTML head (only primitive values are rendered as meta tags) */
   metadata?: Record<string, unknown>;
@@ -74,86 +81,15 @@ export interface HtmlGeneratorOptions {
  */
 export class HtmlGenerator {
   /**
-   * Creates a new HTML generator instance and configures the markdown parser
-   */
-  constructor() {
-    this.configureMarked();
-  }
-
-  /**
-   * Configures the marked markdown parser with options optimized for legal documents.
-   * Uses shared configuration from html-format.ts, then adds the Node-specific
-   * custom code renderer for preserving HTML spans in code blocks.
-   *
-   * @private
-   */
-  private configureMarked(): void {
-    // Shared config: GFM, breaks, silent
-    configureMarkedForLegal();
-
-    // Node-specific: custom code renderer that preserves HTML spans in code blocks
-    const renderer = new marked.Renderer();
-    renderer.code = function (args: { text: string; lang?: string; escaped?: boolean }) {
-      const { text, lang } = args;
-      const language = lang || '';
-      const className = language ? ` class="language-${language}"` : '';
-      return `<pre><code${className}>${text}</code></pre>\n`;
-    };
-    marked.setOptions({ renderer });
-  }
-
-  /**
-   * Removes YAML frontmatter from markdown content if present
-   *
-   * @private
-   * @param {string} content - The markdown content that may contain YAML frontmatter
-   * @returns {string} Content with YAML frontmatter removed
-   * @example
-   * ```typescript
-   * const content = `---
-   * title: Document
-   * ---
-   * # Content`;
-   * const clean = this.removeYamlFrontmatter(content); // "# Content"
-   * ```
-   */
-  private removeYamlFrontmatter(content: string): string {
-    // Check if content starts with YAML frontmatter
-    if (content.startsWith('---')) {
-      // Find the closing --- delimiter (allowing for various line endings)
-      const lines = content.split('\n');
-      let endIndex = -1;
-
-      // Look for the closing --- starting from line 1 (skip the opening ---)
-      for (let i = 1; i < lines.length; i++) {
-        if (lines[i].trim() === '---') {
-          endIndex = i;
-          break;
-        }
-      }
-
-      if (endIndex !== -1) {
-        // Return content after the frontmatter (skip the closing --- line)
-        return lines
-          .slice(endIndex + 1)
-          .join('\n')
-          .trim();
-      }
-    }
-    return content;
-  }
-
-  /**
    * Generates a complete HTML document from Legal Markdown content
    *
    * This is the main method that orchestrates the conversion process:
-   * 1. Removes YAML frontmatter
-   * 2. Converts markdown to HTML using marked
-   * 3. Applies DOM transformations for legal document formatting
-   * 4. Injects custom CSS and styling
-   * 5. Builds a complete HTML document
+   * 1. Renders the tree as HTML, with or without the review markup
+   * 2. Injects custom CSS and styling
+   * 3. Builds a complete HTML document
    *
-   * @param {MarkdownString} markdownContent - The processed Legal Markdown content to convert (MUST be Markdown, NOT HTML)
+   * @param {Root | MarkdownString} document - The tree of a processed document (`result.ast`),
+   *   or plain Markdown, which is read as it is. Never HTML
    * @param {HtmlGeneratorOptions} [options={}] - Configuration options for HTML generation
    * @returns {Promise<HtmlString>} A promise that resolves to the complete HTML document
    * @throws {Error} When HTML generation fails due to parsing or file system errors
@@ -161,79 +97,53 @@ export class HtmlGenerator {
    *
    * @example
    * ```typescript
-   * import { asMarkdown } from '../../types/content-formats';
-   *
-   * // ✅ CORRECT - Pass Markdown
-   * const html = await generator.generateHtml(
-   *   asMarkdown('# Contract\n\nThis is a {{party.name}} agreement.'),
-   *   {
-   *     title: 'Service Agreement',
-   *     cssPath: './contract-styles.css',
-   *     includeHighlighting: true,
-   *     metadata: {
-   *       author: 'Legal Team',
-   *       version: '1.0'
-   *     }
-   *   }
-   * );
-   *
-   * // ❌ INCORRECT - Don't pass HTML
-   * const html = await generator.generateHtml(
-   *   '<h1>Contract</h1>', // This will throw an error!
-   *   {}
-   * );
+   * const { ast, metadata } = await processLegalMarkdown(content);
+   * const html = await generator.generateHtml(ast, {
+   *   title: 'Service Agreement',
+   *   cssPath: './contract-styles.css',
+   *   includeHighlighting: true,
+   *   metadata,
+   * });
    * ```
    */
   async generateHtml(
-    markdownContent: MarkdownString,
+    document: Root | MarkdownString,
     options: HtmlGeneratorOptions = {}
   ): Promise<HtmlString> {
     try {
       // Runtime validation: Ensure we're not receiving HTML instead of Markdown
-      if (isHtml(markdownContent)) {
+      if (typeof document === 'string' && isHtml(document)) {
         throw new Error(
           'generateHtml expects Markdown input, but received HTML content. ' +
-            'This usually indicates a bug where HTML was passed instead of Markdown. ' +
-            'The format-generator should pass processedResult.content (Markdown) directly ' +
-            'to pdfGenerator.generatePdf(), not pre-convert it to HTML. ' +
-            `Content preview: ${markdownContent.substring(0, 200)}...`
+            `Content preview: ${document.substring(0, 200)}...`
         );
       }
 
-      logger.debug('Generating HTML from markdown', {
-        contentLength: markdownContent.length,
-        options,
-      });
+      logger.debug('Generating HTML', { options });
 
-      // Remove YAML frontmatter if present
-      const contentWithoutFrontmatter = this.removeYamlFrontmatter(markdownContent);
-
-      // Convert markdown to HTML
-      let htmlContent = await marked.parse(contentWithoutFrontmatter);
-
-      // Post-process: unescape structural HTML tags (e.g., page-break divs) that were escaped in imported content
-      htmlContent = this.unescapeStructuralTags(htmlContent);
-
-      // Load and manipulate with cheerio
-      const $ = cheerio.load(htmlContent);
-
-      // Apply DOM transformations
-      this.applyDomTransformations($);
+      const body = renderHtmlBody(
+        typeof document === 'string' ? parseMarkdown(document) : document,
+        { highlight: options.includeHighlighting }
+      );
 
       // Add CSS if provided
       let cssContent = '';
       if (options.cssPath) {
         cssContent += await this.loadCss(options.cssPath);
       }
-      if (options.includeHighlighting && options.highlightCssPath) {
-        cssContent += '\n' + (await this.loadCss(options.highlightCssPath));
+      if (options.includeHighlighting) {
+        cssContent +=
+          '\n' +
+          (options.highlightCssPath
+            ? await this.loadCss(options.highlightCssPath)
+            : getHighlightCss());
       }
 
       // Build complete HTML document
       const completeHtml = await this.buildHtmlDocument({
-        body: $.html(),
+        body,
         css: cssContent,
-        title: options.title || 'Legal Document',
+        title: documentTitle(options.title, options.metadata, 'Legal Document'),
         useDefaultCss: !options.cssPath, // Only use default CSS if no custom CSS is provided
         metadata: options.metadata,
       });
@@ -247,57 +157,14 @@ export class HtmlGenerator {
 
       return formattedHtml as HtmlString;
     } catch (error) {
-      logger.error('Error generating HTML', { error });
-      throw new Error(
-        `Failed to generate HTML: ${error instanceof Error ? error.message : String(error)}`
+      logger.debug('Error generating HTML', { error });
+      if (error instanceof LegalMarkdownError) throw error;
+      throw new PipelineError(
+        `Failed to generate HTML: ${error instanceof Error ? error.message : String(error)}`,
+        undefined,
+        { cause: error }
       );
     }
-  }
-
-  /**
-   * Applies DOM transformations to enhance the HTML for legal document presentation
-   *
-   * Transformations include:
-   * - Adding no-break classes to short lists for better print layout
-   * - Wrapping tables in responsive containers
-   * - Adding alt attributes to images for accessibility
-   * - Adding print-friendly CSS classes
-   * - Cleaning up paragraph tags in list items
-   *
-   * @private
-   * @param {cheerio.CheerioAPI} $ - The cheerio instance with loaded HTML
-   * @returns {void}
-   */
-  private applyDomTransformations($: cheerio.CheerioAPI): void {
-    // Apply list transformations (prevent page breaks in short lists)
-    const maxListItemsNoBreak = 5;
-    $('ul, ol').each((_, element) => {
-      const list = $(element);
-      if (list.children().length < maxListItemsNoBreak) {
-        list.addClass('no-break');
-      }
-    });
-
-    // Clean up paragraph tags in list items (unwrap single p tags)
-    $('li > p:only-child').each((_, element) => {
-      const p = $(element);
-      const li = p.parent();
-      li.html(p.html() || '');
-    });
-
-    // Apply table responsiveness
-    $('table').each((_, element) => {
-      const table = $(element);
-      if (!table.parent().hasClass('table-responsive')) {
-        table.wrap('<div class="table-responsive"></div>');
-      }
-    });
-
-    // Ensure images have alt attributes for accessibility
-    $('img:not([alt])').attr('alt', '');
-
-    // Add print-friendly classes
-    $('.page-break').addClass('page-break-before');
   }
 
   /**
@@ -305,7 +172,8 @@ export class HtmlGenerator {
    *
    * @private
    * @param {string} cssPath - Path to the CSS file to load
-   * @returns {Promise<string>} A promise that resolves to the CSS content, or empty string on error
+   * @returns {Promise<string>} A promise that resolves to the CSS content
+   * @throws {InputReadError} When the requested stylesheet cannot be read
    */
   private async loadCss(cssPath: string): Promise<string> {
     try {
@@ -313,8 +181,7 @@ export class HtmlGenerator {
       logger.debug('CSS file loaded', { cssPath, size: cssContent.length });
       return cssContent;
     } catch (error) {
-      logger.warn(`Failed to load CSS file: ${cssPath}`, { error });
-      return '';
+      throw new InputReadError(cssPath, error, 'stylesheet');
     }
   }
 
@@ -346,34 +213,28 @@ export class HtmlGenerator {
     const { body, css, title, metadata = {}, useDefaultCss = true } = options;
 
     // Load default CSS only if no custom CSS is provided
-    let defaultCss = '';
-    if (useDefaultCss) {
-      const defaultCssPath = path.join(RESOLVED_PATHS.STYLES_DIR, 'default.css');
-      defaultCss = await this.loadCss(defaultCssPath);
-    }
+    const defaultCss = useDefaultCss ? getDefaultCss() : '';
 
-    // Build metadata tags - only include primitive values (objects/arrays/Maps
-    // would serialize as "[object Object]" which is useless in a meta tag)
-    const metaTags = Object.entries(metadata)
-      .filter(
-        ([, value]) =>
-          typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-      )
-      .map(([name, value]) => `    <meta name="${name}" content="${String(value)}">`)
-      .join('\n');
+    // Only the closed list of head fields is published (`title` and `lang` are
+    // handled separately). The rest of the frontmatter stays out of the HTML.
+    const metaTags = HEAD_META_KEYS.flatMap(name => {
+      const text = headMetaText(metadata[name]);
+      return text === undefined ? [] : [`    <meta name="${name}" content="${escapeHtml(text)}">`];
+    }).join('\n');
+    const lang = headMetaText(metadata.lang) || 'en';
 
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="${escapeHtml(lang)}">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title}</title>
+    <title>${escapeHtml(title)}</title>
 ${metaTags ? metaTags + '\n' : ''}    <style>
       /* Default CSS */
-      ${defaultCss}
+      ${embedCss(defaultCss)}
 
       /* Custom CSS */
-      ${css}
+      ${embedCss(css)}
     </style>
 </head>
 <body>
@@ -381,53 +242,13 @@ ${body}
 </body>
 </html>`;
   }
-
-  /**
-   * Unescape specific structural HTML tags that were escaped in imported content
-   *
-   * Selectively unescapes certain structural tags that are needed for styling and page breaks.
-   *
-   * Tags unescaped:
-   * - <div class="page-break-before"></div>
-   * - <div class="page-break-after"></div>
-   * - Other div/span tags with specific classes
-   *
-   * @param html - HTML content with potentially escaped tags
-   * @returns HTML with structural tags unescaped
-   * @private
-   */
-  private unescapeStructuralTags(html: string): string {
-    let processed = html;
-
-    // Unescape page-break divs wrapped in paragraphs
-    // Pattern: <p>&lt;div class="page-break-before"&gt;&lt;/div&gt;</p>
-    // Replace with: <div class="page-break-before"></div>
-    processed = processed.replace(
-      /<p>&lt;div class="page-break-(before|after)"&gt;&lt;\/div&gt;<\/p>/gi,
-      '<div class="page-break-$1"></div>'
-    );
-
-    // Also handle cases without the wrapping <p>
-    processed = processed.replace(
-      /&lt;div class="page-break-(before|after)"&gt;&lt;\/div&gt;/gi,
-      '<div class="page-break-$1"></div>'
-    );
-
-    // Unescape other common structural divs with classes
-    processed = processed.replace(
-      /<p>&lt;div class="([^"]+)"&gt;&lt;\/div&gt;<\/p>/gi,
-      '<div class="$1"></div>'
-    );
-
-    return processed;
-  }
 }
 
 /**
  * Singleton instance of HtmlGenerator for convenient importing
  * @example
  * ```typescript
- * import { htmlGenerator } from './html-generator';
+ * import { htmlGenerator } from './html-generator.js';
  * const html = await htmlGenerator.generateHtml(content);
  * ```
  */
@@ -437,16 +258,6 @@ export const htmlGenerator = new HtmlGenerator();
 // Exported for testing - not part of public API
 // These wrap private HtmlGenerator methods for unit test access
 const _testInstance = new HtmlGenerator();
-export function _removeYamlFrontmatter(content: string): string {
-  return (
-    _testInstance as unknown as { removeYamlFrontmatter: (c: string) => string }
-  ).removeYamlFrontmatter(content);
-}
-export function _applyDomTransformations($: cheerio.CheerioAPI): void {
-  (
-    _testInstance as unknown as { applyDomTransformations: ($: cheerio.CheerioAPI) => void }
-  ).applyDomTransformations($);
-}
 export function _buildHtmlDocument(options: {
   body: string;
   css: string;
@@ -457,9 +268,4 @@ export function _buildHtmlDocument(options: {
   return (
     _testInstance as unknown as { buildHtmlDocument: (opts: typeof options) => Promise<string> }
   ).buildHtmlDocument(options);
-}
-export function _unescapeStructuralTags(html: string): string {
-  return (
-    _testInstance as unknown as { unescapeStructuralTags: (h: string) => string }
-  ).unescapeStructuralTags(html);
 }

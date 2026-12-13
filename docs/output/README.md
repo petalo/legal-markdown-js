@@ -1,168 +1,135 @@
 # Output Formats Overview
 
-Legal Markdown JS supports multiple output formats with professional styling,
-highlighting, and customization options for legal and business documents.
+A Legal Markdown file can be written as Markdown, HTML, PDF or DOCX. HTML, PDF and
+DOCX are made from the same HTML, and each can have a review variant with the
+values highlighted.
 
 ## Available Output Formats
 
-### 📄 [PDF Generation](pdf-generation.md)
+### [HTML Generation](html-generation.md)
 
-Generate professional PDF documents with custom styling and branding.
-
-- **PDF Options** - Page formats, orientation, margins
-- **Logo Integration** - Automatic logo detection and embedding
-- **Headers/Footers** - Custom templates with page numbers
-- **Template Helpers** - Programmatic PDF generation tools
-
-**Example:**
+A complete HTML page with its stylesheet embedded.
 
 ```bash
-legal-md contract.md --pdf --css ./styles/legal.css --highlight
+legal-md contract.md --html
 ```
 
-### 🌐 [HTML Generation](html-generation.md)
+### [PDF Generation](pdf-generation.md)
 
-Create responsive HTML documents with interactive features.
-
-- **Custom Templates** - Full HTML template control
-- **CSS Integration** - External and inline styling
-- **Responsive Design** - Mobile-friendly layouts
-- **Interactive Features** - JavaScript integration, tooltips
-
-**Example:**
+A PDF printed by a browser (Chrome, Chromium, Edge, Brave, Arc) or by
+WeasyPrint. Needs one of them; see the page for the setup.
 
 ```bash
-legal-md document.md --html --highlight --css ./styles/responsive.css
+legal-md contract.md --pdf
 ```
 
-### 🧾 [DOCX Generation](docx-generation.md)
+### [DOCX Generation](docx-generation.md)
 
-Generate native Word documents with CSS-to-style mapping.
-
-- **Word-Compatible Output** - `.docx` packages ready for Office/LibreOffice
-- **Style Mapping** - `default.css`/`highlight.css` mapped to DOCX paragraph/run
-  styles
-- **Document Classes** - Support for `.confidential`, `.separator`,
-  `.algorithm`, `.signatures`, `.table-of-contents`
-- **List + Break Mapping** - `list-style-type` and `page-break-before/after`
-  adaptation
-- **Headers/Footers** - Version + page numbers + optional logo, or custom API
-  templates
-- **Highlight Variants** - Optional `.HIGHLIGHT.docx` reviewer copy
-- **Pipeline Reuse** - Same 3-phase processing path as HTML/PDF
-
-**Example:**
+A Word document, with the stylesheet turned into Word styles.
 
 ```bash
-legal-md contract.md --docx --highlight --css ./styles/legal.css
+legal-md contract.md --docx
 ```
 
-### 🎯 [Field Highlighting](field-highlighting.md)
+### [Field Highlighting](field-highlighting.md)
 
-Visual indicators for template field status and data validation.
-
-- **Color Coding** - Blue (filled), Red (missing), Yellow (complex)
-- **Field Tracking** - Comprehensive field processing reports
-- **Review Workflow** - Document completeness validation
-- **Custom Styling** - Configurable highlight appearance
-
-**Example:**
-
-```typescript
-const result = await processLegalMarkdown(content, {
-  enableFieldTracking: true,
-});
-console.log(result.fieldReport); // Detailed field analysis
-```
-
-### 🎨 [CSS Classes](css-classes.md)
-
-Complete reference for styling and customization.
-
-- **Legal Header Classes** - Semantic legal document structure
-- **Field Review Classes** - Template variable highlighting
-- **Formatting Classes** - Document layout and typography
-- **Custom Styling** - Override default appearances
-
-**Example:**
-
-```css
-.legal-header-level-1 {
-  /* Article headers */
-}
-.imported-value {
-  /* Successfully filled fields */
-}
-.missing-value {
-  /* Fields requiring data */
-}
-```
-
-## Quick Start
-
-### Generate Multiple Formats
+The review variant: blue for a value from the data, red for a missing one, yellow
+for a computed result.
 
 ```bash
-# Generate all formats simultaneously
-legal-md contract.md --pdf --html --docx --highlight --css ./styles/legal.css
-
-# Output:
-# - contract.pdf (PDF with highlighting)
-# - contract.html (HTML with highlighting)
-# - contract.docx (normal DOCX)
-# - contract.HIGHLIGHT.pdf (Highlighted PDF version)
-# - contract.HIGHLIGHT.docx (Highlighted DOCX version)
+legal-md contract.md --html --highlight
 ```
 
-### Programmatic Generation
+### [CSS Classes](css-classes.md)
+
+The classes in the HTML, to style them.
+
+## Files written
+
+Output goes to the current directory (`paths.output`), named after the input.
+The command lists each file with its full path; the lists in these pages write
+`/path/to/` for the directory where you run it. `--highlight` adds the review variant of
+each format you ask for:
+
+```bash
+legal-md contract.md --html --pdf --docx --highlight
+```
+
+```text
+   HTML:
+   /path/to/contract.html
+   /path/to/contract.HIGHLIGHT.html
+
+   PDF:
+   /path/to/contract.pdf
+   /path/to/contract.HIGHLIGHT.pdf
+
+   DOCX:
+   /path/to/contract.docx
+   /path/to/contract.HIGHLIGHT.docx
+```
+
+| File                    | Content                                                 |
+| ----------------------- | ------------------------------------------------------- |
+| `contract.html` etc.    | The document as it is sent: no review markup            |
+| `contract.HIGHLIGHT.*`  | The same document with the review markup and its styles |
+| `contract.processed.md` | Only with `--to-markdown`                               |
+
+`legal-md contract.md build/final.pdf --pdf` names the output and creates the
+directories.
+
+The title of the document is `--title`, then the `title` of the front matter, then
+the file name, in HTML, PDF and DOCX. The page size, the
+header, the footer and the logo are different in PDF and in DOCX: see
+[PDF Generation](pdf-generation.md#header-footer-and-logo) and
+[DOCX Generation](docx-generation.md#header-footer-and-logo).
+
+## Programmatic Generation
 
 ```typescript
 import {
-  generatePdf,
-  generateHtml,
   generateDocx,
   generateDocxVersions,
+  generateHtml,
+  generatePdf,
+  generatePdfVersions,
   processLegalMarkdown,
 } from 'legal-markdown-js';
 
-// Generate PDF
-const pdfBuffer = await generatePdf(content, 'contract.pdf', {
-  cssPath: './styles/legal.css',
-  includeHighlighting: true,
-  format: 'A4',
-});
+const html = await generateHtml(content, { title: 'Service Agreement' });
+const pdf = await generatePdf(content, 'contract.pdf', { format: 'A4' });
+const docx = await generateDocx(content, 'contract.docx', { basePath: '.' });
 
-// Generate HTML
-const html = await generateHtml(content, {
-  title: 'Service Agreement',
-  cssPath: './styles/responsive.css',
-  includeHighlighting: true,
-});
+// normal and review variants: contract.pdf and contract.HIGHLIGHT.pdf
+const pdfs = await generatePdfVersions(content, 'contract.pdf');
+const docxs = await generateDocxVersions(content, 'contract.docx');
+console.log(pdfs.highlighted.length, docxs.highlighted.length);
+```
 
-// Generate DOCX
-const docxBuffer = await generateDocx(content, 'contract.docx', {
-  title: 'Service Agreement',
-  cssPath: './styles/legal.css',
-  includeHighlighting: true,
-  headerTemplate: '<p class="text-center">ACME</p>',
-  footerTemplate: '<p class="text-center text-muted">Internal</p>',
-});
+`generateHtml` returns a string; `generatePdf` and `generateDocx` write the file and
+return a `Buffer`.
 
-// Generate both normal and highlight DOCX versions
-const docxVersions = await generateDocxVersions(content, 'contract.docx', {
-  title: 'Service Agreement',
-  cssPath: './styles/legal.css',
-});
-console.log(docxVersions.normal.length, docxVersions.highlighted.length);
+### Field report
 
-// Get field tracking report
+The field report comes from `processLegalMarkdown`, not from the generators. This
+prints the share of the used fields that found a value:
+
+```typescript
 const result = await processLegalMarkdown(content, {
   enableFieldTracking: true,
 });
+
+const used = [...(result.fieldReport?.fields.values() ?? [])].filter(
+  field => field.status !== 'declared'
+);
+const found = used.filter(field => field.status !== 'empty').length;
+
 console.log(
-  `Document ${(result.fieldReport.filled / result.fieldReport.total) * 100}% complete`
+  `Document ${used.length === 0 ? 100 : (found / used.length) * 100}% complete`
 );
 ```
+
+See [Field Tracking](../processing/field-tracking.md) for the report.
 
 ## Navigation
 
@@ -173,7 +140,7 @@ console.log(
 
 ## See Also
 
-- [Features Overview](../features/README.md) - Core Legal Markdown features
-- [Helper Functions](../helpers/README.md) - Template formatting helpers
-- [Smart Archiving](../features/smart-archiving.md) - Automatic file management
-- [Force Commands](../features/force-commands.md) - Self-configuring documents
+- [Features Overview](../features/README.md)
+- [Helper Functions](../helpers/README.md)
+- [Smart Archiving](../features/smart-archiving.md)
+- [Force Commands](../features/force-commands.md)

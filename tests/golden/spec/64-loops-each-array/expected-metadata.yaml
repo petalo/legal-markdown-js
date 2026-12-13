@@ -1,0 +1,5 @@
+signers:
+  - name: Alice
+    role: CEO
+  - name: Bob
+    role: CFO

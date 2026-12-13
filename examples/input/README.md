@@ -5,33 +5,21 @@ LegalMarkdown.
 
 ## File Overview
 
-### Basic Examples
+Documents in this directory:
 
 - `example.md` - Main example showing multiple features
 - `simple-contract.md` - Simple contract template
-- `nda-template.md` - Non-disclosure agreement template
+- `demo-contract.md` - Contract used by the CLI usage example
+- `metadata-example.md` - A template whose metadata is kept in a separate file
+- `office-lease-with-data.md` - Lease with its data in the front matter
+- `purchase-ticket.md`, `ticket.md`, `ticket-with-data.md` - Purchase ticket
+  with loops and conditionals
 
-### Feature-Specific Examples
-
-- `yaml-only.md` - YAML front matter processing only
-- `headers-only.md` - Header numbering examples
-- `import-example.md` - Document import features
-- `optional-clauses.md` - Conditional clauses example
-- `cross-references.md` - Cross-reference usage
-
-### Output Examples
-
-- `processed-example.md` - Example of processed output
-- `final-output.md` - Final processed document
-- `test-output.md` - Test processing output
-- `import-output.md` - Import processing result
-
-### Metadata Examples
+Metadata files, in `../data/`:
 
 - `agreement-metadata.json` - Software license agreement metadata
 - `advanced-metadata.json` - Advanced features metadata example
-- `metadata.json` - Simple metadata example
-- `metadata.yaml` - YAML format metadata example
+- `ticket-data.json` - Data of the purchase ticket
 
 ## Usage
 
@@ -41,21 +29,19 @@ To process any example file:
 # Basic processing
 npx legal-md examples/example.md examples/output.md
 
-# YAML only
-npx legal-md --yaml examples/yaml-only.md
+# Process only the YAML front matter
+npx legal-md examples/example.md examples/yaml-only.output.md --yaml
 
 # Debug mode
-npx legal-md --debug examples/example.md examples/debug-output.md
+npx legal-md examples/example.md examples/debug.output.md --debug
 
 # Export metadata
-npx legal-md --export-yaml examples/example.md
-
-# Using external metadata files
-npx legal-md examples/simple-contract.md examples/output.md --metadata examples/agreement-metadata.json
-
-# Process with YAML metadata
-npx legal-md examples/nda-template.md examples/nda-output.md --metadata examples/metadata.yaml
+npx legal-md examples/example.md --export-yaml
 ```
+
+The metadata files of `data/` are not read by an option of the CLI: copy their
+keys into the YAML front matter of the document. `merge_data` of
+[`lib.sh`](../lib.sh) does it for a JSON file.
 
 ## Creating Your Own Examples
 

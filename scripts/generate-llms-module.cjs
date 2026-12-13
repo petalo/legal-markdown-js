@@ -17,4 +17,7 @@ export const LLMS_TXT = ${JSON.stringify(content)};
 `;
 
 fs.mkdirSync(outputDir, { recursive: true });
-fs.writeFileSync(outputPath, moduleSource, 'utf8');
+// Only rewrite when the content changes, so mtimes stay stable.
+if (!fs.existsSync(outputPath) || fs.readFileSync(outputPath, 'utf8') !== moduleSource) {
+  fs.writeFileSync(outputPath, moduleSource, 'utf8');
+}

@@ -1,198 +1,49 @@
-# Helper Functions Reference
+# Helpers
 
-Complete guide to all helper functions available in Legal Markdown.
+A helper is a function that a template calls: `{{formatCurrency amount "USD"}}`. The name comes
+first and the arguments follow, separated by spaces. A helper inside another goes in parentheses:
+`{{formatDate (addYears start 2) "legal"}}`. A call written like a function, `formatCurrency(amount)`,
+or with operators, `{{price * quantity}}`, is not Legal Markdown and is an error (exit code 6).
 
-## Categories
+Each helper is described on one page, with its arguments and what it prints. Here you only find
+where.
 
-### 📅 [Date Helpers](date-helpers.md)
+| Page                                       | Helpers                                                                                                                                                                                                           |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Date helpers](date-helpers.md)            | `formatDate`, `addYears`, `addMonths`, `addDays`, `formatBasicDate`, and the `@today` value                                                                                                                       |
+| [Number helpers](number-helpers.md)        | `formatCurrency`, `formatDollar`, `formatEuro`, `formatPound`, `formatInteger`, `formatPercent`, `numberToWords`, `round`, `ordinal`                                                                              |
+| [Math helpers](math-helpers.md)            | `add`, `subtract`, `multiply`, `divide`, `modulo`, `power`, `abs`, `max`, `min`                                                                                                                                   |
+| [String helpers](string-helpers.md)        | `capitalize`, `capitalizeWords`, `titleCase`, `upper`, `lower`, `clean`, `truncate`, `kebabCase`, `snakeCase`, `camelCase`, `pascalCase`, `padStart`, `padEnd`, `contains`, `replaceAll`, `initials`, `pluralize` |
+| [Utility helpers](utility-helpers.md)      | `concat`, `join`, `length`, `default`                                                                                                                                                                             |
+| [Built-in helpers](handlebars-builtins.md) | `#if`, `#unless`, `#each`, `#with`, `lookup`, `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `and`, `or`, `not`                                                                                                           |
+| [Special values](special-values.md)        | `@index`, `@first`, `@last`, `@key`, `this`, `../`, `@root`                                                                                                                                                       |
 
-Format and manipulate dates for legal documents.
+## What every helper does with a missing or empty value
 
-**Available helpers:**
+- A **missing** operand (the field is not in the frontmatter, or is `null`) leaves the whole
+  expression as written, counts it as an unresolved field and the document is generated. With
+  `--strict` the run exits with code 7.
+- An **empty** operand (`""`) prints nothing.
+- An operand of the wrong kind (`{{add "abc" 1}}`) is an error, exit code 6, naming the helper.
 
-- `today` - Current date
-- `formatDate` - Format dates with multiple formats
-- `addYears` - Add/subtract years
-- `addMonths` - Add/subtract months
-- `addDays` - Add/subtract days
-- `formatBasicDate` - Simple date formatting
+## Subexpressions
 
-### 🔢 [Number Helpers](number-helpers.md)
-
-Format currency, percentages, and numbers.
-
-**Available helpers:**
-
-- `formatCurrency` - Format with currency symbol
-- `formatDollar` - Format as US dollars
-- `formatEuro` - Format as Euros
-- `formatPound` - Format as British Pounds
-- `formatInteger` - Format with thousand separators
-- `formatPercent` - Format as percentage
-- `numberToWords` - Convert numbers to words
-- `round` - Round to decimal places
-
-### 📝 [String Helpers](string-helpers.md)
-
-Text manipulation and formatting.
-
-**Available helpers:**
-
-- `capitalize` - Capitalize first letter
-- `capitalizeWords` - Capitalize each word
-- `titleCase` - Smart title casing
-- `upper` - Convert to uppercase
-- `lower` - Convert to lowercase
-- `truncate` - Truncate with suffix
-- `clean` - Remove extra whitespace
-- `pluralize` - Convert to plural
-- `kebabCase` - Convert to kebab-case
-- `snakeCase` - Convert to snake_case
-- `camelCase` - Convert to camelCase
-- `pascalCase` - Convert to PascalCase
-- `padStart` - Pad string at start
-- `padEnd` - Pad string at end
-- `contains` - Check substring
-- `replaceAll` - Replace all occurrences
-- `initials` - Extract initials
-
-### 🧮 [Mathematical Helpers](math-helpers.md)
-
-Arithmetic operations for calculations.
-
-**Available helpers:**
-
-- `multiply` - Multiply two numbers
-- `divide` - Divide two numbers
-- `add` - Add two numbers
-- `subtract` - Subtract two numbers
-
-### 🛠️ [Utility Helpers](utility-helpers.md)
-
-General-purpose utilities.
-
-**Available helpers:**
-
-- `concat` - Concatenate strings
-- `join` - Join array elements with separator
-- `length` - Count array or string length
-- `default` - Fallback value for empty fields
-- `trackField` - Field tracking for highlighting
-
-### ⭐ [Special Values](special-values.md)
-
-Built-in variables and context values.
-
-**Available:**
-
-- `@today` - Current date variable
-- `@index` - Loop index (0-based)
-- `@first` - First item boolean
-- `@last` - Last item boolean
-- `@total` - Total items count
-- `this` - Current loop item
-- `../` - Parent context access
-
-### 🔧 [Built-in Handlebars Helpers](handlebars-builtins.md)
-
-Standard Handlebars control structures.
-
-**Available:**
-
-- `#if` - Conditional rendering
-- `#unless` - Inverse conditional
-- `#each` - Array iteration
-- `#with` - Change context
-- `lookup` - Dynamic property access
-
+```markdown
+---
+price: 250
+quantity: 3
 ---
 
-## Syntax
-
-Legal Markdown uses **Handlebars syntax** for all helpers:
-
-```handlebars
-{{helper arg1 arg2}}
-{{formatDate date 'YYYY-MM-DD'}}
-{{formatCurrency amount 'USD'}}
+Total: {{formatCurrency (multiply price quantity) "USD"}}
+Reference: {{upper (concat "po-" quantity)}}
 ```
 
-### Subexpressions
-
-Chain helpers together using parentheses:
-
-```handlebars
-{{formatDate (addYears startDate 5) 'legal'}}
-{{formatCurrency (multiply price quantity) 'USD'}}
-{{upper (concat firstName ' ' lastName)}}
+```text
+Total: $750.00
+Reference: PO-3
 ```
 
-### Conditionals
+## See also
 
-Use helpers with `#if` for conditional logic:
-
-```handlebars
-{{#if (contains email '@gmail.com')}}
-  Gmail address detected
-{{/if}}
-```
-
----
-
-## Quick Examples
-
-### Date Formatting
-
-```handlebars
-Effective date:
-{{formatDate startDate 'legal'}}
-Expiration:
-{{formatDate (addYears startDate 2) 'MMMM D, YYYY'}}
-```
-
-### Currency Calculations
-
-```handlebars
-Subtotal:
-{{formatCurrency subtotal 'USD'}}
-Tax ({{formatPercent taxRate 1}}):
-{{formatCurrency (multiply subtotal taxRate) 'USD'}}
-Total:
-{{formatCurrency (add subtotal (multiply subtotal taxRate)) 'USD'}}
-```
-
-### String Manipulation
-
-```handlebars
-Client:
-{{titleCase clientName}}
-Reference:
-{{upper (concat 'REF-' contractId)}}
-```
-
-### Loops
-
-```handlebars
-{{#each items}}
-  {{@index}}.
-  {{titleCase name}}
-  -
-  {{formatCurrency price 'USD'}}
-{{/each}}
-```
-
----
-
-## See Also
-
-- [Handlebars Migration Guide](../handlebars-migration.md) - Migrating from
-  legacy syntax
-- [Architecture Documentation](../architecture/) - How helpers work internally
-- [Official Handlebars Documentation](https://handlebarsjs.com/) - Handlebars
-  reference
-
----
-
-## Navigation
-
-- [← Back to Documentation](../README.md)
+- [Variables and values](../features/mixins-variables.md)
+- [Conditionals](../features/conditionals.md)

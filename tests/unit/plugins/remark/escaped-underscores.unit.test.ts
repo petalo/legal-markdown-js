@@ -1,32 +1,15 @@
-/**
- * Unit tests for escaped underscores in formatting contexts
- *
- * Tests the underscore normalization logic in template-fields.ts:702-704
- * that converts escaped underscores (\_) back to regular underscores (_)
- * when they appear in bold, italic, links, and other markdown formatting.
- *
- * This addresses: Variables with underscores not being substituted in
- * formatting contexts like **{{client_name}}** or *{{contact_email}}*
- *
- * @module
- */
+/** Fields with underscores in bold, italics, links and headings. */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import remarkTemplateFields from '../../../../src/plugins/remark/template-fields';
+import { documentProcessor } from '../../../utils/process-document';
 
 describe('Escaped Underscores in Formatting Contexts', () => {
   describe('Variables with Underscores in Bold Text', () => {
     it('should process variables with underscores inside bold markers', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { client_name: 'Acme Corp' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**Client: {{client_name}}**';
       const result = await processor.process(input);
@@ -36,17 +19,14 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle multiple variables with underscores in bold', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             client_name: 'Acme Corp',
             contact_person: 'John Doe',
             account_number: '12345',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**{{client_name}} - {{contact_person}} - {{account_number}}**';
       const result = await processor.process(input);
@@ -58,13 +38,10 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle variables with multiple underscores in bold', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { long_var_name_with_many_underscores: 'Value' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**{{long_var_name_with_many_underscores}}**';
       const result = await processor.process(input);
@@ -75,13 +52,10 @@ describe('Escaped Underscores in Formatting Contexts', () => {
 
   describe('Variables with Underscores in Italic Text', () => {
     it('should process variables with underscores inside italic markers', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { contact_email: 'test@example.com' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '*Contact: {{contact_email}}*';
       const result = await processor.process(input);
@@ -91,17 +65,14 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle multiple variables with underscores in italic', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             first_name: 'John',
             last_name: 'Doe',
             middle_initial: 'M',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '*{{first_name}} {{middle_initial}} {{last_name}}*';
       const result = await processor.process(input);
@@ -113,33 +84,23 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle underscore-heavy variables in italic', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { __private__field__: 'Secret' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '*{{__private__field__}}*';
       const result = await processor.process(input);
-
-      // NOTE: This test uses the plugin directly WITHOUT the fix from legal-markdown-processor
-      // The fix (escapeTemplateUnderscores) prevents this issue at the processor level
-      // This documents standalone plugin behavior - variables with leading/trailing underscores get malformed
-      expect(result.toString()).toContain('private');
+      expect(result.toString().trim()).toBe('*Secret*');
     });
   });
 
   describe('Variables with Underscores in Links', () => {
     it('should process variables with underscores in link text', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { page_title: 'Terms and Conditions' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '[{{page_title}}](/terms)';
       const result = await processor.process(input);
@@ -149,54 +110,38 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should process variables with underscores in link URLs', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { page_url: '/terms_and_conditions' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '[Read More]({{page_url}})';
       const result = await processor.process(input);
-
-      // Note: Link URL context may not process template fields in current implementation
-      // This documents current behavior - variables in link URLs need special handling
-      expect(result.toString()).toContain('{{page_url}}');
+      expect(result.toString().trim()).toBe('[Read More](/terms_and_conditions)');
     });
 
     it('should process variables with underscores in both link text and URL', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             link_text: 'Privacy Policy',
             link_url: '/privacy_policy',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '[{{link_text}}]({{link_url}})';
       const result = await processor.process(input);
       const output = result.toString();
-
-      // Link text is processed correctly
-      expect(output).toContain('Privacy Policy');
-      // Link URL context may not process template fields - documents current behavior
-      expect(output).toContain('{{link_url}}');
+      expect(output.trim()).toBe('[Privacy Policy](/privacy_policy)');
     });
   });
 
   describe('Variables with Underscores in Headers', () => {
     it('should process variables with underscores in h2 headers', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { section_title: 'Payment Terms' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '## {{section_title}}';
       const result = await processor.process(input);
@@ -206,13 +151,10 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should process variables with underscores in h1 headers', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { document_title: 'Service Agreement' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '# {{document_title}}';
       const result = await processor.process(input);
@@ -221,9 +163,7 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should process variables with underscores in h3-h6 headers', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             h3_title: 'Section 1',
             h4_title: 'Subsection A',
@@ -231,8 +171,7 @@ describe('Escaped Underscores in Formatting Contexts', () => {
             h6_title: 'Detail',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = `### {{h3_title}}
 
@@ -254,13 +193,10 @@ describe('Escaped Underscores in Formatting Contexts', () => {
 
   describe('Complex Formatting Scenarios', () => {
     it('should handle variables with underscores in bold AND italic', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { important_note: 'Critical Information' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '***{{important_note}}***';
       const result = await processor.process(input);
@@ -269,16 +205,13 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle variables with underscores in nested formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             client_name: 'Acme Corp',
             contact_email: 'contact@acme.com',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**Client:** *{{client_name}}* ({{contact_email}})';
       const result = await processor.process(input);
@@ -289,17 +222,14 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle variables with underscores in lists with formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             item_one: 'First Item',
             item_two: 'Second Item',
             item_three: 'Third Item',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = `- **{{item_one}}**
 - *{{item_two}}*
@@ -314,13 +244,10 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle variables with underscores in blockquotes', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { quoted_text: 'Important Quote' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '> {{quoted_text}}';
       const result = await processor.process(input);
@@ -329,9 +256,7 @@ describe('Escaped Underscores in Formatting Contexts', () => {
     });
 
     it('should handle variables with underscores in tables', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             header_one: 'Name',
             header_two: 'Value',
@@ -339,8 +264,7 @@ describe('Escaped Underscores in Formatting Contexts', () => {
             row_one_col_two: 'Acme Corp',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = `| {{header_one}} | {{header_two}} |
 |---------|--------|
@@ -358,9 +282,7 @@ describe('Escaped Underscores in Formatting Contexts', () => {
 
   describe('Real-world Legal Document Scenarios', () => {
     it('should handle legal document with multiple formatted variables with underscores', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             party_a_name: 'TechCorp Inc.',
             party_b_name: 'ClientCorp LLC',
@@ -370,8 +292,7 @@ describe('Escaped Underscores in Formatting Contexts', () => {
             late_fee_percentage: '1.5%',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = `# Service Agreement
 
@@ -396,17 +317,14 @@ This agreement is between **{{party_a_name}}** and **{{party_b_name}}**.
     });
 
     it('should handle signature section with underscored variables in formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             client_representative: 'John Doe',
             provider_representative: 'Jane Smith',
             witness_name: 'Bob Johnson',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = `## SIGNATURES
 
@@ -424,26 +342,19 @@ Signature: __________`;
 
       const result = await processor.process(input);
       const output = result.toString();
-
       expect(output).toContain('John Doe');
       expect(output).toContain('Jane Smith');
       expect(output).toContain('Bob Johnson');
-      // Note: remark-stringify escapes underscores in output (\_ instead of _)
-      // This is expected behavior for signature lines in markdown output
-      // Check for escaped underscores pattern
-      expect(output).toContain('\\_\\_\\_\\_\\_\\_\\_\\_\\_\\_');
+      expect(output).toContain('Signature: <span class="signature-line">__________</span>');
     });
   });
 
   describe('Edge Cases with Escaped Underscores', () => {
     it('should handle variables with leading underscores in formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { _private_field: 'Private Value' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**{{_private_field}}**';
       const result = await processor.process(input);
@@ -452,13 +363,10 @@ Signature: __________`;
     });
 
     it('should handle variables with trailing underscores in formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { field_: 'Trailing Value' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '*{{field_}}*';
       const result = await processor.process(input);
@@ -467,13 +375,10 @@ Signature: __________`;
     });
 
     it('should handle variables with double underscores in formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: { field__name: 'Double Underscore' },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**{{field__name}}**';
       const result = await processor.process(input);
@@ -482,17 +387,14 @@ Signature: __________`;
     });
 
     it('should handle variables mixing underscores and numbers in formatting', async () => {
-      const processor = unified()
-        .use(remarkParse)
-        .use(remarkTemplateFields, {
+      const processor = documentProcessor({
           metadata: {
             field_1: 'First',
             field_2_name: 'Second',
             v1_2_3: 'Version',
           },
           enableFieldTracking: false,
-        })
-        .use(remarkStringify);
+        });
 
       const input = '**{{field_1}}** *{{field_2_name}}* {{v1_2_3}}';
       const result = await processor.process(input);

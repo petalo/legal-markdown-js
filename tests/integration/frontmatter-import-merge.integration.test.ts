@@ -91,13 +91,13 @@ date: 2025-01-15
       expect(dateStr).not.toContain('2020'); // Not import value
 
       expect(result.content).toContain('**Title (should be from main):** Main Document Title');
-      expect(result.content).toContain('**Author (should be from import):** {{author}}');
-      expect(result.content).toContain('**Version (should be from import):** {{version}}');
+      expect(result.content).toContain('**Author (should be from import):** John Smith from Import');
+      expect(result.content).toContain('**Version (should be from import):** 2');
       expect(result.content).toContain(
-        '**Field 1 (should be from import):** {{imported_variables.field1}}'
+        '**Field 1 (should be from import):** value from import'
       );
       expect(result.content).toContain(
-        '**Field 2 (should be from import):** {{imported_variables.field2}}'
+        '**Field 2 (should be from import):** another value'
       );
     });
 
@@ -126,9 +126,9 @@ Imported content.`;
       });
 
       // Variables should be substituted in content
-      expect(result.content).toContain('**Author:** {{author}}');
-      expect(result.content).toContain('**Version:** {{version}}');
-      expect(result.content).toContain('**Title:** {{title}}');
+      expect(result.content).toContain('**Author:** John Smith');
+      expect(result.content).toContain('**Version:** 2');
+      expect(result.content).toContain('**Title:** Title from Import');
     });
 
     it('should handle nested objects with "source wins" at property level', async () => {
@@ -177,17 +177,17 @@ client:
       // Check content
       expect(result.content).toContain('**Client Name (should be from main):** Client from Main');
       expect(result.content).toContain(
-        '**Client Industry (should be from import):** {{client.industry}}'
+        '**Client Industry (should be from import):** Manufacturing'
       );
       expect(result.content).toContain('**Contact Email (should be from main):** main@example.com');
       expect(result.content).toContain(
-        '**Contact Phone (should be from import):** {{client.contact.phone}}'
+        '**Contact Phone (should be from import):** 555-0000'
       );
       expect(result.content).toContain(
-        '**Project Name (should be from import):** {{project.name}}'
+        '**Project Name (should be from import):** Project from Import'
       );
       expect(result.content).toContain(
-        '**Project Value (should be from import):** {{project.value}}'
+        '**Project Value (should be from import):** 100000'
       );
     });
   });
@@ -382,8 +382,8 @@ client:
       expect(result.metadata.client.email).toBe('main@example.com');
       expect(result.metadata.client.nested.field1).toBe('Main Nested 1');
 
-      expect(result.content).toContain('**Extra:** {{client.extra}}');
-      expect(result.content).toContain('**Nested Field 2:** {{client.nested.field2}}');
+      expect(result.content).toContain('**Extra:** Should be added');
+      expect(result.content).toContain('**Nested Field 2:** Import Nested 2');
     });
 
     it('should work when nested object appears BEFORE conflicting simple fields', async () => {
@@ -418,7 +418,7 @@ field2: "Main field2"
       expect(result.content).toContain('**Field 1:** Main field1');
       expect(result.content).toContain('**Field 2:** Main field2');
       expect(result.content).toContain(
-        '**Nested:** {{nested_object.prop1}} / {{nested_object.prop2}}'
+        '**Nested:** nested 1 / nested 2'
       );
     });
 
@@ -521,9 +521,9 @@ field3: "Main 3"
       });
 
       expect(result.content).toContain('**Field 1:** Main 1');
-      expect(result.content).toContain('**Field 2:** {{field2}}');
+      expect(result.content).toContain('**Field 2:** Import 2');
       expect(result.content).toContain('**Field 3:** Main 3');
-      expect(result.content).toContain('**Field 4:** {{field4}}');
+      expect(result.content).toContain('**Field 4:** Import 4');
     });
 
     it('should handle fields in different order (import has new fields first)', async () => {
@@ -559,9 +559,9 @@ date: "2025-01-15"
 
       expect(result.content).toContain('**Title:** Main Document Title');
       expect(result.content).toContain('**Date:** 2025-01-15');
-      expect(result.content).toContain('**New 1:** {{new_field1}}');
-      expect(result.content).toContain('**New 2:** {{new_field2}}');
-      expect(result.content).toContain('**New 3:** {{new_field3}}');
+      expect(result.content).toContain('**New 1:** Import New 1');
+      expect(result.content).toContain('**New 2:** Import New 2');
+      expect(result.content).toContain('**New 3:** Import New 3');
     });
   });
 

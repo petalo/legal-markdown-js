@@ -16,7 +16,7 @@ import {
 
 describe('YAML Auto-Population', () => {
   describe('autoPopulateYamlFrontMatter', () => {
-    it('should add Properties section to existing YAML', () => {
+    it('should add to existing YAML only the levels it does not define', () => {
       const input = `---
 level-1: "Article 1."
 level-2: "Section 1."
@@ -30,10 +30,7 @@ ll. Terms`;
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
-      expect(result).toContain('# Properties');
-      expect(result).toContain('no-indent: ""');
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should infer missing header levels', () => {
@@ -62,11 +59,11 @@ ll. Terms and Conditions`;
       expect(result.startsWith('---\n')).toBe(true);
       expect(result).toContain('# Structured Headers');
       expect(result).toContain('level-1: "%n."');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
       expect(result.endsWith('l. Introduction\nll. Terms and Conditions')).toBe(true);
     });
 
-    it('should ensure level definitions are quoted', () => {
+    it('keeps the format of the level definitions the document already has', () => {
       const input = `---
 level-1: Article 1.
 level-2: "Section 1."
@@ -74,12 +71,12 @@ level-2: "Section 1."
 
 content`;
 
-      const result = autoPopulateYamlFrontMatter(input, {
-        ensureQuotedLevels: true,
-      });
+      const result = autoPopulateYamlFrontMatter(input);
 
-      expect(result).toContain('level-1: "Article 1."');
-      expect(result).toContain('level-2: "Section 1."');
+      // Written as the document has them: the unquoted one stays unquoted
+      expect(result).toContain('\nlevel-1: Article 1.\n');
+      expect(result).toContain('\nlevel-2: "Section 1."\n');
+      expect(result.match(/^level-1:/gm)).toHaveLength(1);
     });
 
     it('should preserve existing properties', () => {
@@ -95,23 +92,7 @@ content`;
 
       expect(result).toContain('no-indent: "l., ll."');
       expect(result).toContain('custom-property: "custom value"');
-      expect(result).toContain('no-reset: ""'); // Should add missing properties
-    });
-
-    it('should skip Properties section when requested', () => {
-      const input = `---
-level-1: "Article 1."
----
-
-content`;
-
-      const result = autoPopulateYamlFrontMatter(input, {
-        includeProperties: false,
-      });
-
-      expect(result).toContain('# Structured Headers');
-      expect(result).not.toContain('# Properties');
-      expect(result).not.toContain('no-indent:');
+      expect(result).not.toMatch(/# Properties|no-reset|level-style/);
     });
   });
 
@@ -227,14 +208,12 @@ ll. Terms`;
 
       const result = autoPopulateYamlFrontMatter(input);
 
-      expect(result).toContain('# Structured Headers');
+      // The three levels it defines are kept as written; the rest are added
       expect(result).toContain('level-1: "Article 1."');
       expect(result).toContain('level-2: "Section 1."');
-      expect(result).toContain('level-3: "1"'); // Should be quoted (original was parsed as number)
-      expect(result).toContain('# Properties');
-      expect(result).toContain('no-indent: ""');
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
+      expect(result).toContain('\nlevel-3: 1.\n');
+      expect(result).toContain('level-4: "%n."');
+      expect(result).not.toMatch(/# Properties|no-indent|no-reset|level-style/);
     });
 
     it('should handle complex header structure', () => {
@@ -257,15 +236,14 @@ ll. Second`;
 
       const result = autoPopulateYamlFrontMatter(input);
 
-      expect(result).toContain('# Structured Headers');
+      // Every level is defined: nothing is added to the headers
+      expect(result).not.toContain('# Structured Headers');
       expect(result).toContain('level-1: "Article (1)"');
       expect(result).toContain('level-9: "(I)"');
-      expect(result).toContain('# Properties');
+      expect(result).not.toMatch(/# Properties|no-reset|level-style/);
       expect(result).toContain(
         'no-indent: "l., ll., lll., llll., lllll., lllll., lllllll., llllllll., lllllllll."'
       );
-      expect(result).toContain('no-reset: ""');
-      expect(result).toContain('level-style: ""');
     });
   });
 });

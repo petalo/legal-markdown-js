@@ -2,20 +2,17 @@
  * @fileoverview Unit tests for HtmlGenerator private/internal methods
  *
  * Tests the internal helper methods exported for testing:
- * - removeYamlFrontmatter: strips YAML frontmatter from content
  * - applyDomTransformations: applies cheerio-based DOM changes
  * - buildHtmlDocument: assembles a complete HTML5 document
- * - unescapeStructuralTags: unescapes structural HTML tags
  */
 
 import * as cheerio from 'cheerio';
 import * as fs from 'fs/promises';
 import { vi } from 'vitest';
+import { applyDomTransformations } from '../../../../src/core/pipeline/html-body.js';
+import { getDefaultCss } from '../../../../src/utils/package-resources.js';
 import {
-  _removeYamlFrontmatter,
-  _applyDomTransformations,
   _buildHtmlDocument,
-  _unescapeStructuralTags,
 } from '../../../../src/extensions/generators/html-generator';
 
 vi.mock('fs/promises');
@@ -31,60 +28,25 @@ describe('HtmlGenerator internals', () => {
   });
 
   // ---------------------------------------------------------------------------
-  // removeYamlFrontmatter
-  // ---------------------------------------------------------------------------
-  describe('removeYamlFrontmatter', () => {
-    it('should remove YAML frontmatter and return remaining content', () => {
-      const input = '---\ntitle: Test\nauthor: Alice\n---\n# Content\n\nBody text';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe('# Content\n\nBody text');
-    });
-
-    it('should return content unchanged when no frontmatter is present', () => {
-      const input = '# No Frontmatter\n\nJust text.';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe(input);
-    });
-
-    it('should return empty string when frontmatter has no content after it', () => {
-      const input = '---\ntitle: Test\n---';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe('');
-    });
-
-    it('should return content unchanged when frontmatter is unclosed', () => {
-      const input = '---\ntitle: Test\nno closing delimiter';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe(input);
-    });
-
-    it('should handle frontmatter with blank lines inside', () => {
-      const input = '---\ntitle: Test\n\ndescription: Multi\n---\n# After';
-      const result = _removeYamlFrontmatter(input);
-      expect(result).toBe('# After');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
   // applyDomTransformations
   // ---------------------------------------------------------------------------
   describe('applyDomTransformations', () => {
     it('should add no-break class to short lists (< 5 items)', () => {
       const $ = cheerio.load('<ul><li>A</li><li>B</li></ul>');
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('ul').hasClass('no-break')).toBe(true);
     });
 
     it('should NOT add no-break class to lists with 5 or more items', () => {
       const items = Array.from({ length: 5 }, (_, i) => `<li>${i}</li>`).join('');
       const $ = cheerio.load(`<ul>${items}</ul>`);
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('ul').hasClass('no-break')).toBe(false);
     });
 
     it('should wrap tables in a responsive div', () => {
       const $ = cheerio.load('<table><tr><td>Cell</td></tr></table>');
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('div.table-responsive').length).toBe(1);
       expect($('div.table-responsive > table').length).toBe(1);
     });
@@ -93,25 +55,25 @@ describe('HtmlGenerator internals', () => {
       const $ = cheerio.load(
         '<div class="table-responsive"><table><tr><td>Cell</td></tr></table></div>'
       );
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('div.table-responsive').length).toBe(1);
     });
 
     it('should add empty alt attribute to images without alt', () => {
       const $ = cheerio.load('<img src="photo.jpg">');
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('img').attr('alt')).toBe('');
     });
 
     it('should not overwrite existing alt attributes', () => {
       const $ = cheerio.load('<img src="photo.jpg" alt="A photo">');
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('img').attr('alt')).toBe('A photo');
     });
 
     it('should unwrap a single <p> child inside <li>', () => {
       const $ = cheerio.load('<ul><li><p>Text</p></li></ul>');
-      _applyDomTransformations($);
+      applyDomTransformations($);
       // The li should contain text directly, not wrapped in p
       expect($('li').html()).toBe('Text');
       expect($('li > p').length).toBe(0);
@@ -119,7 +81,7 @@ describe('HtmlGenerator internals', () => {
 
     it('should add page-break-before class to .page-break elements', () => {
       const $ = cheerio.load('<div class="page-break"></div>');
-      _applyDomTransformations($);
+      applyDomTransformations($);
       expect($('.page-break').hasClass('page-break-before')).toBe(true);
     });
   });
@@ -170,17 +132,18 @@ describe('HtmlGenerator internals', () => {
       expect(result).toContain('<style>');
     });
 
-    it('should include primitive metadata as meta tags', async () => {
+    it('should include closed-list metadata as meta tags and drop the rest', async () => {
       const result = await _buildHtmlDocument({
         body: '',
         css: '',
         title: 'Doc',
-        metadata: { author: 'Alice', version: 2, draft: true },
+        metadata: { author: 'Alice', version: 2, draft: true, keywords: 'a, b' },
         useDefaultCss: false,
       });
       expect(result).toContain('<meta name="author" content="Alice">');
-      expect(result).toContain('<meta name="version" content="2">');
-      expect(result).toContain('<meta name="draft" content="true">');
+      expect(result).toContain('<meta name="keywords" content="a, b">');
+      expect(result).not.toContain('name="version"');
+      expect(result).not.toContain('name="draft"');
     });
 
     it('should skip object and array metadata values', async () => {
@@ -200,16 +163,16 @@ describe('HtmlGenerator internals', () => {
       expect(result).not.toContain('tags');
     });
 
-    it('should load default CSS when useDefaultCss is true', async () => {
-      mockedFs.readFile.mockResolvedValue('/* default styles */');
+    it('should embed the packaged default CSS when useDefaultCss is true', async () => {
       const result = await _buildHtmlDocument({
         body: '',
         css: '',
         title: 'Doc',
         useDefaultCss: true,
       });
-      expect(result).toContain('/* default styles */');
-      expect(mockedFs.readFile).toHaveBeenCalled();
+      expect(result).toContain(getDefaultCss());
+      // The default stylesheet comes from the package, never from the filesystem.
+      expect(mockedFs.readFile).not.toHaveBeenCalled();
     });
 
     it('should include body content', async () => {
@@ -220,50 +183,6 @@ describe('HtmlGenerator internals', () => {
         useDefaultCss: false,
       });
       expect(result).toContain('<h1>Contract</h1><p>Terms here.</p>');
-    });
-  });
-
-  // ---------------------------------------------------------------------------
-  // unescapeStructuralTags
-  // ---------------------------------------------------------------------------
-  describe('unescapeStructuralTags', () => {
-    it('should unescape page-break-before div wrapped in <p>', () => {
-      const input = '<p>&lt;div class="page-break-before"&gt;&lt;/div&gt;</p>';
-      const result = _unescapeStructuralTags(input);
-      expect(result).toBe('<div class="page-break-before"></div>');
-    });
-
-    it('should unescape page-break-after div wrapped in <p>', () => {
-      const input = '<p>&lt;div class="page-break-after"&gt;&lt;/div&gt;</p>';
-      const result = _unescapeStructuralTags(input);
-      expect(result).toBe('<div class="page-break-after"></div>');
-    });
-
-    it('should unescape page-break div without <p> wrapper', () => {
-      const input = '&lt;div class="page-break-before"&gt;&lt;/div&gt;';
-      const result = _unescapeStructuralTags(input);
-      expect(result).toBe('<div class="page-break-before"></div>');
-    });
-
-    it('should unescape divs with other classes wrapped in <p>', () => {
-      const input = '<p>&lt;div class="custom-section"&gt;&lt;/div&gt;</p>';
-      const result = _unescapeStructuralTags(input);
-      expect(result).toBe('<div class="custom-section"></div>');
-    });
-
-    it('should leave already-unescaped HTML unchanged', () => {
-      const input = '<div class="page-break-before"></div>';
-      const result = _unescapeStructuralTags(input);
-      expect(result).toBe('<div class="page-break-before"></div>');
-    });
-
-    it('should handle mixed content with escaped and normal tags', () => {
-      const input =
-        '<h1>Title</h1>\n<p>&lt;div class="page-break-before"&gt;&lt;/div&gt;</p>\n<p>Next section</p>';
-      const result = _unescapeStructuralTags(input);
-      expect(result).toContain('<div class="page-break-before"></div>');
-      expect(result).toContain('<h1>Title</h1>');
-      expect(result).toContain('<p>Next section</p>');
     });
   });
 });

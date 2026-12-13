@@ -75,7 +75,7 @@ The system performs the following validation checks:
 
 If logo validation fails, the system:
 
-- Logs a warning message with the specific error
+- Logs a warning message with the specific error (`Logo "name" left out: ...`)
 - Continues PDF generation without the logo
 - Uses an empty header template as fallback
 
@@ -166,25 +166,6 @@ const simpleHeader = PdfTemplates.generateHeaderTemplate(logoBase64);
 
 - Only PNG format is supported
 - Use image conversion tools to convert other formats to PNG
-
-### Debug Logging
-
-Enable debug logging to see detailed logo detection information:
-
-```typescript
-import { generatePdf } from 'legal-markdown-js';
-
-// Debug logs will show logo detection process
-const buffer = await generatePdf(content, 'output.pdf', {
-  cssPath: './styles/contract.css',
-});
-```
-
-Look for log messages like:
-
-- `Auto-detecting logo from CSS`
-- `Logo detected and loaded successfully`
-- `Logo detection failed, proceeding without logo`
 
 ## Related Documentation
 

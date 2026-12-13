@@ -1,37 +1,28 @@
-# Features Overview
+# Features
 
-This section contains detailed documentation for all Legal Markdown JS features.
+The syntax of a Legal Markdown document, one page per feature. The [helpers](../helpers/README.md)
+that templates call have their own section.
 
-## Core Features
+## Writing a document
 
-- [YAML Frontmatter](yaml-frontmatter.md) - Document metadata and variables
-- [Headers & Numbering](headers-numbering.md) - Legal document structure with
-  9-level hierarchy
-- [Cross-References](cross-references.md) - Internal section references and
-  automatic metadata
-- [Optional Clauses](optional-clauses.md) - Conditional content with multiple
-  syntaxes
-- [Conditionals](conditionals.md) - Full expression evaluation with comparison
-  and boolean operators
-- [Partial Imports](partial-imports.md) - File inclusion and frontmatter merging
-- [Variables & Mixins](mixins-variables.md) - Template variable substitution
-- [Date Processing](date-processing.md) - `@today` token and date formatting
-- [Signature Lines](signature-lines.md) - Automatic detection and CSS styling of
-  signature lines
-- [Force Commands](force-commands.md) - Self-configuring documents
-- [Smart Archiving](smart-archiving.md) - Intelligent file management
+- [YAML frontmatter](yaml-frontmatter.md): the data of the document and the keys that configure it
+- [Variables](mixins-variables.md): `{{field}}`, `{{{field}}}`, and what a missing or empty value does
+- [Headers and numbering](headers-numbering.md): `l.` to `lllllllll.`, the numbering formats
+- [Cross-references](cross-references.md): `l. |key| Title` and `|key|`
+- [Optional clauses](optional-clauses.md): `[text]{condition}`
+- [Conditionals](conditionals.md): `{{#if}}`, `{{else}}`, `{{#unless}}` and the conditions
+- [Template loops](template-loops.md): `{{#each}}`
+- [Partial imports](partial-imports.md): `@import` and the merge of frontmatter
+- [Date processing](date-processing.md): where the date syntax is described
+- [Signature lines](signature-lines.md): runs of underscores
 
-## Quick Links
+## Running it
 
-- **New Users**: Start with [YAML Frontmatter](yaml-frontmatter.md) and
-  [Headers & Numbering](headers-numbering.md)
-- **Template Authors**: See [Variables & Mixins](mixins-variables.md),
-  [Conditionals](conditionals.md), and [Optional Clauses](optional-clauses.md)
-- **Advanced Users**: Check [Force Commands](force-commands.md) and
-  [Smart Archiving](smart-archiving.md)
+- [Force commands](force-commands.md): options that a document asks for
+- [Smart archiving](smart-archiving.md): `--archive-source`
 
 ## Navigation
 
-- [← Back to Documentation](../README.md)
-- [Helper Functions →](../helpers/README.md)
-- [Output Formats →](../output/README.md)
+- [Back to the documentation](../README.md)
+- [Helpers](../helpers/README.md)
+- [Output formats](../output/README.md)

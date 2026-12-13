@@ -8,12 +8,12 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkRehype from 'remark-rehype';
-import rehypeStringify from 'rehype-stringify';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
-import { remarkHeaders } from '../../../../src/plugins/remark/headers';
+import { generateHtml } from '../../../../src/index';
+
+const toHtml = (input: string, metadata: Record<string, string>): Promise<string> =>
+  generateHtml(input, { additionalMetadata: metadata, cssPath: undefined }).then(
+    html => html.slice(html.indexOf('<body'))
+  );
 
 describe('CSS Class Generation', () => {
   it('should add legal-header-level-1 class to level 1 headers', async () => {
@@ -21,17 +21,7 @@ describe('CSS Class Generation', () => {
 
 Content here.`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: { 'level-one': 'Article %n.' },
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+    const html = await toHtml(input, { 'level-one': 'Article %n.' });
 
     // Should contain the CSS class
     expect(html).toContain('legal-header-level-1');
@@ -42,18 +32,7 @@ Content here.`;
   it('should add legal-header-level-2 class to level 2 headers', async () => {
     const input = `ll. Second Level Header\n\nContent here.`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: { 'level-two': 'Section %n.' },
-        noIndent: true, // Required for HTML output to avoid HTML node conversion
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+    const html = await toHtml(input, { 'level-two': 'Section %n.' });
 
     // Should contain the CSS class
     expect(html).toContain('legal-header-level-2');
@@ -64,18 +43,7 @@ Content here.`;
   it('should add legal-header-level-3 class to level 3 headers', async () => {
     const input = `lll. Third Level Header\n\nContent here.`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: { 'level-three': 'Subsection %n.' },
-        noIndent: true, // Required for HTML output to avoid HTML node conversion
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+    const html = await toHtml(input, { 'level-three': 'Subsection %n.' });
 
     expect(html).toContain('legal-header-level-3');
     expect(html).toMatch(/<h3[^>]*class="[^"]*legal-header-level-3[^"]*"[^>]*>/);
@@ -84,22 +52,11 @@ Content here.`;
   it('should add appropriate classes to multiple header levels', async () => {
     const input = `l. First Article\n\nll. First Section\n\nlll. First Subsection\n\nll. Second Section`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: {
+    const html = await toHtml(input, {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
           'level-three': 'Subsection %n.',
-        },
-        noIndent: true, // Required for HTML output to avoid HTML node conversion
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+        });
 
     // Should have all three class types
     expect(html).toContain('legal-header-level-1');
@@ -120,21 +77,10 @@ Content here.`;
     // This test verifies that CSS classes work with the AST-based import system
     const input = `l. Main Article\n\nll. Main Section`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: {
+    const html = await toHtml(input, {
           'level-one': 'Article %n.',
           'level-two': 'Section %n.',
-        },
-        noIndent: true, // Required for HTML output to avoid HTML node conversion
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+        });
 
     // Verify both headers have their classes
     expect(html).toMatch(/<h1[^>]*class="[^"]*legal-header-level-1[^"]*"[^>]*>/);
@@ -144,11 +90,7 @@ Content here.`;
   it('should handle headers up to level 9', async () => {
     const input = `l. Level 1\n\nll. Level 2\n\nlll. Level 3\n\nllll. Level 4\n\nlllll. Level 5\n\nllllll. Level 6\n\nlllllll. Level 7\n\nllllllll. Level 8\n\nlllllllll. Level 9`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: {
+    const html = await toHtml(input, {
           'level-one': '%n.',
           'level-two': '%n.',
           'level-three': '%n.',
@@ -158,14 +100,7 @@ Content here.`;
           'level-seven': '%n.',
           'level-eight': '%n.',
           'level-nine': '%n.',
-        },
-        noIndent: true, // Required for HTML output to avoid HTML node conversion
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+        });
 
     // Should have classes for all 9 levels
     for (let i = 1; i <= 9; i++) {
@@ -180,17 +115,7 @@ This is not a legal header.
 
 l. This is a legal header`;
 
-    const processor = unified()
-      .use(remarkParse)
-      .use(remarkLegalHeadersParser)
-      .use(remarkHeaders, {
-        metadata: { 'level-one': 'Article %n.' },
-      })
-      .use(remarkRehype)
-      .use(rehypeStringify);
-
-    const result = await processor.process(input);
-    const html = String(result);
+    const html = await toHtml(input, { 'level-one': 'Article %n.' });
 
     // Should only have ONE occurrence of the CSS class (for the l. header)
     const classCount = (html.match(/legal-header-level-1/g) || []).length;

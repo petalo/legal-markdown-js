@@ -19,6 +19,6 @@
   "late_fees_apply": true,
   "include_warranty": false,
   "level-one": "Article %n.",
-  "level-two": "Section %n.%s",
+  "level-two": "Section %l1.%l2",
   "level-three": "(%n)"
 }

@@ -5,11 +5,11 @@ describe('config schema', () => {
     it('has expected default values', () => {
       expect(DEFAULT_CONFIG.pdf.connector).toBe('auto');
       expect(DEFAULT_CONFIG.pdf.format).toBe('A4');
-      expect(DEFAULT_CONFIG.logging.level).toBe('error');
+      expect(DEFAULT_CONFIG.logging.level).toBe('warn');
       expect(DEFAULT_CONFIG.logging.debug).toBe(false);
-      expect(DEFAULT_CONFIG.processing.validationMode).toBe('auto');
-      expect(DEFAULT_CONFIG.processing.astFieldTracking).toBe(false);
-      expect(DEFAULT_CONFIG.processing.logicBranchHighlighting).toBe(false);
+      expect(DEFAULT_CONFIG.processing.locale).toBe('en');
+      expect(DEFAULT_CONFIG.processing.astFieldTracking).toBe(true);
+      expect(DEFAULT_CONFIG.processing.logicBranchHighlighting).toBe(true);
     });
   });
 
@@ -17,7 +17,7 @@ describe('config schema', () => {
     it('returns defaults when given null/undefined', () => {
       const result = validateConfig(null);
       expect(result.pdf.connector).toBe('auto');
-      expect(result.logging.level).toBe('error');
+      expect(result.logging.level).toBe('warn');
     });
 
     it('returns defaults when given empty object', () => {
@@ -29,11 +29,11 @@ describe('config schema', () => {
     it('accepts valid enum values', () => {
       const result = validateConfig({
         logging: { level: 'debug' },
-        processing: { validationMode: 'strict' },
+        processing: { locale: 'es-ES' },
         pdf: { connector: 'puppeteer', format: 'Letter' },
       });
       expect(result.logging.level).toBe('debug');
-      expect(result.processing.validationMode).toBe('strict');
+      expect(result.processing.locale).toBe('es-ES');
       expect(result.pdf.connector).toBe('puppeteer');
       expect(result.pdf.format).toBe('Letter');
     });

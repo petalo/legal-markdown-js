@@ -10,7 +10,7 @@ describe('processLegalMarkdown date token parity', () => {
     expect(result.content).toContain('Document date: @today');
   });
 
-  it('uses ISO default for wrapped {{@today}} in async pipeline', async () => {
+  it('prints {{@today}} in the date-format of the document', async () => {
     const content = `---
 date-format: US
 ---
@@ -20,6 +20,6 @@ Date: {{@today}}`;
     const result = await processLegalMarkdown(content);
 
     expect(result.content).not.toContain('@today');
-    expect(result.content).toMatch(/Date: \d{4}-\d{2}-\d{2}/);
+    expect(result.content).toMatch(/Date: \d{2}\/\d{2}\/\d{4}/);
   });
 });

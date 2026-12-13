@@ -15,8 +15,8 @@ import type {
   PluginOrderError,
   PluginOrderWarning,
   PluginOrderValidationOptions,
-} from './types';
-import { logger } from '../../utils/logger';
+} from './types.js';
+import { logger } from '../../utils/logger.js';
 
 /**
  * Validator for plugin execution order
@@ -28,7 +28,7 @@ import { logger } from '../../utils/logger';
  * ```typescript
  * const validator = new PluginOrderValidator(registry);
  * const result = validator.validate(
- *   ['remarkImports', 'remarkTemplateFields', 'remarkLegalHeadersParser']
+ *   ['remarkLegalHeadersParser', 'remarkHeaders', 'remarkValues']
  * );
  *
  * if (!result.valid) {

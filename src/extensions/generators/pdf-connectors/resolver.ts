@@ -1,8 +1,9 @@
-import { PdfDependencyError } from '../../../errors';
-import { PuppeteerConnector } from './puppeteer-connector';
-import { SystemChromeConnector } from './system-chrome-connector';
-import { WeasyprintConnector } from './weasyprint-connector';
-import type { PdfConnector, PdfConnectorPreference } from './types';
+import { PdfDependencyError } from '../../../errors/index.js';
+import { PuppeteerConnector } from './puppeteer-connector.js';
+import { SystemChromeConnector } from './system-chrome-connector.js';
+import { WeasyprintConnector } from './weasyprint-connector.js';
+import { NO_BROWSER, WAYS_OUT } from './ways-out.js';
+import type { PdfConnector, PdfConnectorPreference } from './types.js';
 
 const CONNECTOR_FACTORIES: Record<Exclude<PdfConnectorPreference, 'auto'>, () => PdfConnector> = {
   puppeteer: () => new PuppeteerConnector(),
@@ -25,8 +26,9 @@ export async function resolvePdfConnector(
       return connector;
     }
 
+    if (preference === 'puppeteer') throw new PdfDependencyError(NO_BROWSER);
     throw new PdfDependencyError(
-      `Requested PDF connector "${preference}" is not available on this system.`
+      `Requested PDF connector "${preference}" is not available on this system. Install it, or use --pdf-connector auto.`
     );
   }
 
@@ -45,10 +47,5 @@ export async function resolvePdfConnector(
     }
   }
 
-  throw new PdfDependencyError(
-    'No PDF backend is available. Install one of:\n' +
-      '  - npm install puppeteer\n' +
-      '  - Install Chrome/Chromium/Edge/Brave/Arc\n' +
-      '  - brew install weasyprint (or pip install weasyprint)'
-  );
+  throw new PdfDependencyError(`No PDF backend is available. Do one of:\n${WAYS_OUT}`);
 }

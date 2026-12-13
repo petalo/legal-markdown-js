@@ -36,7 +36,7 @@ Some content here.`;
 
       // Validation should complete without errors (correct order)
       expect(result.content).toBeDefined();
-      expect(result.stats.pluginsUsed).toContain('remarkTemplateFields');
+      expect(result.stats.pluginsUsed).toContain('remarkValues');
     });
 
     it('should validate plugin order when debug is enabled', async () => {
@@ -83,14 +83,12 @@ Content with {{field}}.`;
 
       // This is the standard order used by legal-markdown-processor
       const correctOrder = [
-        'remarkImports',
         'remarkLegalHeadersParser',
-        'remarkMixins',
-        'remarkDates',
+        'remarkHeaderNumbers',
         'remarkSignatureLines',
-        'remarkTemplateFields',
         'remarkCrossReferences',
         'remarkHeaders',
+        'remarkValues',
       ];
 
       const result = validator.validate(correctOrder, {
@@ -107,10 +105,9 @@ Content with {{field}}.`;
 
       // Incorrect order: remarkHeaders before remarkLegalHeadersParser
       const incorrectOrder = [
-        'remarkImports',
         'remarkHeaders', // Should be AFTER remarkLegalHeadersParser
         'remarkLegalHeadersParser', // Should be BEFORE remarkHeaders
-        'remarkTemplateFields',
+        'remarkValues',
       ];
 
       const result = validator.validate(incorrectOrder, {
@@ -129,33 +126,6 @@ Content with {{field}}.`;
       expect(headerParserError?.message).toContain('must run BEFORE');
     });
 
-    it('should detect when remarkImports runs after other plugins', () => {
-      const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
-
-      // Incorrect order: remarkImports should always be first
-      const incorrectOrder = [
-        'remarkLegalHeadersParser',
-        'remarkImports', // Should be FIRST
-        'remarkHeaders',
-      ];
-
-      const result = validator.validate(incorrectOrder, {
-        throwOnError: false,
-        logWarnings: false,
-      });
-
-      expect(result.valid).toBe(false);
-      expect(result.errors.length).toBeGreaterThan(0);
-
-      // Should find violation related to remarkImports
-      const importsError = result.errors.find(
-        e =>
-          e.plugin === 'remarkImports' &&
-          (e.relatedPlugin === 'remarkLegalHeadersParser' || e.relatedPlugin === 'remarkHeaders')
-      );
-      expect(importsError).toBeDefined();
-    });
-
     it('should suggest correct order when validation fails', () => {
       const validator = new PluginOrderValidator(GLOBAL_PLUGIN_REGISTRY);
 
@@ -163,10 +133,8 @@ Content with {{field}}.`;
       const reverseOrder = [
         'remarkHeaders',
         'remarkCrossReferences',
-        'remarkTemplateFields',
-        'remarkMixins',
+        'remarkValues',
         'remarkLegalHeadersParser',
-        'remarkImports',
       ];
 
       const result = validator.validate(reverseOrder, {
@@ -178,9 +146,6 @@ Content with {{field}}.`;
 
       // If a suggested order is provided, validate it's correct
       if (result.suggestedOrder) {
-        // Suggested order should have remarkImports first
-        expect(result.suggestedOrder[0]).toBe('remarkImports');
-
         // Suggested order should have remarkLegalHeadersParser before remarkHeaders
         const parserIndex = result.suggestedOrder.indexOf('remarkLegalHeadersParser');
         const headersIndex = result.suggestedOrder.indexOf('remarkHeaders');
@@ -212,7 +177,7 @@ This is content.`;
     });
 
     it('should process document with template fields and cross-references', async () => {
-      const content = `l. Title |key|
+      const content = `l. |key| Title
 
 Reference to |key|.
 
@@ -238,7 +203,7 @@ title: Integration Test
 author: Test Author
 ---
 
-l. Introduction |intro|
+l. |intro| Introduction
 
 This section contains {{greeting}} for {{name}}.
 

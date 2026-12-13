@@ -2,7 +2,8 @@
 
 This directory contains comprehensive examples demonstrating all features of
 Legal Markdown. Each example is self-contained with its own documentation,
-executable script, and generated output files.
+executable script, and generated output files. The scripts run the CLI built in
+this repository.
 
 ## 🗂️ Example Categories
 
@@ -57,6 +58,8 @@ Modular document construction.
 
 - **[partial-imports](imports/partial-imports/)** - Importing external markdown
   files with @import syntax
+- **[frontmatter-merging](imports/frontmatter-merging/)** - Merging the front
+  matter of imported files, and `--import-root`
 
 ### 📄 Output Formats
 
@@ -82,44 +85,60 @@ CLI usage and programmatic integration.
 
 - **[cli-usage](integration/cli-usage/)** - Command-line interface examples and
   batch processing
+- **[force-commands](force-commands/)** - A document that sets its own output
+  options with `force_commands`
 
 ## 🚀 Quick Start
+
+Build the CLI first. The PDF outputs also need Chrome or Chromium (set
+`LEGAL_MD_NO_SANDBOX=1` when running as root, for example in a container).
+
+```bash
+npm run build
+```
 
 ### Run a specific example
 
 ```bash
-cd basic-processing/simple-document
+cd examples/basic-processing/simple-document
 ./run.sh
 ```
 
 ### Run all examples
 
 ```bash
-./run-all.sh
+examples/run-all.sh
 ```
+
+`run-all.sh` runs every example even when one fails, prints the end of the
+output of each failure, and exits with 1 when at least one failed. CI runs it on
+every pull request.
 
 ### Run examples in a category
 
 ```bash
-find headers -name "run.sh" -execdir bash -c './run.sh' \;
+find headers -name run.sh -execdir ./run.sh \;
 ```
 
 ## 📁 File Conventions
 
-Understanding the file naming conventions used throughout the examples:
-
 - **`*.md`** - Input Legal Markdown files
 - **`*.yaml`, `*.json`** - Metadata and data files
 - **`*.output.md`** - Processed markdown output
-- **`*.output.html`** - HTML output with styling
+- **`*.output.html`** - HTML output
 - **`*.output.pdf`** - PDF output for printing/sharing
-- **`*.HIGHLIGHT.output.pdf`** - PDF with field highlighting for review
-- **`run.sh`** - Executable script for the example
-- **`README.md`** - Documentation for the example
+- **`*.output.HIGHLIGHT.pdf`**, **`*.output.HIGHLIGHT.html`** - The review
+  variant of the output, with highlighting; `--highlight` writes it next to the
+  normal one
+- **`lib.sh`** - Shared by every `run.sh`: runs the CLI and checks the outputs
+- **`run.sh`** - Executable script of the example
+- **`README.md`** - Documentation of the example
+
+Anything with `output` in its name is generated and ignored by git: the
+repository keeps the sources, not the outputs. The `run.sh` of an example is the
+source of truth for its commands; nothing generates them.
 
 ## 🎯 Learning Path
-
-We recommend following this progression:
 
 1. **Start with basics**: `basic-processing/simple-document`
 2. **Learn YAML**: `basic-processing/yaml-frontmatter`
@@ -130,108 +149,48 @@ We recommend following this progression:
 7. **Generate PDFs**: `output-formats/pdf-generation`
 8. **Build complex docs**: `advanced/office-lease-complete`
 
-## 🛠️ Running Examples
-
-Each example directory contains:
-
-- Input files (`.md`, `.yaml`, `.json`)
-- Executable script (`run.sh`)
-- Documentation (`README.md`)
-- Generated outputs (after running)
-
-### Prerequisites
-
-Make sure you have the CLI built:
-
-```bash
-npm run build
-```
-
-### Individual Example
-
-```bash
-cd examples/basic-processing/simple-document
-./run.sh
-```
-
-### Batch Processing
-
-```bash
-# Run all examples
-cd examples
-./run-all.sh
-
-# Run specific category
-find headers -name "run.sh" -exec bash -c 'cd "$(dirname "{}")" && ./run.sh' \;
-```
-
 ## 📊 What Each Example Generates
 
-| Example          | `.md` | `.html` | `.pdf` | `.yaml/.json` |
-| ---------------- | ----- | ------- | ------ | ------------- |
-| Basic Processing | ✅    | ✅      | ❌     | ❌            |
-| Headers          | ✅    | ✅      | ❌     | ❌            |
-| Cross References | ✅    | ✅      | ❌     | ❌            |
-| Optional Clauses | ✅    | ✅      | ❌     | ❌            |
-| Mixins           | ✅    | ✅      | ❌     | ❌            |
-| PDF Generation   | ✅    | ✅      | ✅     | ❌            |
-| Metadata Export  | ✅    | ✅      | ❌     | ✅            |
-| Advanced         | ✅    | ✅      | ✅     | ✅            |
+| Example          | `.md` | `.html` | `.pdf` | metadata files |
+| ---------------- | ----- | ------- | ------ | -------------- |
+| Basic Processing | ✅    | ✅      |        |                |
+| Headers          | ✅    | ✅      |        |                |
+| Cross References | ✅    | ✅      |        |                |
+| Optional Clauses | ✅    | ✅      |        |                |
+| Mixins           | ✅    | ✅      |        |                |
+| Imports          | ✅    | ✅      |        | merging: ✅    |
+| PDF Generation   | ✅    | ✅      | ✅     |                |
+| Metadata Export  | ✅    | ✅      |        | ✅             |
+| Advanced         | ✅    | ✅      | ✅     |                |
+| CLI Usage        | ✅    | ✅      | ✅     |                |
+| Force Commands   |       |         | ✅     |                |
 
 ## 🔍 Troubleshooting
 
-### Common Issues
+**"CLI not found"**: run `npm run build` from the root of the repository.
 
-**"CLI not found"**
+**"Permission denied"**: `find examples -name run.sh -exec chmod +x {} \;`
 
-```bash
-# Make sure you've built the project
-npm run build
+**A PDF step fails**: the example needs Chrome or Chromium. See
+[PDF generation](../docs/output/pdf-generation.md) in the documentation.
 
-# Or install globally
-npm install -g legal-markdown-js
-```
-
-**"Permission denied"**
-
-```bash
-# Make scripts executable
-find examples -name "run.sh" -exec chmod +x {} \;
-```
-
-**"Command timeout"**
-
-```bash
-# Some examples may take longer, run individually
-cd examples/advanced/office-lease-complete
-./run.sh
-```
-
-### Debug Mode
-
-Add `--debug` flag to see detailed processing:
-
-```bash
-# Edit any run.sh script
-$CLI input.md --debug output.md
-```
+**More detail**: edit the `run.sh` and add `--debug` to a `legal_md` call to
+print the stack trace of an error.
 
 ## 🎨 Customization
 
 ### Adding Your Own Example
 
-1. Create directory: `examples/my-category/my-example/`
-2. Add input files: `document.md`, `data.yaml`
-3. Copy and modify `run.sh` from similar example
-4. Add `README.md` documentation
-5. Test: `./run.sh`
+1. Create the directory `examples/my-category/my-example/`.
+2. Add the input documents.
+3. Copy `examples/templates/run.sh` as its `run.sh` and write its commands.
+4. Add a `README.md`, starting from `examples/templates/README.md`.
+5. Run `./run.sh`: `run-all.sh` picks it up on its own.
 
 ### Custom Styling
 
-Examples with HTML/PDF output can use custom CSS:
-
 ```bash
-$CLI input.md --html --css custom-styles.css -o output.html
+legal-md input.md input.output.html --html --css custom-styles.css
 ```
 
 ## 📚 Documentation
@@ -241,27 +200,6 @@ $CLI input.md --html --css custom-styles.css -o output.html
 - [CLI Reference](../docs/cli_reference.md)
 - [Feature Documentation](../docs/)
 
-## 🤝 Contributing
-
-Found an issue or want to add an example?
-
-1. Check existing examples for similar patterns
-2. Follow the file naming conventions
-3. Include comprehensive documentation
-4. Test with `./run.sh` before submitting
-
-## 📈 Statistics
-
-After running all examples, you'll have generated:
-
-- **~50+ output files** across all formats
-- **Markdown documents** with processed content
-- **HTML files** with professional styling
-- **PDF documents** ready for printing/sharing
-- **Metadata exports** for system integration
-
 ---
 
 🎉 **Happy documenting with Legal Markdown!**
-
-_Need help? Check individual example README files or the main documentation._

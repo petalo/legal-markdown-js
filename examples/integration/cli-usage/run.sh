@@ -1,62 +1,36 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+. "$SCRIPT_DIR/../../lib.sh"
+cd "$SCRIPT_DIR"
 
-echo "🚀 Processing CLI Usage Examples examples..."
+example_start "CLI Usage"
 
-# Detectar CLI disponible
-detect_cli() {
-    if command -v legal-md &> /dev/null; then
-        echo "legal-md"
-    elif [ -f "$PROJECT_ROOT/bin/cli.js" ]; then
-        echo "$PROJECT_ROOT/bin/cli.js"
-    elif [ -f "$PROJECT_ROOT/dist/cli/index.js" ]; then
-        echo "node $PROJECT_ROOT/dist/cli/index.js"
-    elif [ -f "$PROJECT_ROOT/src/cli/index.ts" ]; then
-        echo "npx tsx $PROJECT_ROOT/src/cli/index.ts"
-    else
-        echo "❌ Error: Legal Markdown CLI not found"
-        echo "Options:"
-        echo "  1. Install globally: npm install -g legal-markdown-js"
-        echo "  2. Run from project root: npm run build"
-        echo "  3. Use: npm run examples"
-        exit 1
-    fi
-}
-
-CLI=$(detect_cli)
-echo "📄 Using CLI: $CLI"
-
-# Demonstrate various CLI usage patterns
 echo "  Basic processing..."
-$CLI "$SCRIPT_DIR/demo-contract.md" "$SCRIPT_DIR/demo-contract.output.md"
+legal_md demo-contract.md demo-contract.output.md
 
-echo "  HTML generation..."
-$CLI "$SCRIPT_DIR/demo-contract.md" --html --title "Demo Contract" -o "$SCRIPT_DIR/demo-contract.output.html"
+echo "  HTML generation with a title..."
+legal_md demo-contract.md demo-contract.output.html --html --title "Demo Contract"
 
 echo "  PDF generation..."
-$CLI "$SCRIPT_DIR/demo-contract.md" --pdf -o "$SCRIPT_DIR/demo-contract.output.pdf"
+legal_md demo-contract.md demo-contract.output.pdf --pdf
 
 echo "  Processing with highlighting..."
-$CLI "$SCRIPT_DIR/simple-contract.md" --highlight -o "$SCRIPT_DIR/simple-contract.output.md"
-$CLI "$SCRIPT_DIR/simple-contract.md" --html --highlight -o "$SCRIPT_DIR/simple-contract.output.html"
+legal_md simple-contract.md simple-contract.output.md --highlight
+legal_md simple-contract.md simple-contract.output.html --html --highlight
+
+echo "  Reading from standard input and writing to standard output..."
+legal_md --stdin --stdout < simple-contract.md > simple-contract.stdout.output.md
 
 echo "  Batch processing demonstration..."
-for file in *.md; do
-    if [[ "$file" != *.output.md ]]; then
-        echo "    Processing $file..."
-        base_name="${file%.*}"
-        $CLI "$file" --output "${base_name}.batch.output.md"
-    fi
+outputs=()
+for file in demo-contract.md simple-contract.md; do
+    echo "    Processing $file..."
+    legal_md "$file" "${file%.md}.batch.output.md"
+    outputs+=("${file%.md}.batch.output.md")
 done
 
-echo "✅ All CLI examples completed successfully!"
-echo "📁 Generated files demonstrate various CLI options:"
-echo "  - demo-contract.output.md"
-echo "  - demo-contract.output.html"
-echo "  - demo-contract.output.pdf"
-echo "  - simple-contract.output.md (with highlighting)"
-echo "  - simple-contract.output.html (with highlighting)"
-echo "  - *.batch.output.md (batch processed files)"
+example_done demo-contract.output.md demo-contract.output.html demo-contract.output.pdf \
+    simple-contract.output.md simple-contract.output.html simple-contract.stdout.output.md \
+    "${outputs[@]}"

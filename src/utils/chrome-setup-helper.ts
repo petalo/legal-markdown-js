@@ -74,7 +74,7 @@ export function checkChromeStatus(): ChromeStatus {
 
   // Generate suggestions if Chrome is missing
   if (!status.hasSystemChrome && !status.hasPuppeteerCache) {
-    status.suggestions.push('npx puppeteer browsers install chrome');
+    status.suggestions.push('legal-md install-browser');
 
     if (process.platform === 'darwin') {
       status.suggestions.push('Download Chrome from: https://www.google.com/chrome/');

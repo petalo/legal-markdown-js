@@ -1,0 +1,285 @@
+{
+  "audit": "process",
+  "snapshot": {
+    "sha": "42d91c97ddfe8dd2381fbdfdc4907eec7f968f52",
+    "dirty": false
+  },
+  "scope_exclusions": [
+    "Contents of tests/ (golden fixtures, HTML snapshots, unit, integration, e2e) not read except test config and harness entry points",
+    "Sample input/output documents under examples/ not read"
+  ],
+  "findings": [
+    {
+      "id": "P1",
+      "severity": "Critical",
+      "evidence": "CONFIRMED",
+      "issue": "Parallel PDF generation in one working directory writes another document's content into the PDF because every render uses process.cwd()/.temp/temp-<Date.now()>.html; the documented Promise.all([generatePdf...]) pattern produced four identical PDFs.",
+      "scenario": "A user batches contracts with a shell & loop, xargs -P, a shared CI workspace or the documented Promise.all API. A PDF named for one client contains another client's agreement while every process exits 0.",
+      "file": "src/extensions/generators/pdf-generator.ts",
+      "line_start": 980,
+      "line_end": 982,
+      "recommended_direction": "Write the intermediate HTML to a unique path (fs.mkdtemp under os.tmpdir() or a random suffix as system-chrome-connector.ts:117 does), remove it in finally, and add a regression test rendering N distinct documents concurrently and asserting each PDF title.",
+      "acceptance_check": "In an empty dir create doc1..doc6.md with distinct content; run `for i in 1 2 3 4 5 6; do ( legal-md doc$i.md --pdf </dev/null >/dev/null 2>&1 ) & done; wait` ten times; after each round `strings doc$i.pdf | grep -ao '/Title ([^)]*)' | head -1` must equal `/Title (doc$i)` for every i. Also `await Promise.all([1,2,3,4].map(n => generatePdf(src(n), './api'+n+'.pdf', {title:'api'+n})))` must yield titles api1..api4. Today at least one doc mismatches within three rounds and all four API PDFs report api2."
+    },
+    {
+      "id": "P2",
+      "severity": "Critical",
+      "evidence": "CONFIRMED",
+      "issue": "`legal-md doc.md --html --to-markdown` (no output path) writes processed markdown to <cwd>/doc.md, overwriting the source template with exit 0; there is no input==output guard (`legal-md b.md b.md` also overwrites).",
+      "scenario": "A user wants HTML plus a markdown copy, follows the --to-markdown help text, and loses front matter, variables and conditional clauses of the template with no warning.",
+      "file": "src/cli/service.ts",
+      "line_start": 369,
+      "line_end": 418,
+      "recommended_direction": "Refuse to write any output whose resolved path equals the resolved input path (non-zero exit naming both paths); for --to-markdown without an explicit output choose a non-colliding name such as <base>.processed.md.",
+      "acceptance_check": "`cp contract.md a.md; before=$(md5 -q a.md); legal-md a.md --html --to-markdown </dev/null; test \"$(md5 -q a.md)\" = \"$before\"` fails today (checksum changes) and passes once the source is left untouched."
+    },
+    {
+      "id": "P3",
+      "severity": "Critical",
+      "evidence": "CONFIRMED",
+      "issue": "`legal-md doc.md --html --stdout` writes <cwd>/doc.html, reads it back and unlinks it, destroying any pre-existing doc.html.",
+      "scenario": "An agent previews HTML on stdout; a previously generated deliverable or an unrelated hand-written index.html beside index.md is silently overwritten and deleted, exit 0.",
+      "file": "src/cli/service.ts",
+      "line_start": 437,
+      "line_end": 443,
+      "recommended_direction": "Render HTML in memory for stdout or use a unique temp path; never write to or unlink a path the user did not request.",
+      "acceptance_check": "`cp contract.md index.md; echo '<html>HAND WRITTEN PAGE</html>' > index.html; legal-md index.md --html --stdout </dev/null >/dev/null; grep -q 'HAND WRITTEN PAGE' index.html` fails today (file deleted) and passes once fixed."
+    },
+    {
+      "id": "P4",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "docs/cli_reference.md documents exit codes 0-6 but the CLI only ever exits 1 on failure (unknown option, missing input, write error, YAML error all return 1).",
+      "scenario": "An agent branching on the documented table (3 = input missing, 4 = write error, 5 = YAML) can never distinguish failure classes; stderr is prose plus raw stack traces.",
+      "file": "src/cli/index.ts",
+      "line_start": 707,
+      "line_end": 737,
+      "recommended_direction": "Implement the documented mapping (FileNotFoundError, YamlParsingError, write errors, commander usage errors via exitOverride) or reduce the docs to a 0/1 contract; emit one stable `Error [CODE]: message` line and keep stack traces behind --debug.",
+      "acceptance_check": "`legal-md missing.md out.md; test $? -eq 3` and `legal-md contract.md --bogus; test $? -eq 2` fail today (both exit 1) and pass once the table is implemented, or the table is removed and a doc test asserts the two-value contract."
+    },
+    {
+      "id": "P5",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "Invalid YAML front matter, unresolved {{fields}}, missing @import targets and dangling cross-references all produce exit 0 with 'Successfully processed' and no stderr warning; processing.validationMode strict (config or LEGAL_MD_VALIDATION_MODE) changes nothing.",
+      "scenario": "A pipeline ships contracts containing literal {{placeholders}} and import directives; nothing in exit code or output distinguishes them from correct documents.",
+      "file": "src/cli/service.ts",
+      "line_start": 235,
+      "line_end": 242,
+      "recommended_direction": "Collect unresolved fields, failed imports and unresolved references during processing, print a stderr summary, add --strict (implied by validationMode strict) that exits non-zero when any exist, and warn on unparseable front matter even without --throwOnYamlError.",
+      "acceptance_check": "With missing.md containing {{missing_field}}, `@import nothere.md` and `|nope|`: `legal-md --strict missing.md --stdout; test $? -ne 0` must pass for the right reason (today --strict is an unknown option), and `legal-md badyaml.md out.md 2>&1 | grep -qi yaml` must match (no match today)."
+    },
+    {
+      "id": "P6",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "For --html/--pdf/--docx the directory part of a relative output path is discarded; output lands in the configured output dir (cwd by default) with exit 0. The docs example `cat input.md | legal-md --stdin --docx ./output/document.docx` writes ./document.docx.",
+      "scenario": "A script writes build/contract.pdf, gets exit 0, and the next step cannot find the artifact or publishes a stale file already at that path.",
+      "file": "src/cli/service.ts",
+      "line_start": 162,
+      "line_end": 168,
+      "recommended_direction": "Resolve the output path once against the output dir and use its dirname for every format, as the markdown branch (resolveOutputPath) already does.",
+      "acceptance_check": "`legal-md contract.md sub/dir/out3.html --html </dev/null && test -f sub/dir/out3.html` fails today (file is ./out3.html) and passes once fixed."
+    },
+    {
+      "id": "P7",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "--highlight output contains no highlight CSS when run from an npm install or the compiled binary: the stylesheet is resolved at process.cwd()/src/styles/highlight.css in ESM and the read failure is swallowed.",
+      "scenario": "A reviewer generates the HIGHLIGHT variant for review and receives a file visually identical to the clean one (888 vs 747 bytes; 5715 bytes when run from the repo root).",
+      "file": "src/cli/service.ts",
+      "line_start": 63,
+      "line_end": 72,
+      "recommended_direction": "Resolve the stylesheet relative to the module (import.meta.url), embed it for the compiled binary, and fail loudly when --highlight is requested but the stylesheet cannot be loaded. Same fix in src/cli/interactive/service.ts:26-35.",
+      "acceptance_check": "In a directory without src/: `legal-md contract.md --html --highlight </dev/null && sed -n '/<style>/,/<\\/style>/p' contract.HIGHLIGHT.html | grep -q 'imported-value'` fails today and passes once fixed."
+    },
+    {
+      "id": "P8",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "The compiled standalone binary (npm run build:binary, bun 1.4.4, darwin-arm64) hangs indefinitely on --docx at 0% CPU with no output; CI never runs the [binary] e2e variants because the test job has no bun.",
+      "scenario": "Homebrew/install-script users run `legal-md contract.md --docx`; the command never returns and blocks a CI job until its global timeout. Caveat: local build of this snapshot, released artifact not tested.",
+      "recommended_direction": "Identify the dynamic import that never settles under bun --compile (DOCX generator is loaded via import() in format-generator.ts:440-441), make it bundle-safe, install bun in the CI test job so [binary] variants run, and smoke-test release artifacts before bumping the Homebrew formula.",
+      "acceptance_check": "`npm run build:binary && ./dist/bin/legal-md contract.md out.docx --docx </dev/null && test -s out.docx` never completes today (killed after 60 s) and passes within seconds once fixed."
+    },
+    {
+      "id": "P9",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "README's first install command `npx legal-md contract.md output.md` targets an npm package that does not exist (404); getting_started's `npx legal-markdown-js input.md output.md` fails with 'could not determine executable to run'.",
+      "scenario": "A first-time user copies the first command in the README and gets an npm 404 with no hint at the real package name; the unclaimed name could also be registered by a third party.",
+      "file": "README.md",
+      "line_start": 38,
+      "line_end": 38,
+      "recommended_direction": "Use `npx -p legal-markdown-js legal-md ...` in README.md:38 and docs/getting_started.md:402, or add a bin named legal-markdown-js; consider registering the legal-md package name.",
+      "acceptance_check": "In an empty directory containing contract.md, the exact command shown under 'Run without installing globally' exits 0 and creates output.md. Today `npm view legal-md` returns 404 and `npx --no-install legal-markdown-js --help` exits 1."
+    },
+    {
+      "id": "P10",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "Troubleshooting, validation, performance and batch docs rely on a `legal-md batch` subcommand and roughly 100 flags (--validate, --health-check, --diagnostics, --verbose, --log-level, --list-fields, --batch, ...) that the CLI does not implement; llms.txt also claims batch CLI workflows.",
+      "scenario": "A stuck user follows the troubleshooting guide's first-steps checklist; step 3 and every later diagnostic fail with 'unknown option' exit 1. There is no doctor/preflight command and no CLI batch entry point.",
+      "file": "docs/reference/troubleshooting.md",
+      "line_start": 35,
+      "line_end": 57,
+      "recommended_direction": "Rewrite or delete those sections against the real flag list (tests/e2e/cli-flag-manifest.ts can gate the docs), then decide which promised commands to build: doctor, validate/--strict, batch.",
+      "acceptance_check": "A docs lint extracting every `legal-md` invocation from docs/**/*.md, README.md and llms.txt and checking each option against the CLI option table reports zero unknown options (about 100 today); `legal-md --validate doc.md` and `legal-md batch ./contracts --output ./processed --recursive` either work or are no longer documented."
+    },
+    {
+      "id": "P11",
+      "severity": "High",
+      "evidence": "CONFIRMED",
+      "issue": "`--archive-source` without a directory uses paths.archive default '.', so the source is replaced in place by <name>.ORIGINAL.md/.PROCESSED.md or renamed to <name>_1.md (then _1_1.md); docs state the default is 'processed'.",
+      "scenario": "The first archiving example in the CLI reference renames the user's source beside itself; any script addressing the file by name fails on the next run with 'File not found' and an unrelated hint.",
+      "file": "src/config/schema.ts",
+      "line_start": 60,
+      "line_end": 60,
+      "recommended_direction": "Default paths.archive to 'processed' (matching cli_reference.md:332 and configuration.md:56) or refuse to archive into the source's own directory; print the archive destination on stderr without --debug.",
+      "acceptance_check": "`cp contract.md input.md; legal-md input.md --archive-source </dev/null && test -f processed/input.ORIGINAL.md && test ! -e input.ORIGINAL.md` fails today and passes once fixed."
+    },
+    {
+      "id": "P12",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`legal-md --version` prints 0.1.0 or the version of the package.json in the current directory (1.0.0, 9.9.9 observed), never 4.3.0, outside the repo root; documented alias -v is an unknown option.",
+      "scenario": "Bug reports, troubleshooting step 1 and agents gating on a minimum version read a wrong number.",
+      "file": "src/cli/utils/version.ts",
+      "line_start": 31,
+      "line_end": 46,
+      "recommended_direction": "Inline the version at build time (generated module, as done for llms.txt) and accept -v."
+    },
+    {
+      "id": "P13",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`legal-md ui` and `legal-md playground` are advertised by --help and README but the npm bin points at dist/cli/index.js instead of the router dist/cli/main.js, so both fail with 'File not found: ui|playground' exit 1.",
+      "scenario": "An npm user follows the CLI's own help text and gets a file-not-found error.",
+      "file": "package.json",
+      "line_start": 204,
+      "line_end": 205,
+      "recommended_direction": "Point the legal-md bin at dist/cli/main.js or register ui and playground as commander subcommands in src/cli/index.ts."
+    },
+    {
+      "id": "P14",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`legal-md init` (and `init --global`) without a TTY prints an uncaught ExitPromptError stack trace, writes nothing and exits 0; there is no non-interactive init. legal-md-ui also exits 0 on closed stdin.",
+      "scenario": "A CI job or agent running the documented configuration quick start believes a config file was created.",
+      "file": "src/cli/index.ts",
+      "line_start": 241,
+      "line_end": 332,
+      "recommended_direction": "Detect a non-TTY stdin, exit non-zero with a hint pointing at `legal-md config set`, and add `init --yes` / `--set key=value`."
+    },
+    {
+      "id": "P15",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`config set` always writes .legalmdrc.yaml and reports success even when package.json or .legalmdrc wins the first-match search; `config show` omits package.json and labels the losing file active; parent-directory config is not found despite docs saying the search walks upward; unknown keys are stored with exit 0.",
+      "scenario": "A user changes a setting, sees a success message, and the effective value never changes; running from a project subdirectory silently drops project config.",
+      "file": "src/cli/index.ts",
+      "line_start": 425,
+      "line_end": 437,
+      "recommended_direction": "Write to the file cosmiconfig actually resolved (or refuse and name it), print the resolved filepath in config show, set an upward search strategy or fix the doc, and reject keys not present in DEFAULT_CONFIG."
+    },
+    {
+      "id": "P16",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "force_commands `--output-name` is parsed into options.output, which CliService never reads; helper expressions such as formatDate are not evaluated; a missing --css file is accepted silently.",
+      "scenario": "A self-configuring document declares its output filename; the CLI writes <input-basename>.<ext> instead and downstream steps look for a file that does not exist.",
+      "file": "src/core/parsers/force-commands-parser.ts",
+      "line_start": 379,
+      "line_end": 381,
+      "recommended_direction": "Honor options.output in CliService.generateFormattedOutputWithOptions, evaluate or loudly reject helper expressions, and warn on a missing CSS file."
+    },
+    {
+      "id": "P17",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "`--headers` with a file input, `--no-indent`, and .tex input are silent no-ops that exit 0 (output byte-identical to a run without them; LaTeX passed through unchanged) although documented as working.",
+      "scenario": "The user gets success and unchanged output and cannot tell a misused flag from a bug.",
+      "file": "src/cli/service.ts",
+      "line_start": 212,
+      "line_end": 233,
+      "recommended_direction": "Wire autoPopulateHeaders and noIndent into processFile; implement or remove the .rst/.tex claims and fail clearly on unsupported extensions."
+    },
+    {
+      "id": "P18",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "A plain `npm test` on a machine with bun runs `npm run build:binary` from the e2e harness: it compiles a 109 MB binary, overwrites tracked src/cli/playground/embedded-assets.ts (6 lines to 4.7 MB) and runs `git checkout` on it; without .git or on bun failure the file stays rewritten.",
+      "scenario": "A contributor's uncommitted edit to that file is discarded by the test run, or an export/tarball build ships the embedded playground and fails format:check.",
+      "file": "tests/e2e/cli-target-command.ts",
+      "line_start": 20,
+      "line_end": 52,
+      "recommended_direction": "Do not build during test collection; generate the embed into an untracked path selected at build time so no tracked file is rewritten and no git checkout is needed; gate [binary] tests behind an explicit env var and provide bun in CI."
+    },
+    {
+      "id": "P19",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "The documented contributor path does not reach green: `npm run build` rewrites tracked src/generated/llms-txt.ts so `npm run format:check` exits 1 afterwards; `npm run commit` exits 127 (cz not installed); `npm test` fails without WeasyPrint; scripts-reference.md documents Jest/ts-node/--metadata that do not exist.",
+      "scenario": "A new contributor ends with a dirty tree, a red test run and a missing commit command, with no document saying which are expected.",
+      "file": "scripts/generate-llms-module.cjs",
+      "line_start": 12,
+      "line_end": 17,
+      "recommended_direction": "Emit Prettier-stable output or untrack the generated file, add commitizen or drop the script, skip WeasyPrint tests when the backend is absent, refresh docs/development/scripts-reference.md."
+    },
+    {
+      "id": "P20",
+      "severity": "Medium",
+      "evidence": "CONFIRMED",
+      "issue": "Persisted config carries no version stamp and nothing migrates or warns about older formats: ~/.legalmd and legal-markdown.config.js (still documented in getting_started.md:298-337) and ~/.config/legal-markdown-js/.env (install-from-npm-osx.sh:262) are silently ignored; unknown keys are dropped silently.",
+      "scenario": "Users who configured an earlier release or follow the getting-started page have settings that are never applied, with `config show` reporting defaults only.",
+      "file": "src/config/schema.ts",
+      "line_start": 124,
+      "line_end": 200,
+      "recommended_direction": "Add a version field to written config, warn once when a legacy file is present and offer a migrate command, warn on unknown keys, and remove legacy formats from the guide."
+    },
+    {
+      "id": "P21",
+      "severity": "Medium",
+      "evidence": "PLAUSIBLE",
+      "issue": "scripts/install.sh downloads to a fixed /tmp/legal-md and moves it into /usr/local/bin with no sudo, existence check or fallback; /usr/local/bin is root-owned and not writable on the audit machine. Script not executed (installs to a system path).",
+      "scenario": "The README's install-script path ends in a permission error with no next step.",
+      "file": "scripts/install.sh",
+      "line_start": 29,
+      "line_end": 33,
+      "recommended_direction": "Use mktemp, install to ${INSTALL_DIR:-$HOME/.local/bin} or escalate with an explicit message, verify a checksum, print PATH guidance."
+    },
+    {
+      "id": "P22",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "`--pdf-connector system-chrome` exits 1 with a stack trace although the PDF was written: Chrome 158 headless exits 2 after 'bytes written' (teardown watchdog). Possibly specific to this Chrome build or sandboxed session.",
+      "scenario": "An agent sees a failure and retries or aborts although the artifact exists.",
+      "file": "src/extensions/generators/pdf-connectors/system-chrome-connector.ts",
+      "line_start": 141,
+      "line_end": 147,
+      "recommended_direction": "Treat an existing, non-empty, freshly written output as success with a warning, capture Chrome stderr in the error, add a timeout."
+    },
+    {
+      "id": "P23",
+      "severity": "Low",
+      "evidence": "CONFIRMED",
+      "issue": "Every PDF run leaves an empty .temp/ in the working directory; interrupted runs (SIGINT/SIGKILL) leave .temp/temp-<ms>.html with the fully rendered document; nothing cleans them up.",
+      "scenario": "Rendered contract contents accumulate in user project directories and may be committed or shared unintentionally.",
+      "file": "src/extensions/generators/pdf-generator.ts",
+      "line_start": 764,
+      "line_end": 767,
+      "recommended_direction": "Use an OS temp directory with finally cleanup (same change as P1) and remove the directory when empty."
+    },
+    {
+      "id": "P24",
+      "severity": "Low",
+      "evidence": "PLAUSIBLE",
+      "issue": "The upload-packages job (zips, macOS binaries, install.sh asset, Homebrew bump) triggers only on `release: created`; releases created with the GITHUB_TOKEN fallback do not emit workflow-triggering events, so those artifacts can silently go unpublished. Release docs also describe a tag trigger and Node 16/18/20 checks that do not match CI.",
+      "scenario": "npm gets the new version while the latest GitHub release has no install.sh or binaries and Homebrew stays on the old version.",
+      "file": ".github/workflows/release.yml",
+      "line_start": 7,
+      "line_end": 86,
+      "recommended_direction": "Chain the upload job with needs: release and a new-release output (or workflow_run), and fail the release when expected assets are missing."
+    }
+  ]
+}

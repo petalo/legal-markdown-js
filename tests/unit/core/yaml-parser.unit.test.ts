@@ -71,7 +71,7 @@ This is the main content of the document.`;
 
       expect(result.metadata.title).toBe('Test');
       expect(result.metadata.description).toBe('This is a test document');
-      expect(result.metadata.date).toEqual(new Date('2024-01-01'));
+      expect(String(result.metadata.date)).toBe('2024-01-01');
       expect(result.content).toBe('# Main Content\n\nThis is the main content of the document.');
     });
 
@@ -107,7 +107,7 @@ Document content`;
 
       expect(result.metadata.title).toBe('Legal Document');
       expect(result.metadata.author).toBe('Jane Smith');
-      expect(result.metadata.date).toEqual(new Date('2024-06-24'));
+      expect(String(result.metadata.date)).toBe('2024-06-24');
     });
 
     it('should handle missing basic fields gracefully', () => {
@@ -242,7 +242,7 @@ Content`;
 
       const result = parseYamlFrontMatter(content);
 
-      expect(result.metadata['effective-date']).toEqual(new Date('2024-06-24'));
+      expect(String(result.metadata['effective-date'])).toBe('2024-06-24');
       expect(result.metadata['created-date']).toBe('June 24, 2024');
     });
   });
@@ -297,7 +297,7 @@ Project agreement`;
   });
 
   describe('Validate YAML syntax and structure', () => {
-    it('should handle invalid YAML gracefully', () => {
+    it('should reject invalid YAML', () => {
       const content = `---
 title: Invalid YAML
 invalid: [unclosed array
@@ -305,12 +305,7 @@ invalid: [unclosed array
 
 Content`;
 
-      const result = parseYamlFrontMatter(content);
-
-      // With the fix, even if YAML is invalid, we should extract just the content part
-      // and not include the malformed frontmatter as content
-      expect(result.content).toBe('Content');
-      expect(result.metadata).toEqual({});
+      expect(() => parseYamlFrontMatter(content)).toThrow(YamlParsingError);
     });
 
     it('should handle empty YAML', () => {
@@ -458,10 +453,9 @@ Content`;
         }
       });
 
-      it('should handle escaped quotes', () => {
+      it('should handle escaped double quotes and reject them in single quotes', () => {
         const content = `---
 title: "Title with \\"escaped\\" quotes"
-description: 'Description with \\'escaped\\' quotes'
 complex: "Mixed \\"double\\" and 'single' quotes"
 ---
 
@@ -471,16 +465,13 @@ Content`;
 
         expect(result.content).toBe('Content');
 
-        // Handle escaped quotes if parser supports it, otherwise expect failure handling
-        if (result.metadata.title) {
-          expect(result.metadata.title).toBe('Title with "escaped" quotes');
-        }
-        if (result.metadata.description) {
-          expect(result.metadata.description).toBe("Description with 'escaped' quotes");
-        }
-        if (result.metadata.complex) {
-          expect(result.metadata.complex).toBe('Mixed "double" and \'single\' quotes');
-        }
+        expect(result.metadata.title).toBe('Title with "escaped" quotes');
+        expect(result.metadata.complex).toBe('Mixed "double" and \'single\' quotes');
+
+        // A single-quoted scalar has no backslash escapes
+        expect(() => parseYamlFrontMatter("---\nd: 'with \\'escaped\\''\n---\n")).toThrow(
+          YamlParsingError
+        );
       });
     });
 
@@ -525,7 +516,7 @@ Content`;
     });
 
     describe('Formula and Function Values', () => {
-      it('should handle date formulas as strings', () => {
+      it('should resolve a full-value @today and keep date formulas as strings', () => {
         const content = `---
 title: "Dynamic Date Contract"
 effective_date: "@today"
@@ -541,22 +532,12 @@ Content`;
 
         expect(result.content).toBe('Content');
 
-        // YAML parser may struggle with @ formulas - handle gracefully
-        if (result.metadata.title) {
-          expect(result.metadata.title).toBe('Dynamic Date Contract');
-
-          // Check if @ formulas are parsed as strings (if parsing succeeds)
-          if (result.metadata.effective_date) {
-            expect(result.metadata.effective_date).toBe('@today');
-            expect(result.metadata.expiration_date).toBe('@today+365');
-            expect(result.metadata.review_date).toBe('@today+90');
-            expect(result.metadata.complex_date).toBe('@today-30+60');
-            expect(result.metadata.relative_date).toBe('@contract_date+30');
-          }
-        } else {
-          // If @ formulas cause YAML parsing to fail entirely, ensure content is extracted
-          expect(typeof result.metadata).toBe('object');
-        }
+        expect(result.metadata.title).toBe('Dynamic Date Contract');
+        expect(String(result.metadata.effective_date)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+        expect(result.metadata.expiration_date).toBe('@today+365');
+        expect(result.metadata.review_date).toBe('@today+90');
+        expect(result.metadata.complex_date).toBe('@today-30+60');
+        expect(result.metadata.relative_date).toBe('@contract_date+30');
       });
 
       it('should handle calculation formulas', () => {
@@ -581,7 +562,7 @@ Content`;
     });
 
     describe('Malformed YAML Edge Cases', () => {
-      it('should handle missing closing quotes', () => {
+      it('should reject missing closing quotes', () => {
         const content = `---
 title: "Missing closing quote
 author: "Valid author"
@@ -590,11 +571,7 @@ description: Another missing quote'
 
 Content`;
 
-        const result = parseYamlFrontMatter(content);
-
-        expect(result.content).toBe('Content');
-        // Should either parse what it can or return empty metadata
-        expect(typeof result.metadata).toBe('object');
+        expect(() => parseYamlFrontMatter(content)).toThrow(/at line 4: /);
       });
 
       it('should handle extra colons in values', () => {
@@ -615,7 +592,7 @@ Content`;
         expect(result.metadata.ratio).toBe('3:2:1');
       });
 
-      it('should handle tabs vs spaces indentation', () => {
+      it('should reject tabs used as indentation', () => {
         const content = `---
 nested_spaces:
   level1:
@@ -630,13 +607,7 @@ mixed:
 
 Content`;
 
-        const result = parseYamlFrontMatter(content);
-
-        expect(result.content).toBe('Content');
-        // YAML should handle this correctly or fail gracefully
-        if (result.metadata.nested_spaces) {
-          expect(result.metadata.nested_spaces.level1.level2).toBe('spaces');
-        }
+        expect(() => parseYamlFrontMatter(content)).toThrow(/at line 6: tab characters/);
       });
 
       it('should handle extremely long values', () => {
@@ -801,7 +772,7 @@ Content`;
         expect(result.metadata.mixed_array[1]).toBe(42);
         expect(result.metadata.mixed_array[2]).toBe(true);
         expect(result.metadata.mixed_array[3]).toBeNull();
-        expect(result.metadata.mixed_array[4].date).toEqual(new Date('2024-01-01'));
+        expect(String(result.metadata.mixed_array[4].date)).toBe('2024-01-01');
         expect(result.metadata.mixed_array[5].nested.key).toBe('value');
         expect(result.metadata.tags).toEqual(['legal', 'contract', 2024, true]);
       });

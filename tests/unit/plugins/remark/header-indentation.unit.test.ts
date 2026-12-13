@@ -10,31 +10,25 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { unified } from 'unified';
-import remarkParse from 'remark-parse';
-import remarkStringify from 'remark-stringify';
-import { remarkHeaders, RemarkHeadersOptions } from '../../../../src/plugins/remark/headers';
-import { remarkLegalHeadersParser } from '../../../../src/plugins/remark/legal-headers-parser';
+import type { HeaderNumbersOptions } from '../../../../src/plugins/remark/headers';
+import { processLegalMarkdown } from '../../../../src/index';
+
+type HeaderOptions = HeaderNumbersOptions & { debug?: boolean };
 
 /**
  * Helper function to process markdown with headers plugin
  */
 async function processMarkdownWithHeaders(
   markdown: string,
-  options: RemarkHeadersOptions
+  { metadata, noReset, noIndent, debug }: HeaderOptions
 ): Promise<string> {
-  const processor = unified()
-    .use(remarkParse)
-    .use(remarkLegalHeadersParser)
-    .use(remarkHeaders, options)
-    .use(remarkStringify, {
-      bullet: '-',
-      fences: true,
-      incrementListMarker: false,
-    });
-
-  const result = await processor.process(markdown);
-  return result.toString();
+  const result = await processLegalMarkdown(markdown, {
+    additionalMetadata: metadata,
+    noReset,
+    noIndent,
+    debug,
+  });
+  return result.content;
 }
 
 describe('Header Indentation Behavior', () => {
@@ -44,7 +38,7 @@ ll. Second Level Header
 
 lll. Third Level Header`;
 
-  const testOptions: RemarkHeadersOptions = {
+  const testOptions: HeaderOptions = {
     metadata: {
       'level-one': 'Article %n.',
       'level-two': 'Section %n.',
@@ -189,27 +183,6 @@ Final thoughts.`;
       expect(result).toMatch(/^## Section \d+\. Background Information$/m);
       expect(result).toMatch(/^### \(\d+\) Technical Details$/m);
       expect(result).toMatch(/^## Section \d+\. Conclusion$/m);
-    });
-  });
-
-  describe('Integration with Full Processor', () => {
-    it('should document the expected usage patterns', () => {
-      // This test documents the expected usage patterns:
-      
-      // For CLI markdown output:
-      // processLegalMarkdown(input, { noIndent: false }) or default
-      
-      // For CLI HTML/PDF output:
-      // processLegalMarkdown(input, { noIndent: true })
-      
-      // For web playground:
-      // - Markdown preview: { noIndent: false }
-      // - HTML preview: { noIndent: true }
-      
-      // For unit tests reading/writing markdown:
-      // processLegalMarkdown(input, { noIndent: true })
-      
-      expect(true).toBe(true); // Documentation test
     });
   });
 

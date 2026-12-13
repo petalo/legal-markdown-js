@@ -14,7 +14,7 @@
  *
  * @example
  * ```typescript
- * import { LegalMarkdownOptions, YamlParsingResult } from './types';
+ * import { LegalMarkdownOptions, YamlParsingResult } from './types.js';
  *
  * const options: LegalMarkdownOptions = {
  *   basePath: './documents',
@@ -31,9 +31,12 @@
  * @module
  */
 
+import type { CalendarDate } from './core/dates/calendar-date.js';
+import type { DocumentSource } from './utils/path-confinement.js';
+
 // Re-export branded content format types
-export type { MarkdownString, HtmlString, PlainTextString } from './types/content-formats';
-export type { ProcessingContext, ProcessingOptions } from './types/pipeline';
+export type { MarkdownString, HtmlString, PlainTextString } from './types/content-formats.js';
+export type { ProcessingContext, ProcessingOptions } from './types/pipeline.js';
 export {
   isHtml,
   isMarkdown,
@@ -42,7 +45,7 @@ export {
   asPlainText,
   toMarkdown,
   toHtml,
-} from './types/content-formats';
+} from './types/content-formats.js';
 
 /**
  * Configuration options for processing Legal Markdown documents
@@ -54,6 +57,22 @@ export interface LegalMarkdownOptions {
    * Base path for resolving imports
    */
   basePath?: string;
+
+  /**
+   * Directories outside `basePath` that the document may also reach
+   */
+  importRoots?: readonly string[];
+
+  /**
+   * The document, to name file and line when a path is rejected
+   */
+  source?: DocumentSource;
+
+  /**
+   * Apply the `force_commands` of the document. Off by default: a document does
+   * not configure the program that processes it unless the caller says so
+   */
+  honorForceCommands?: boolean;
 
   /**
    * Process only YAML front matter
@@ -86,7 +105,7 @@ export interface LegalMarkdownOptions {
   noImports?: boolean;
 
   /**
-   * Skip processing mixins
+   * Do not substitute `{{fields}}`: fields, blocks, helpers and `{{{fields}}}` stay as written
    */
   noMixins?: boolean;
 
@@ -101,12 +120,12 @@ export interface LegalMarkdownOptions {
   exportMetadata?: boolean;
 
   /**
-   * Format for metadata export (yaml or json)
+   * Format for metadata export: yaml, json or both
    */
-  exportFormat?: 'yaml' | 'json';
+  exportFormat?: ExportFormat | readonly ExportFormat[];
 
   /**
-   * Path for metadata export
+   * Path for metadata export: a directory, or the file of the one format asked for
    */
   exportPath?: string;
 
@@ -114,11 +133,6 @@ export interface LegalMarkdownOptions {
    * Enable debug mode
    */
   debug?: boolean;
-
-  /**
-   * Throw errors on invalid YAML instead of handling gracefully
-   */
-  throwOnYamlError?: boolean;
 
   /**
    * Disable header numbering reset (continuous numbering)
@@ -144,14 +158,17 @@ export interface LegalMarkdownOptions {
   enableFieldTrackingInMarkdown?: boolean;
 
   /**
-   * Use AST-first field tracking pipeline between Phase 2 and Phase 3
+   * With field tracking, let the branches of the conditions be marked. Default: `true`
    */
   astFieldTracking?: boolean;
 
   /**
-   * Highlight winner branch content for conditional blocks
+   * With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true`
    */
   logicBranchHighlighting?: boolean;
+
+  /** Treat a value such as `[To be defined]` as still pending: the field is unresolved */
+  bracketedAsPending?: boolean;
 
   /**
    * Disable automatic frontmatter merging from imported files
@@ -168,14 +185,9 @@ export interface LegalMarkdownOptions {
   importTracing?: boolean;
 
   /**
-   * Validate type compatibility during frontmatter merging
-   * When true, logs warnings for type conflicts between current and imported metadata
-   */
-  validateImportTypes?: boolean;
-
-  /**
    * Log detailed information about frontmatter merge operations
-   * When true, outputs detailed merge statistics and field tracking information
+   * When true, reserved fields and type conflicts are reported as warnings, and
+   * what is added or kept as debug messages
    */
   logImportOperations?: boolean;
 
@@ -191,6 +203,9 @@ export interface LegalMarkdownOptions {
   docx?: boolean;
 }
 
+/** A format of the metadata export. */
+export type ExportFormat = 'yaml' | 'json';
+
 /**
  * Represents any value that can appear in a YAML front matter document.
  * Covers all types js-yaml can produce: scalars, dates, arrays, and nested objects.
@@ -200,6 +215,7 @@ export type YamlValue =
   | number
   | boolean
   | null
+  | CalendarDate
   | Date
   | YamlValue[]
   | { [key: string]: YamlValue };
@@ -286,12 +302,12 @@ export interface HeaderOptions {
   enableFieldTrackingInMarkdown?: boolean;
 
   /**
-   * Use AST-first field tracking pipeline between Phase 2 and Phase 3
+   * With field tracking, let the branches of the conditions be marked. Default: `true`
    */
   astFieldTracking?: boolean;
 
   /**
-   * Highlight winner branch content for conditional blocks
+   * With field tracking, mark the branch that `{{#if}}` and `{{#unless}}` print. Default: `true`
    */
   logicBranchHighlighting?: boolean;
 }

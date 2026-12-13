@@ -40,8 +40,6 @@ export const DEFAULT_OPTIONS = {
   exportFormat: 'yaml' as const,
   /** Enable debug logging */
   debug: false,
-  /** Throw errors on YAML parsing failures */
-  throwOnYamlError: false,
 };
 
 /**
