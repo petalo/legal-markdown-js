@@ -130,14 +130,14 @@ processing:
   locale: es-ES
 ```
 
-| Key                                  | Type              | Values         | Default | Description                                                   |
-| ------------------------------------ | ----------------- | -------------- | ------- | ------------------------------------------------------------- |
-| `processing.highlight`               | `boolean`         | `true` `false` | `false` | Also write the HIGHLIGHT variant of HTML/PDF/DOCX             |
-| `processing.enableFieldTracking`     | `boolean`         | `true` `false` | `false` | Add tracking spans in markdown output                         |
-| `processing.astFieldTracking`        | `boolean`         | `true` `false` | `true`  | See [Field Tracking](../processing/field-tracking.md#options) |
-| `processing.logicBranchHighlighting` | `boolean`         | `true` `false` | `true`  | See [Field Tracking](../processing/field-tracking.md#options) |
-| `processing.bracketedAsPending`      | `boolean`         | `true` `false` | `false` | Count values such as `[To be defined]` as unresolved          |
-| `processing.locale`                  | `string` (BCP 47) | -              | `en`    | Language of amounts, dates and ordinals                       |
+| Key                                  | Type              | Values         | Default | Description                                                                                 |
+| ------------------------------------ | ----------------- | -------------- | ------- | ------------------------------------------------------------------------------------------- |
+| `processing.highlight`               | `boolean`         | `true` `false` | `false` | Also write the HIGHLIGHT variant of HTML/PDF/DOCX (`--no-highlight` turns it off for a run) |
+| `processing.enableFieldTracking`     | `boolean`         | `true` `false` | `false` | Add tracking spans in markdown output                                                       |
+| `processing.astFieldTracking`        | `boolean`         | `true` `false` | `true`  | See [Field Tracking](../processing/field-tracking.md#options)                               |
+| `processing.logicBranchHighlighting` | `boolean`         | `true` `false` | `true`  | See [Field Tracking](../processing/field-tracking.md#options)                               |
+| `processing.bracketedAsPending`      | `boolean`         | `true` `false` | `false` | Count values such as `[To be defined]` as unresolved                                        |
+| `processing.locale`                  | `string` (BCP 47) | -              | `en`    | Language of amounts, dates and ordinals                                                     |
 
 #### `processing.locale`
 
@@ -212,6 +212,16 @@ pdf:
     left: 3cm
     right: 2cm
 ```
+
+### `ui`
+
+| Key         | Type     | Values                     | Default | Description                                       |
+| ----------- | -------- | -------------------------- | ------- | ------------------------------------------------- |
+| `ui.format` | `string` | `auto` `pdf` `docx` `html` | `auto`  | Format of `legal-md ui` when nothing asks for one |
+
+Only `legal-md ui` reads it: `legal-md doc.md` without a format still writes Markdown. `auto` is PDF
+when a PDF can be made (a browser or WeasyPrint is found) and DOCX otherwise; the summary of the UI
+says which, and the command it shows has the flag.
 
 ## Environment variable overrides
 

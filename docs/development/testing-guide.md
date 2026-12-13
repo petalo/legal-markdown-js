@@ -18,7 +18,10 @@ Vitest runs the projects defined in `vitest.config.ts`:
 | web         | `src/web/src/**/*.test.{ts,tsx}` | jsdom              | The browser UI components                                                      |
 
 `npm test` runs all of them once. The e2e layer needs WeasyPrint and Chrome; the
-PDF tests in the other layers need them too.
+PDF tests in the other layers need them too. The walks of `legal-md ui`
+(`tests/e2e/ui.e2e.test.ts`) need `python3`, which drives the pseudo-terminal
+(`tests/utils/pty-run.py`): without it they are skipped locally and fail on CI.
+With `LEGAL_MD_BINARY` they walk the compiled binary.
 
 The playground has its own Playwright suite in `tests/playground/`, run with
 `npm run test:playground:ui`. It is not part of `npm test`.

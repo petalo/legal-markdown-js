@@ -1,7 +1,7 @@
 /**
  * @fileoverview T57: the title of HTML, PDF and DOCX is `--title`, then the
  * `title` of the front matter, then the name of the file, always escaped. The
- * CLI, the interactive UI and the library agree.
+ * CLI, legal-md ui and the library agree.
  */
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -10,7 +10,7 @@ import JSZip from 'jszip';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { generateAllFormats } from '../../../src/core/pipeline/index.js';
 import { htmlGenerator } from '../../../src/extensions/generators/html-generator.js';
-import { InteractiveService } from '../../../src/cli/interactive/service.js';
+import { review } from '../../../src/cli/ui/index.js';
 import type { PdfConnector } from '../../../src/extensions/generators/pdf-connectors/index.js';
 import { generateDocx, generateHtml, processLegalMarkdown } from '../../../src/index.js';
 import { runCli } from './helpers/run-cli-in-process.js';
@@ -94,17 +94,16 @@ it('the PDF is printed from a page with the same title, in both variants', async
   ]);
 });
 
-describe('interactive UI', () => {
+describe('legal-md ui', () => {
   const run = async (text: string) => {
     write('contract.md', text);
-    const { outputFiles } = await new InteractiveService({
-      inputFile: at('contract.md'),
-      outputFormats: { html: true, pdf: false, docx: false, markdown: false, metadata: false },
-      processingOptions: { debug: false, fieldTracking: false, highlight: false },
-      archiveOptions: { enabled: false },
-      outputFilename: at('Deal'),
-    } as never).processFile(at('contract.md'));
-    return titleOf(fs.readFileSync(outputFiles[0], 'utf8'));
+    const { service, plan } = await review({
+      document: at('contract.md'),
+      formats: ['html'],
+      output: at('Deal.html'),
+    });
+    const { files } = await service.run(plan);
+    return titleOf(fs.readFileSync(files[0], 'utf8'));
   };
   it('the front matter, then the file name', async () => {
     expect(await run(doc('Services'))).toBe('<title>Services</title>');

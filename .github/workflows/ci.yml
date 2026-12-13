@@ -232,6 +232,15 @@ jobs:
         env:
           LEGAL_MD_BINARY: dist/bin/legal-md-macos-arm64
 
+      # legal-md ui of the binary in a pseudo-terminal (Python of the runner):
+      # every walk, the command it shows replayed with the binary and compared,
+      # and the cases without a terminal. The PDF walk uses WeasyPrint here.
+      - name: Binary UI walks
+        run: npx vitest run tests/e2e/ui.e2e.test.ts
+        env:
+          CI: 'true'
+          LEGAL_MD_BINARY: dist/bin/legal-md-macos-arm64
+
   security:
     name: CI / Security Audit (pull_request)
     runs-on: ubuntu-latest

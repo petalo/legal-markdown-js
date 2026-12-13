@@ -20,12 +20,14 @@ with the title `Service Agreement for Acme Corp`, and prints which commands were
 
 ## Who honours them
 
-- The `legal-md` command and its interactive UI (`legal-md ui`, experimental) do. The UI shows what the document asks for before
-  it asks for confirmation.
+- The `legal-md` command and `legal-md ui` do. The UI shows what the document asks for and asks
+  whether to use it (Yes is preselected); No runs with `--no-force-commands`.
 - The library (`processLegalMarkdown`) ignores them, unless the caller passes the option
   `honorForceCommands`.
 - A document cannot turn on the export of its metadata. `--export-yaml` and `--export-json` are
   only for the command line.
+- `legal-md --no-force-commands` leaves them out: none is applied and none is warned about. A
+  document cannot set it.
 
 The field can be written `force_commands`, `force-commands`, `forceCommands` or `commands`; the
 first one found is used. It is a text with the options as on the command line; a folded (`>`) or

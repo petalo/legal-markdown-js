@@ -12,7 +12,7 @@ What can be extended, and where. All extensions of the pipeline are changes to t
 | An output format      | `src/extensions/generators/`                     | `generateAllFormats` in `format-generator.ts`                |
 | A PDF backend         | `src/extensions/generators/pdf-connectors/`      | `CONNECTOR_FACTORIES` in `resolver.ts`                       |
 | A configuration key   | `src/config/schema.ts`                           | `resolveOptions`                                             |
-| A command-line option | `src/cli/index.ts`                               | `cliOptionsFrom`, `CliService`                               |
+| A command-line option | `src/cli/program.ts`                             | `cliOptionsFrom`, `CliService`                               |
 
 ## Template Helpers
 
@@ -66,7 +66,7 @@ Choose a connector with `--pdf-connector`, with `pdf.connector` in the configura
 
 The configuration schema is `LegalMdConfig` in `src/config/schema.ts`. A key that changes the behaviour of a run must be resolved in `resolveOptions`, not read in a module on its own, so the CLI, the UI and the library apply it the same way.
 
-`CliService` and `InteractiveService` take a `CliOptions`, so a script can drive the CLI's behaviour without a shell. The browser bundle exposes `processLegalMarkdownAsync` and `renderHtmlBody` (`06_web_interface.md`), the same functions the Node code uses.
+`CliService` takes a `CliOptions`, so a script can drive the CLI's behaviour without a shell. The browser bundle exposes `processLegalMarkdownAsync` and `renderHtmlBody` (`06_web_interface.md`), the same functions the Node code uses.
 
 ## Best Practices
 

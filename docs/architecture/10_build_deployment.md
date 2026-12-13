@@ -47,7 +47,9 @@ reading the working directory (`02_core_system.md`).
 
 `npm run build:binary` compiles `src/cli/main.ts` with Bun into one executable.
 The playground files are embedded first (`scripts/embed-web-assets.ts`), so
-`legal-md playground` works from the binary.
+`legal-md playground` works from the binary. The binary job of CI walks
+`legal-md ui` of the binary in a pseudo-terminal (`tests/e2e/ui.e2e.test.ts`
+with `LEGAL_MD_BINARY`), and the tarball check runs it without a terminal.
 
 ## Tooling & Scripts
 

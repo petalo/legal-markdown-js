@@ -115,6 +115,21 @@ export const logger = {
   },
 
   /**
+   * Runs `task` with another logging level, then puts the one before back.
+   * @param {string} level - The level while `task` runs
+   * @param task - What to run
+   */
+  withLogLevel: async <T>(level: LogLevel, task: () => Promise<T>): Promise<T> => {
+    const before = levelOverride;
+    levelOverride = level;
+    try {
+      return await task();
+    } finally {
+      levelOverride = before;
+    }
+  },
+
+  /**
    * Log debug messages (only shown when DEBUG environment variable is set or debug is enabled)
    *
    * debug

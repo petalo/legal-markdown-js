@@ -74,7 +74,7 @@ l. Parties
   - Processing: `--no-headers`, `--no-clauses`, `--no-references`, `--no-imports`, `--no-mixins` (leaves `{{fields}}` as written), `--no-reset`, `--no-indent`, `--headers`, `--import-root <dir>`
   - Checks: `--strict` (exit code 7 when fields are unresolved), `--bracketed-as-pending`
   - Review/debug: `--enable-field-tracking`, `--ast-field-tracking`, `--logic-branch-highlighting`, `--debug`
-  - Output: `--html`, `--pdf`, `--docx`, `--highlight`, `--export-yaml`, `--export-json`, `--archive-source`
+  - Output: `--html`, `--pdf`, `--docx`, `--highlight`, `--no-highlight`, `--no-force-commands`, `--export-yaml`, `--export-json`, `--archive-source`
   - PDF backend: `--pdf-connector auto|puppeteer|system-chrome|weasyprint`
 - Exit codes: 0 success (warnings possible), 1 general error, 2 invalid arguments, 3 input or import not found or outside the allowed directories, 4 output cannot be written, 5 invalid YAML, 6 template error, 7 `--strict` with unresolved fields.
 - Main library exports:
@@ -144,7 +144,7 @@ l. Parties
 - Public API entrypoint: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/index.ts
 - CLI entrypoint: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/main.ts
 - CLI service: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/service.ts
-- Interactive CLI: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/interactive/service.ts
+- Terminal UI: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/ui/index.ts
 - Core pipeline directory: https://github.com/petalo/legal-markdown-js/tree/main/src/core/pipeline
 - Remark processor: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/extensions/remark/legal-markdown-processor.ts
 - Remark plugins directory: https://github.com/petalo/legal-markdown-js/tree/main/src/plugins/remark

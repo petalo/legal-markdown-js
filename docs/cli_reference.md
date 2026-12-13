@@ -15,6 +15,7 @@ Complete command-line interface documentation for Legal Markdown JS.
 - [Input/Output Methods](#inputoutput-methods)
 - [Examples](#examples)
 - [Exit Codes](#exit-codes)
+- [Terminal UI (`legal-md ui`)](#terminal-ui-legal-md-ui)
 - [Configuration Files](#configuration-files)
 - [Troubleshooting](#troubleshooting)
 
@@ -83,6 +84,7 @@ legal-md --version
 | `--disable-frontmatter-merge` | Do not merge the frontmatter of imported files                                 |
 | `--import-tracing`            | Add HTML comments showing imported content boundaries                          |
 | `--log-import-operations`     | Warn about imported frontmatter that is dropped                                |
+| `--no-force-commands`         | Leave the `force_commands` of the document out, without a warning              |
 
 ### Output Control
 
@@ -97,18 +99,19 @@ legal-md --version
 
 ### Format Generation
 
-| Option                   | Description                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------- |
-| `--pdf`                  | Generate PDF output                                                                 |
-| `--pdf-connector <name>` | Select PDF backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint`              |
-| `--no-sandbox`           | Launch Chrome without its sandbox for PDF output                                    |
-| `--html`                 | Generate HTML output                                                                |
-| `--docx`                 | Generate DOCX output                                                                |
-| `--format <size>`        | Page size of PDF/DOCX output: `A4` or `Letter` (default: `pdf.format`)              |
-| `--highlight`            | Enable field highlighting in HTML/PDF/DOCX                                          |
-| `--css <path>`           | Path to custom CSS file                                                             |
-| `--title <title>`        | Document title for HTML/PDF/DOCX                                                    |
-| `--archive-source [dir]` | Move the source to an archive directory after processing (default: `paths.archive`) |
+| Option                   | Description                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `--pdf`                  | Generate PDF output                                                                   |
+| `--pdf-connector <name>` | Select PDF backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint`                |
+| `--no-sandbox`           | Launch Chrome without its sandbox for PDF output                                      |
+| `--html`                 | Generate HTML output                                                                  |
+| `--docx`                 | Generate DOCX output                                                                  |
+| `--format <size>`        | Page size of PDF/DOCX output: `A4` or `Letter` (default: `pdf.format`)                |
+| `--highlight`            | Enable field highlighting in HTML/PDF/DOCX                                            |
+| `--no-highlight`         | No highlighted variant, over `processing.highlight` (a document's `--highlight` wins) |
+| `--css <path>`           | Path to custom CSS file                                                               |
+| `--title <title>`        | Document title for HTML/PDF/DOCX                                                      |
+| `--archive-source [dir]` | Move the source to an archive directory after processing (default: `paths.archive`)   |
 
 ## Processing Options
 
@@ -474,6 +477,8 @@ force_commands: >
 | `--debug`                     | Debug mode                                                |
 
 Anything else is ignored with a warning, the metadata export included.
+`--no-force-commands` on the command line leaves all of them out, without a
+warning; a document cannot set it.
 
 ### Template Support
 
@@ -764,6 +769,46 @@ legal-md input.md output.md || {
   exit 1
 }
 ```
+
+## Terminal UI (`legal-md ui`)
+
+`legal-md ui [document]` opens a document (or lets you choose one under `paths.input`, newest
+first, typing to filter) and shows what a run would do:
+
+```text
+contract.md
+  Formats    PDF                       automatic
+  Highlight  no                        default
+  Style      the included one          default
+  Page       A4                        project configuration
+  Document   --title "Marco" (used)
+  Pending    2: provider, signing_date
+  Writes     contract.pdf              EXISTS
+  Command    legal-md contract.md --pdf
+```
+
+Each row says where its value comes from: chosen in the UI, the document, the environment, the
+project or global configuration, or the default. The UI has no option of its own but the format it
+picks when nothing asks for one (`ui.format`: `auto` is PDF if a PDF can be made, else DOCX). The
+command is exactly the one it runs: what you choose is a `legal-md` command line, read by the same
+parser as the CLI. Run it again to get the same files.
+
+- If the document has `force_commands`, the UI shows them and asks whether to use them (Yes is
+  preselected). No adds `--no-force-commands`. What the document sets cannot be edited in the UI;
+  reject it to change it.
+- From the summary you can change the formats (add to those of the document), highlighting
+  (`--highlight`, `--no-highlight`), the stylesheet, the page size and the output name (a name goes to
+  `paths.output`; a path with a directory is relative to the current directory).
+- Before writing over a file that exists it asks, with No preselected.
+- It generates what was reviewed: if the document or one of its imports changed after the summary,
+  it shows the summary again.
+- Prompts and messages go to stderr; the written files go to stdout, one per line.
+- Esc goes back; Ctrl-C or Ctrl-D exit with 130 and write nothing (during generation, some files
+  may already be written, as with the command).
+- It needs a terminal: without one on stdin or stderr, or with `TERM=dumb`, it exits with 2 and
+  writes nothing. Use `legal-md <document> --pdf` there. The other exit codes are those of the
+  command. Archiving, metadata export and debug options are not in the UI: copy the command and add
+  the flag. It is in English; Windows should work but is not tested.
 
 ## Configuration Files
 

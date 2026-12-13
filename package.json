@@ -38,7 +38,7 @@
     "build:web": "node scripts/copy-web-bundle.js && vite build --config src/web/vite.config.ts",
     "clean": "rm -rf dist coverage .turbo && tsc --build --clean",
     "cli": "tsx src/cli/index.ts",
-    "cli:ui": "tsx src/cli/interactive/index.ts",
+    "cli:ui": "tsx src/cli/main.ts ui",
     "dev": "tsx watch src/cli/index.ts",
     "dev:web": "node scripts/copy-web-bundle.js && vite --config src/web/vite.config.ts --open",
     "dev:web:server": "node scripts/copy-web-bundle.js && vite --config src/web/vite.config.ts --port 5174",

@@ -575,6 +575,37 @@ describe('--html --highlight', () => {
   }
 });
 
+describe('--html --no-highlight', () => {
+  for (const target of TARGETS) {
+    it(`[${target.name}] writes no highlighted variant over processing.highlight`, async () => {
+      fs.writeFileSync(path.join(tmpDir, '.legalmdrc.yaml'), 'processing:\n  highlight: true\n');
+      fs.writeFileSync(path.join(tmpDir, 'doc.md'), '---\nclient: Acme\n---\n\nHello {{client}}\n');
+      const { exitCode } = await target.run('doc.md --html --no-highlight', { cwd: tmpDir });
+      expect(exitCode).toBe(0);
+      expect(fs.existsSync(path.join(tmpDir, 'doc.html'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, 'doc.HIGHLIGHT.html'))).toBe(false);
+    });
+  }
+});
+
+describe('--no-force-commands', () => {
+  for (const target of TARGETS) {
+    it(`[${target.name}] leaves the force_commands of the document out`, async () => {
+      fs.writeFileSync(
+        path.join(tmpDir, 'doc.md'),
+        '---\nforce_commands: --html --output-name asked\n---\n\nHello\n'
+      );
+      const { exitCode, stderr } = await target.run('doc.md --docx --no-force-commands', {
+        cwd: tmpDir,
+      });
+      expect(exitCode).toBe(0);
+      expect(fs.existsSync(path.join(tmpDir, 'doc.docx'))).toBe(true);
+      expect(fs.existsSync(path.join(tmpDir, 'asked.html'))).toBe(false);
+      expect(stderr).not.toContain('force_commands');
+    });
+  }
+});
+
 describe('--html --css', () => {
   for (const target of TARGETS) {
     it(`[${target.name}] injects custom CSS into HTML output`, async () => {
