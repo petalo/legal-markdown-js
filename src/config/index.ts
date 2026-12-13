@@ -77,6 +77,30 @@ async function searchIn(dir: string, searchPlaces: string[]): Promise<ProjectCon
 
 let cachedConfig: LegalMdConfig | null = null;
 
+/** Where a value of the configuration comes from, highest first. */
+export type ConfigOrigin = 'environment' | 'project' | 'global' | 'default';
+
+/** What each layer of the last configuration loaded sets, for {@link configOrigin}. */
+let configLayers: Partial<Record<Exclude<ConfigOrigin, 'default'>, unknown>> = {};
+
+function valueAt(layer: unknown, key: string): unknown {
+  return key
+    .split('.')
+    .reduce<unknown>((value, part) => (isObject(value) ? value[part] : undefined), layer);
+}
+
+/**
+ * The layer that sets a key of the configuration in effect, such as
+ * `processing.highlight`: the environment, the project file, the global file, or
+ * none (`default`).
+ */
+export function configOrigin(key: string): ConfigOrigin {
+  for (const origin of ['environment', 'project', 'global'] as const) {
+    if (valueAt(configLayers[origin], key) !== undefined) return origin;
+  }
+  return 'default';
+}
+
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -275,6 +299,11 @@ export async function loadConfig(): Promise<LegalMdConfig> {
 
   cachedConfig = validateConfig(withEnv);
   setRuntimeConfig(cachedConfig);
+  configLayers = {
+    environment: applyEnvOverrides({}),
+    project: projectConfig,
+    global: globalConfig,
+  };
 
   return cachedConfig;
 }
@@ -308,6 +337,7 @@ export function getConfig(): LegalMdConfig {
  */
 export function clearConfigCache(): void {
   cachedConfig = null;
+  configLayers = {};
   setRuntimeConfig(DEFAULT_CONFIG);
 }
 

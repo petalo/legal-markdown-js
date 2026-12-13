@@ -159,3 +159,25 @@ describe('loadConfig', () => {
     await expect(loadConfig()).rejects.toThrow();
   });
 });
+
+describe('configOrigin', () => {
+  it('names the layer that sets a key: environment, project, global or default', async () => {
+    fs.mkdirSync(path.join(home, '.config', 'legal-md'), { recursive: true });
+    fs.writeFileSync(
+      path.join(home, '.config', 'legal-md', 'config.yaml'),
+      'pdf:\n  format: Letter\n  connector: weasyprint\nprocessing:\n  highlight: true\n'
+    );
+    fs.writeFileSync(path.join(dir, '.legalmdrc.yaml'), 'processing:\n  highlight: false\n');
+    process.env.LEGAL_MD_PDF_CONNECTOR = 'system-chrome';
+
+    const { loadConfig, configOrigin, clearConfigCache } = await freshConfigModule();
+    await loadConfig();
+
+    expect(configOrigin('pdf.connector')).toBe('environment');
+    expect(configOrigin('processing.highlight')).toBe('project');
+    expect(configOrigin('pdf.format')).toBe('global');
+    expect(configOrigin('processing.locale')).toBe('default');
+    clearConfigCache();
+    expect(configOrigin('pdf.format')).toBe('default');
+  });
+});
