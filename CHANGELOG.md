@@ -1,3 +1,25 @@
+## [5.0.0-rc.4](https://github.com/petalo/legal-markdown-js/compare/v5.0.0-rc.3...v5.0.0-rc.4) (2026-12-13)
+
+### ⚠ BREAKING CHANGES
+
+* **ui:** legal-md ui no longer archives the source, exports
+metadata, renames a Markdown output named as its source or offers debug
+options; it is no longer experimental (T78).
+
+### Features
+
+* **cli:** add --no-force-commands and --no-highlight ([0bac8d4](https://github.com/petalo/legal-markdown-js/commit/0bac8d4056a023ee38ee735cbd8c7ef6c46ffbb2))
+* **ui:** replace legal-md ui with an editable summary of a legal-md command ([6936c21](https://github.com/petalo/legal-markdown-js/commit/6936c2171baeb09920bb781fbe6d0b2b6ed2d7eb))
+
+### Code Refactoring
+
+* **cli:** build the program in program.ts without running it on import ([bcb5c8c](https://github.com/petalo/legal-markdown-js/commit/bcb5c8c449e067be083a2308982441d5d68c8c38))
+* **cli:** plan, inspect and run a document as reviewed ([956e250](https://github.com/petalo/legal-markdown-js/commit/956e250aeb99faf3b72b6ca9e1c7eefd402b8079))
+
+### Tests
+
+* **ui:** walk legal-md ui of the compiled binary in CI ([b942b8a](https://github.com/petalo/legal-markdown-js/commit/b942b8aed7edaec96f5986be63c240e59db80f90))
+
 ## [5.0.0-rc.3](https://github.com/petalo/legal-markdown-js/compare/v5.0.0-rc.2...v5.0.0-rc.3) (2026-12-11)
 
 ### Bug Fixes
