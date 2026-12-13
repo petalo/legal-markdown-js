@@ -394,7 +394,7 @@ describe('docs/reference/security.md (D1)', () => {
   );
 
   it('names only options that exist', () => {
-    const help = fs.readFileSync(path.resolve(__dirname, '../../../src/cli/index.ts'), 'utf8');
+    const help = fs.readFileSync(path.resolve(__dirname, '../../../src/cli/program.ts'), 'utf8');
     for (const flag of doc.match(/--[a-z-]+/g) ?? []) expect(help.includes(flag), flag).toBe(true);
   });
 

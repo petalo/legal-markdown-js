@@ -12,7 +12,7 @@ What can be extended, and where. All extensions of the pipeline are changes to t
 | An output format      | `src/extensions/generators/`                     | `generateAllFormats` in `format-generator.ts`                |
 | A PDF backend         | `src/extensions/generators/pdf-connectors/`      | `CONNECTOR_FACTORIES` in `resolver.ts`                       |
 | A configuration key   | `src/config/schema.ts`                           | `resolveOptions`                                             |
-| A command-line option | `src/cli/index.ts`                               | `cliOptionsFrom`, `CliService`                               |
+| A command-line option | `src/cli/program.ts`                             | `cliOptionsFrom`, `CliService`                               |
 
 ## Template Helpers
 
