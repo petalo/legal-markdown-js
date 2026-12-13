@@ -53,7 +53,7 @@ import {
   callerStylesheetPath,
   resolveDocumentStylesheet,
 } from '../core/options/document-stylesheet.js';
-import { resolveOptions, type OptionSources } from '../core/options/resolve-options.js';
+import { resolveOptions } from '../core/options/resolve-options.js';
 import {
   COMMAND_FLAGS,
   describeIgnoredCommands,
@@ -87,12 +87,6 @@ import { configOrigin, getConfig, type ConfigOrigin } from '../config/index.js';
 export interface CliOptions extends ProcessingOptions {
   /** Fail, after writing the outputs, when fields are left unresolved */
   strict?: boolean;
-  /** Write nothing but the metadata export */
-  metadataOnly?: boolean;
-  /** Call the Markdown copy `<name>.processed.md` when its own name is that of the source */
-  renameMarkdownOverSource?: boolean;
-  /** What the user chose, where it differs from the options above */
-  chosen?: OptionSources['chosen'];
 }
 
 /** What a run wrote. */
@@ -399,7 +393,6 @@ export class CliService {
 
     const { options, applied, unused, overridden } = resolveOptions<CliOptions>({
       given: { ...this.options, output: outputPath, basePath: dir, source },
-      chosen: this.options.chosen,
       config: getConfig(),
       commands: force ? this.commandsFor(source, force.commands, outputPath) : undefined,
     });
@@ -502,8 +495,7 @@ export class CliService {
     return { outputDir, baseName: splitDocumentExtension(source.path ?? source.name).name };
   }
 
-  private resolveMarkdownPath({ source, options, outputDir, baseName, formatted }: Run) {
-    if (options.metadataOnly) return undefined;
+  private resolveMarkdownPath({ options, outputDir, baseName, formatted }: Run) {
     const asGiven = !formatted && options.output;
     if (!asGiven && !options.toMarkdown) return undefined;
     // It goes to stdout: there is nothing else to write
@@ -513,9 +505,7 @@ export class CliService {
       ? this.resolveOutputPath(asGiven)
       : path.join(outputDir, `${baseName}.md`);
     // Without a name of its own the Markdown copy must not take that of the source
-    const renamed =
-      !(options.output || options.outputName) ||
-      (options.renameMarkdownOverSource && source.path && isSameFile(source.path, named));
+    const renamed = !(options.output || options.outputName);
     return renamed ? path.join(outputDir, `${baseName}.processed.md`) : named;
   }
 
@@ -621,7 +611,7 @@ export class CliService {
       this.log(`Output written to: ${markdownPath}`, 'success');
       if (!this.options.silent) console.error('Successfully processed');
     }
-    if (options.stdout || (!markdownPath && !options.metadataOnly)) console.log(content);
+    if (options.stdout || !markdownPath) console.log(content);
     return markdownPath ? [markdownPath] : [];
   }
 

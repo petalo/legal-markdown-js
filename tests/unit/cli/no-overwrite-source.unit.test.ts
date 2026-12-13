@@ -1,7 +1,7 @@
 /**
  * F1: no command may write over the document it reads.
  *
- * Runs the real CLI (and the interactive service) in-process against files in a
+ * Runs the real CLI (and legal-md ui, through it) in-process against files in a
  * throw-away directory. Each case compares the source byte for byte before and
  * after the run.
  */
@@ -11,13 +11,14 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { runCli } from './helpers/run-cli-in-process.js';
-import { InteractiveService } from '../../../src/cli/interactive/service.js';
-import type { InteractiveConfig } from '../../../src/cli/interactive/types.js';
+import { review } from '../../../src/cli/ui/index.js';
 
 let dir: string;
 const file = (name: string) => path.join(dir, name);
 const sha = (name: string) =>
-  createHash('sha256').update(fs.readFileSync(file(name))).digest('hex');
+  createHash('sha256')
+    .update(fs.readFileSync(file(name)))
+    .digest('hex');
 const run = (args: string[], stdin?: string) => runCli(args, { dir, stdin });
 
 const TEMPLATE = `---
@@ -46,9 +47,7 @@ describe('F1: the source document is never overwritten', () => {
 
     expect(result.exitCode).toBe(0);
     expect(sha('contract.md')).toBe(before);
-    expect(fs.readFileSync(file('contract.processed.md'), 'utf8')).toContain(
-      'Article 1. Services'
-    );
+    expect(fs.readFileSync(file('contract.processed.md'), 'utf8')).toContain('Article 1. Services');
     expect(fs.existsSync(file('contract.html'))).toBe(true);
   });
 
@@ -92,7 +91,13 @@ describe('F1: the source document is never overwritten', () => {
 
   it('a metadata export cannot target the source either', async () => {
     const before = sha('contract.md');
-    const result = await run(['contract.md', '--stdout', '--export-yaml', '-o', file('contract.md')]);
+    const result = await run([
+      'contract.md',
+      '--stdout',
+      '--export-yaml',
+      '-o',
+      file('contract.md'),
+    ]);
 
     expect(result.exitCode).toBe(4);
     expect(sha('contract.md')).toBe(before);
@@ -115,22 +120,21 @@ describe('F1: the source document is never overwritten', () => {
     expect(fs.readFileSync(file('out.md'), 'utf8')).toContain('Article 1. Services');
   });
 
-  it('U1: the interactive defaults with Markdown ticked leave the source alone', async () => {
-    const config: InteractiveConfig = {
-      inputFile: file('contract.md'),
-      outputFilename: 'contract', // the prompt's default: the input's own name
-      outputFormats: { pdf: false, html: false, docx: false, markdown: true, metadata: false },
-      processingOptions: { highlight: false, fieldTracking: false, debug: false },
-      archiveOptions: { enabled: false },
-      cssFile: undefined,
-    };
+  it('U1: legal-md ui refuses a Markdown output named as the source, and leaves it alone', async () => {
     vi.spyOn(process, 'cwd').mockReturnValue(dir);
     try {
       const before = sha('contract.md');
-      const result = await new InteractiveService(config).processFile(file('contract.md'));
+      await expect(
+        review({ document: file('contract.md'), formats: ['markdown'], output: 'contract.md' })
+      ).rejects.toMatchObject({ code: 'OUTPUT_COLLISION' });
+      const { service, plan } = await review({
+        document: file('contract.md'),
+        formats: ['markdown'],
+      });
+      const { files } = await service.run(plan);
 
       expect(sha('contract.md')).toBe(before);
-      expect(result.outputFiles.some(f => f.endsWith('contract.processed.md'))).toBe(true);
+      expect(files).toEqual([file('contract.processed.md')]);
     } finally {
       vi.restoreAllMocks();
     }

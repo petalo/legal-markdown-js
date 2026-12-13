@@ -66,7 +66,7 @@ Choose a connector with `--pdf-connector`, with `pdf.connector` in the configura
 
 The configuration schema is `LegalMdConfig` in `src/config/schema.ts`. A key that changes the behaviour of a run must be resolved in `resolveOptions`, not read in a module on its own, so the CLI, the UI and the library apply it the same way.
 
-`CliService` and `InteractiveService` take a `CliOptions`, so a script can drive the CLI's behaviour without a shell. The browser bundle exposes `processLegalMarkdownAsync` and `renderHtmlBody` (`06_web_interface.md`), the same functions the Node code uses.
+`CliService` takes a `CliOptions`, so a script can drive the CLI's behaviour without a shell. The browser bundle exposes `processLegalMarkdownAsync` and `renderHtmlBody` (`06_web_interface.md`), the same functions the Node code uses.
 
 ## Best Practices
 

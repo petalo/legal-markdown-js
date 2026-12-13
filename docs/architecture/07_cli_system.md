@@ -4,12 +4,12 @@
 
 `legal-md` has one entry binary, `dist/cli/main.js` (`src/cli/main.ts`), that routes by its first argument:
 
-| First argument    | Goes to                        | What it is                                                                      |
-| ----------------- | ------------------------------ | ------------------------------------------------------------------------------- |
-| `ui`              | `src/cli/interactive/index.ts` | The interactive terminal UI (experimental)                                      |
-| `playground`      | `src/cli/playground/index.ts`  | A local server for the web playground                                           |
-| `install-browser` | `src/cli/install-browser.ts`   | Downloads Chrome for PDF output                                                 |
-| anything else     | `src/cli/index.ts`             | The processing CLI, with `init` and `config` commands (defined in `program.ts`) |
+| First argument    | Goes to                       | What it is                                                                      |
+| ----------------- | ----------------------------- | ------------------------------------------------------------------------------- |
+| `ui`              | `src/cli/ui/index.ts`         | The terminal UI: an editable summary of a `legal-md` command                    |
+| `playground`      | `src/cli/playground/index.ts` | A local server for the web playground                                           |
+| `install-browser` | `src/cli/install-browser.ts`  | Downloads Chrome for PDF output                                                 |
+| anything else     | `src/cli/index.ts`            | The processing CLI, with `init` and `config` commands (defined in `program.ts`) |
 
 The package also installs `legal-markdown-js` (the same entry) and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
 
@@ -20,11 +20,11 @@ The CLI does no processing of its own. It parses arguments, hands one set of dec
 ```mermaid
 flowchart TD
     MAIN[main.ts] -->|default| IDX[cli/index.ts: commander]
-    MAIN -->|ui| UI[cli/interactive/index.ts: prompts]
+    MAIN -->|ui| UI[cli/ui/index.ts: prompts]
     MAIN -->|playground| PG[cli/playground/index.ts]
     IDX --> SVC[CliService]
-    UI --> ISVC[InteractiveService]
-    ISVC -->|CliOptions| SVC
+    UI -->|argv| PRG[parseDocumentCommand]
+    PRG -->|CliOptions| SVC
     SVC --> RO[resolveOptions]
     SVC --> PROC[processLegalMarkdown]
     SVC --> FG[generateAllFormats]
@@ -67,19 +67,28 @@ Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/progra
 
 `--debug` also prints the stack trace.
 
-## The Interactive Flow
+## The Terminal UI
 
-`legal-md ui` (`src/cli/interactive/index.ts`) is experimental: it may change in a minor version. It needs a terminal: without one, on stdin or stdout, it exits with 2 and reads and writes nothing. It asks, with `@inquirer/prompts` (`src/cli/interactive/prompts/`), for the input file, the output formats, the processing options, the stylesheet and the archive. If the document has `force_commands`, it offers to use them. `InteractiveService` maps the answers to a `CliOptions` and calls `CliService` exactly as the command line does, so the interactive UI and the CLI cannot differ in what a run does. What the user did not answer is `undefined`, which `resolveOptions` fills from the document, the configuration or the defaults.
+`legal-md ui [document]` (`src/cli/ui/`) is a short assistant around an editable summary. Its state is a `legal-md` command line: `state.ts` turns the answers into an argv (`toArgv`), `parseDocumentCommand` (`program.ts`) parses it with the program of the CLI, and `CliService.plan`, `inspect` and `run` take it from there. The command shown (`shell-quote.ts`) is that argv, so the UI cannot do what the command does not. It keeps no option of its own except the format it picks when nothing asks for one (`ui.format`).
+
+| Module         | What it does                                                                      |
+| -------------- | --------------------------------------------------------------------------------- |
+| `index.ts`     | Arguments, terminal check, configuration, the loop of screens, exit code          |
+| `state.ts`     | The answers, the argv they make, the automatic format (pure)                      |
+| `view.ts`      | The summary and the result as text (pure); document values go through `printable` |
+| `ask.ts`       | The only user of `@inquirer/prompts`; prompts on stderr, Esc as "back"            |
+| `documents.ts` | The documents under `paths.input` and the stylesheets of `paths.styles`           |
+
+Screens: choose a document, what the document asks for (only when `force_commands` applies something), the summary with its edits, overwrite confirmation, generation and the result. Before generating, it reads the document and its imports again and compares them with what `inspect` read: if one changed, it goes back. Without a terminal on stdin or stderr, or with `TERM=dumb`, it exits with 2; Ctrl-C and Ctrl-D exit with 130. `tests/e2e/ui.e2e.test.ts` drives it in a pseudo-terminal (`tests/utils/pty-run.py`) and runs the command it shows to compare the files.
 
 ## Service Layer
 
-| Component                  | Responsibility                                                                   |
-| -------------------------- | -------------------------------------------------------------------------------- |
-| `CliService`               | Decide a run (`prepare`), execute it, report it, archive the source              |
-| `InteractiveService`       | Translate the answers of the UI into `CliOptions`                                |
-| `resolveOptions`           | The options of a run, in one function (see `02_core_system.md`)                  |
-| `plannedOutputPaths`       | Every file a run is about to write; `CliService.plan` shows them without writing |
-| `assertOutputsAreNotInput` | Stops an output from overwriting its input                                       |
+| Component                  | Responsibility                                                                          |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `CliService`               | Decide a run (`prepare`, `plan`), inspect it, execute it, report it, archive the source |
+| `resolveOptions`           | The options of a run, in one function (see `02_core_system.md`)                         |
+| `plannedOutputPaths`       | Every file a run is about to write; `CliService.plan` shows them without writing        |
+| `assertOutputsAreNotInput` | Stops an output from overwriting its input                                              |
 
 ## The Playground Server
 

@@ -368,22 +368,17 @@ describe('stylesheet of force_commands', () => {
     expect(read('in/o.html')).toContain('CSS-CANARY');
   });
 
-  it('the interactive UI confines it too', async () => {
+  it('legal-md ui confines it too', async () => {
     vi.resetModules();
-    const { InteractiveService } = await import('../../../src/cli/interactive/service.js');
+    const { review } = await import('../../../src/cli/ui/index.js');
     write('in/doc.md', doc('../theme/x.css'));
-    const service = new InteractiveService({
-      inputFile: at('in/doc.md'),
-      outputFilename: 'out',
-      outputFormats: { html: true, pdf: false, docx: false, markdown: false, metadata: false },
-      processingOptions: { debug: false, fieldTracking: false, highlight: false },
-      archiveOptions: { enabled: false },
-      useDocumentCommands: true,
-    } as ConstructorParameters<typeof InteractiveService>[0]);
-
-    await expect(service.processFile(at('in/doc.md'))).rejects.toMatchObject({
-      code: 'INPUT_READ_ERROR',
+    const { service, plan } = await review({
+      document: at('in/doc.md'),
+      formats: ['html'],
+      output: at('out.html'),
     });
+
+    await expect(service.run(plan)).rejects.toMatchObject({ code: 'INPUT_READ_ERROR' });
   });
 });
 

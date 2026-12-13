@@ -539,7 +539,7 @@ Hello {{field}} on {{@today}}. @include parts/party.md
 - The Markdown that is written next to an HTML, PDF or DOCX is indented by level, unless
   `--no-indent`. 4.x wrote it flat.
 - The title of the HTML, PDF and DOCX is `--title`, then the `title` of the frontmatter, then the
-  name of the file, also in the interactive UI. The command of 4.x never read the frontmatter.
+  name of the file, also in `legal-md ui`. The command of 4.x never read the frontmatter.
 - The PDF of the command prints the logo of `--logo-filename`, with every connector. 4.x printed it
   only from the library with `puppeteer`.
 - A dot that is not a document extension is part of the name: `"v1.2" --html` writes `v1.2.html`, not `v1.html`. The list of written files includes the metadata.
@@ -1224,7 +1224,7 @@ A landscape DOCX has a page wider than it is high, and a `@page` size of a style
 - `--headers` with a file writes the populated source, without the `no-indent`, `no-reset` and `level-style` of 4.x, keeps the formats it already has, and an
   invalid frontmatter is an error instead of being replaced with defaults.
 - `--to-markdown` with no name writes `<name>.processed.md` (with `--stdout` it only prints), and Markdown is never written to a file
-  named `.pdf` or `.docx`, in the CLI or in the interactive UI.
+  named `.pdf` or `.docx`.
 - `init` asks before it replaces a configuration and exits with 2 with no terminal; `--yes` writes
   the defaults.
 - New flags: `--no-force-commands` leaves the `force_commands` of the document out, and
@@ -1258,9 +1258,18 @@ output has: archive directory
 ### 4.4 The command and the library
 
 - `legal-md`, and the new `legal-markdown-js` that `npx legal-markdown-js` runs, point to the router,
-  so `legal-md ui` (experimental, and an error without a terminal) and `legal-md playground` work from every channel. The playground is served by
+  so `legal-md ui` and `legal-md playground` work from every channel. The playground is served by
   Node, on `127.0.0.1`, with no Python.
 - Errors are printed as `[error] CODE: message`, with the stack only under `--debug`.
+- `legal-md ui [document]` is new. It shows a summary of the run (formats, highlighting, stylesheet,
+  page, what the document asks for, unresolved fields, the files it writes and whether they exist)
+  and the `legal-md` command that does the same, and generates exactly that. It sets no option of
+  its own but the format when nothing asks for one: `ui.format` (`auto`, PDF when a PDF can be made
+  and DOCX otherwise, or `pdf`, `docx`, `html`). It asks before using `force_commands` (Yes
+  preselected) and before overwriting (No preselected). It no longer archives the source, exports
+  metadata, renames a Markdown output named as the source, or offers debug options: use the command
+  it shows and add the flag. Without a terminal (or with `TERM=dumb`) it exits with 2; Ctrl-C exits
+  with 130; it prints the written files on stdout, one per line.
 - `processLegalMarkdown` rejects with `LegalMarkdownError` subclasses (`YamlParsingError`,
   `FileNotFoundError`, `ImportProcessingError`, `TemplateError`, `OutputCollisionError`,
   `UnresolvedFieldsError`...), each with a `code`, instead of a plain `Error` with an `originalError`.
