@@ -15,6 +15,7 @@ Complete command-line interface documentation for Legal Markdown JS.
 - [Input/Output Methods](#inputoutput-methods)
 - [Examples](#examples)
 - [Exit Codes](#exit-codes)
+- [Terminal UI (`legal-md ui`)](#terminal-ui-legal-md-ui)
 - [Configuration Files](#configuration-files)
 - [Troubleshooting](#troubleshooting)
 
@@ -768,6 +769,46 @@ legal-md input.md output.md || {
   exit 1
 }
 ```
+
+## Terminal UI (`legal-md ui`)
+
+`legal-md ui [document]` opens a document (or lets you choose one under `paths.input`, newest
+first, typing to filter) and shows what a run would do:
+
+```text
+contract.md
+  Formats    PDF                       automatic
+  Highlight  no                        default
+  Style      the included one          default
+  Page       A4                        project configuration
+  Document   --title "Marco" (used)
+  Pending    2: provider, signing_date
+  Writes     contract.pdf              EXISTS
+  Command    legal-md contract.md --pdf
+```
+
+Each row says where its value comes from: chosen in the UI, the document, the environment, the
+project or global configuration, or the default. The UI has no option of its own but the format it
+picks when nothing asks for one (`ui.format`: `auto` is PDF if a PDF can be made, else DOCX). The
+command is exactly the one it runs: what you choose is a `legal-md` command line, read by the same
+parser as the CLI. Run it again to get the same files.
+
+- If the document has `force_commands`, the UI shows them and asks whether to use them (Yes is
+  preselected). No adds `--no-force-commands`. What the document sets cannot be edited in the UI;
+  reject it to change it.
+- From the summary you can change the formats (add to those of the document), highlighting
+  (`--highlight`, `--no-highlight`), the stylesheet, the page size and the output name (a name goes to
+  `paths.output`; a path with a directory is relative to the current directory).
+- Before writing over a file that exists it asks, with No preselected.
+- It generates what was reviewed: if the document or one of its imports changed after the summary,
+  it shows the summary again.
+- Prompts and messages go to stderr; the written files go to stdout, one per line.
+- Esc goes back; Ctrl-C or Ctrl-D exit with 130 and write nothing (during generation, some files
+  may already be written, as with the command).
+- It needs a terminal: without one on stdin or stderr, or with `TERM=dumb`, it exits with 2 and
+  writes nothing. Use `legal-md <document> --pdf` there. The other exit codes are those of the
+  command. Archiving, metadata export and debug options are not in the UI: copy the command and add
+  the flag. It is in English; Windows should work but is not tested.
 
 ## Configuration Files
 

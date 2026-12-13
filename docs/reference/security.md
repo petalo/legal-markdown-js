@@ -95,7 +95,7 @@ A document can set `force_commands` in its frontmatter: output formats, output
 name, highlighting, title, page format, stylesheet. The output name cannot leave
 the output directory, in `legal-md ui` as well as on the command line. `legal-md`
 applies them without asking: process a document you have not read with that in
-mind. `legal-md ui` shows them and asks first. The library ignores them unless the
+mind, or pass `--no-force-commands`. `legal-md ui` shows them and asks first. The library ignores them unless the
 caller passes `honorForceCommands`.
 
 A document cannot turn on the metadata export. Only `--export-yaml`,

@@ -144,7 +144,7 @@ l. Parties
 - Public API entrypoint: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/index.ts
 - CLI entrypoint: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/main.ts
 - CLI service: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/service.ts
-- Interactive CLI: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/interactive/service.ts
+- Terminal UI: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/cli/ui/index.ts
 - Core pipeline directory: https://github.com/petalo/legal-markdown-js/tree/main/src/core/pipeline
 - Remark processor: https://raw.githubusercontent.com/petalo/legal-markdown-js/main/src/extensions/remark/legal-markdown-processor.ts
 - Remark plugins directory: https://github.com/petalo/legal-markdown-js/tree/main/src/plugins/remark

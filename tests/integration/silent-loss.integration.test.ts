@@ -28,7 +28,6 @@ afterEach(() => {
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
-// The interactive UI: tests/unit/cli/interactive/interactive-flow.unit.test.ts
 describe('frontmatter after blank lines', () => {
   const SECRET = '\n---\ninternal_note: SECRET\n---\n\nBody.\n';
   const message =

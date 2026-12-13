@@ -213,6 +213,16 @@ pdf:
     right: 2cm
 ```
 
+### `ui`
+
+| Key         | Type     | Values                     | Default | Description                                       |
+| ----------- | -------- | -------------------------- | ------- | ------------------------------------------------- |
+| `ui.format` | `string` | `auto` `pdf` `docx` `html` | `auto`  | Format of `legal-md ui` when nothing asks for one |
+
+Only `legal-md ui` reads it: `legal-md doc.md` without a format still writes Markdown. `auto` is PDF
+when a PDF can be made (a browser or WeasyPrint is found) and DOCX otherwise; the summary of the UI
+says which, and the command it shows has the flag.
+
 ## Environment variable overrides
 
 Environment variables take precedence over config files. Useful for CI/CD or

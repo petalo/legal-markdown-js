@@ -1,6 +1,6 @@
 /**
  * The one place where the options of a run are decided. The CLI (file and
- * stdin), the interactive UI and the library wrappers all go through here.
+ * stdin, and `legal-md ui` through it) and the library wrappers all go through here.
  *
  * Precedence, highest first:
  *
@@ -31,8 +31,6 @@ type CommandKey = keyof ParsedCommands;
 export interface OptionSources<T extends ProcessingOptions = ProcessingOptions> {
   /** What the caller gives. `undefined` means "not given" */
   given: T;
-  /** Corrections to `given` about what the user chose; they only affect the warnings */
-  chosen?: Partial<Pick<ProcessingOptions, CommandKey>>;
   /** Defaults of the configuration. The library has none */
   config?: LegalMdConfig;
   /** What the document asks for, when it is honoured */
@@ -100,7 +98,7 @@ function describeUnused(commands: ParsedCommands, applicable: Partial<ParsedComm
 }
 
 /** A value for a message: the document's cannot add lines or control the terminal. */
-function printable(value: unknown): string {
+export function printable(value: unknown): string {
   const text = String(value);
   if (/^[\p{L}\p{N}_./\\:@+~-]+$/u.test(text)) return text;
   return JSON.stringify(text).replace(
@@ -142,7 +140,6 @@ function describeOverridden(commands: Partial<ParsedCommands>, given: Processing
 /** Resolves the options of a run. See the module comment for the precedence. */
 export function resolveOptions<T extends ProcessingOptions>({
   given,
-  chosen,
   config,
   commands = {},
 }: OptionSources<T>): ResolvedOptions<T> {
@@ -185,6 +182,6 @@ export function resolveOptions<T extends ProcessingOptions>({
     options: options as T,
     applied: Object.keys(applicable).map(key => COMMAND_FLAGS[key as keyof ParsedCommands]),
     unused: describeUnused(commands, applicable),
-    overridden: describeOverridden(applicable, { ...given, ...chosen }),
+    overridden: describeOverridden(applicable, given),
   };
 }

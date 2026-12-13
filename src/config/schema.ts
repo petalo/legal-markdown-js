@@ -45,6 +45,10 @@ export interface LegalMdConfig {
       right: string;
     };
   };
+  ui: {
+    /** Format of `legal-md ui` when nothing asks for one: `auto` is PDF if it can be made, else DOCX */
+    format: 'auto' | 'pdf' | 'docx' | 'html';
+  };
 }
 
 /**
@@ -88,6 +92,9 @@ export const DEFAULT_CONFIG: LegalMdConfig = {
       right: '1in',
     },
   },
+  ui: {
+    format: 'auto',
+  },
 };
 
 const LOG_LEVELS = new Set<LegalMdConfig['logging']['level']>(['error', 'warn', 'info', 'debug']);
@@ -98,6 +105,7 @@ const PDF_CONNECTORS = new Set<LegalMdConfig['pdf']['connector']>([
   'weasyprint',
 ]);
 const PDF_FORMATS = new Set<LegalMdConfig['pdf']['format']>(['A4', 'Letter']);
+const UI_FORMATS = new Set<LegalMdConfig['ui']['format']>(['auto', 'pdf', 'docx', 'html']);
 
 function asNonEmptyString(value: unknown, fallback: string): string {
   return typeof value === 'string' && value.trim() ? value.trim() : fallback;
@@ -220,6 +228,15 @@ export function validateConfig(config: unknown): LegalMdConfig {
         left: asMargin(candidate.pdf?.margin?.left, 'left', errors),
         right: asMargin(candidate.pdf?.margin?.right, 'right', errors),
       },
+    },
+    ui: {
+      format: asEnum(
+        candidate.ui?.format,
+        UI_FORMATS,
+        DEFAULT_CONFIG.ui.format,
+        'ui.format',
+        errors
+      ),
     },
   };
 

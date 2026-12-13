@@ -45,8 +45,8 @@ Install the package locally in a project:
 npm install legal-markdown-js
 ```
 
-Available binaries (`legal-md ui`, which is experimental, and
-`legal-md playground` work on every install):
+Available binaries (`legal-md ui` and `legal-md playground` work on every
+install):
 
 - `legal-md` (also installed as `legal-markdown-js`, the name `npx` runs)
 - `legal-md-playground`
@@ -63,7 +63,7 @@ brew install legal-md
 After installing with Homebrew, you can use:
 
 - `legal-md`
-- `legal-md ui` (experimental)
+- `legal-md ui`
 - `legal-md playground`
 
 ### Install script
@@ -172,13 +172,17 @@ Full warranty included.
 Use the browser-based playground for a quick interactive test:
 [petalo.github.io/legal-markdown-js](https://petalo.github.io/legal-markdown-js/)
 
-### Interactive CLI
+### Terminal UI
 
-Launch the terminal UI. It is experimental: it may change in a minor version.
+Choose a document, check what it will write and the command that writes it, and
+generate it. The command is shown so you can run it again, or in a script:
 
 ```bash
 legal-md ui
+legal-md ui contract.md
 ```
+
+See [the terminal UI](docs/cli_reference.md#terminal-ui-legal-md-ui).
 
 ### Local playground
 

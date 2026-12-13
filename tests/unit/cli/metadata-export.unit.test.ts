@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { load } from 'js-yaml';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { processLegalMarkdown, type ProcessingOptions } from '../../../src/index.js';
-import { InteractiveService } from '../../../src/cli/interactive/service.js';
+import { review } from '../../../src/cli/ui/index.js';
 import { runCli } from './helpers/run-cli-in-process.js';
 
 const doc = (extra = '') => `---\ntitle: T\n${extra}---\n\nText.\n`;
@@ -202,17 +202,15 @@ describe('library', () => {
   });
 });
 
-it('the interactive UI writes the file it announces', async () => {
+it('legal-md ui writes the files it announces, and exports no metadata', async () => {
   fs.writeFileSync(at('c.md'), doc('meta-yaml-output: other.yaml\n'));
-  const service = new InteractiveService({
-    inputFile: at('c.md'),
-    outputFormats: { html: false, pdf: false, docx: false, markdown: false, metadata: true },
-    processingOptions: { debug: false, fieldTracking: false, highlight: false },
-    archiveOptions: { enabled: false },
-    outputFilename: path.relative(process.cwd(), at('Deal')),
-  } as never);
-  const planned = service.plan(at('c.md')).files;
-  const { outputFiles } = await service.processFile(at('c.md'));
-  expect(outputFiles).toEqual(planned);
-  expect(outputFiles.every(file => fs.existsSync(file))).toBe(true);
+  const { service, plan } = await review({
+    document: at('c.md'),
+    formats: ['html', 'markdown'],
+    output: at('Deal.html'),
+  });
+  const { files } = await service.run(plan);
+  expect(files.sort()).toEqual([...plan.files].sort());
+  expect(files.every(file => fs.existsSync(file))).toBe(true);
+  expect(files.some(file => /\.ya?ml$|\.json$/.test(file))).toBe(false);
 });

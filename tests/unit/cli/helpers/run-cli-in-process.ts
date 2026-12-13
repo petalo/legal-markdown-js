@@ -36,11 +36,7 @@ class CliExit extends Error {
 // eslint-disable-next-line no-control-regex
 const ANSI = /\u001b\[[0-9;]*m/g;
 
-export async function runCli(
-  args: string[],
-  options: CliRunOptions,
-  entry: 'index' | 'interactive/index' = 'index'
-): Promise<CliRun> {
+export async function runCli(args: string[], options: CliRunOptions): Promise<CliRun> {
   const home = options.home ?? options.dir;
   let stdout = '';
   let stderr = '';
@@ -111,11 +107,7 @@ export async function runCli(
   let exitCode = 0;
   try {
     vi.resetModules();
-    if (entry === 'index') {
-      await import('../../../../src/cli/index.js');
-    } else {
-      await import('../../../../src/cli/interactive/index.js');
-    }
+    await import('../../../../src/cli/index.js');
     await pending;
     exitCode = Number(process.exitCode ?? 0);
   } catch (error) {
