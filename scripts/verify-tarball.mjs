@@ -495,15 +495,19 @@ export const run = async () => {
       input: '',
       timeout: 20000,
     });
+  const fixtureFiles = readdirSync(fixture).join();
   const noTerminal = ui();
   check(
-    noTerminal.status === 2 && /needs a terminal/.test(noTerminal.stderr),
-    '`legal-md ui` without a terminal exits with 2'
+    noTerminal.status === 2 &&
+      /needs a terminal/.test(noTerminal.stderr) &&
+      noTerminal.stdout === '' &&
+      readdirSync(fixture).join() === fixtureFiles,
+    '`legal-md ui` without a terminal exits with 2, prints nothing on stdout and writes nothing'
   );
   const uiHelp = ui('--help');
   check(
     uiHelp.status === 0 && /Usage: legal-md ui/.test(uiHelp.stdout),
-    '`legal-md ui --help` reaches the interactive UI'
+    '`legal-md ui --help` reaches the terminal UI'
   );
 
   const freePort = () =>
