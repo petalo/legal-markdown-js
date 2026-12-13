@@ -4,12 +4,12 @@
 
 `legal-md` has one entry binary, `dist/cli/main.js` (`src/cli/main.ts`), that routes by its first argument:
 
-| First argument    | Goes to                        | What it is                                            |
-| ----------------- | ------------------------------ | ----------------------------------------------------- |
-| `ui`              | `src/cli/interactive/index.ts` | The interactive terminal UI (experimental)            |
-| `playground`      | `src/cli/playground/index.ts`  | A local server for the web playground                 |
-| `install-browser` | `src/cli/install-browser.ts`   | Downloads Chrome for PDF output                       |
-| anything else     | `src/cli/index.ts`             | The processing CLI, with `init` and `config` commands |
+| First argument    | Goes to                        | What it is                                                                      |
+| ----------------- | ------------------------------ | ------------------------------------------------------------------------------- |
+| `ui`              | `src/cli/interactive/index.ts` | The interactive terminal UI (experimental)                                      |
+| `playground`      | `src/cli/playground/index.ts`  | A local server for the web playground                                           |
+| `install-browser` | `src/cli/install-browser.ts`   | Downloads Chrome for PDF output                                                 |
+| anything else     | `src/cli/index.ts`             | The processing CLI, with `init` and `config` commands (defined in `program.ts`) |
 
 The package also installs `legal-markdown-js` (the same entry) and `legal-md-playground` as binaries. `legal-md install-browser` is the only command that downloads a browser; nothing else does.
 
@@ -34,7 +34,7 @@ flowchart TD
 
 ## The Batch CLI Flow
 
-`src/cli/index.ts` defines the options with commander, groups them in the help (`legal-md --help`), loads the configuration, and builds a `CliOptions` from the flags (`cliOptionsFrom`). Then:
+`src/cli/program.ts` defines the options with commander (`createProgram`), groups them in the help (`legal-md --help`), loads the configuration, and builds a `CliOptions` from the flags (`cliOptionsFrom`). Importing it runs nothing: `src/cli/index.ts` parses the arguments of the process with it, and `parseDocumentCommand` parses a command without running it. Then:
 
 1. `assertStdinArguments` checks that `--stdin` is not combined with an input file.
 2. `CliService.processFile` (or `processStdin`) reads the document. A path with an unsupported extension (`.tex`, `.rst`) is rejected.
@@ -50,7 +50,7 @@ The formatted branch calls `buildProcessingContext` (`src/core/pipeline/context-
 
 ### Errors and exit codes
 
-Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/index.ts` prints one line, `formatCliError(error)`, and exits with `exitCodeFor(error)` (`src/cli/exit-codes.ts`):
+Every failure is a `LegalMarkdownError` with a `code`. `fail` in `src/cli/program.ts` prints one line, `formatCliError(error)`, and exits with `exitCodeFor(error)` (`src/cli/exit-codes.ts`):
 
 | Code | Meaning                                                                                                       |
 | ---- | ------------------------------------------------------------------------------------------------------------- |
