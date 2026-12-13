@@ -26,6 +26,8 @@ with the title `Service Agreement for Acme Corp`, and prints which commands were
   `honorForceCommands`.
 - A document cannot turn on the export of its metadata. `--export-yaml` and `--export-json` are
   only for the command line.
+- `legal-md --no-force-commands` leaves them out: none is applied and none is warned about. A
+  document cannot set it.
 
 The field can be written `force_commands`, `force-commands`, `forceCommands` or `commands`; the
 first one found is used. It is a text with the options as on the command line; a folded (`>`) or
