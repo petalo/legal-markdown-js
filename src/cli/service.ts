@@ -55,8 +55,10 @@ import {
 } from '../core/options/document-stylesheet.js';
 import { resolveOptions, type OptionSources } from '../core/options/resolve-options.js';
 import {
+  COMMAND_FLAGS,
   describeIgnoredCommands,
   readForceCommands,
+  type ForceCommands,
   type ParsedCommands,
 } from '../core/parsers/force-commands-parser.js';
 import { parseYamlFrontMatter } from '../core/parsers/yaml-parser.js';
@@ -72,11 +74,11 @@ import {
 } from '../core/pipeline/index.js';
 import { resolvePdfConnector } from '../extensions/generators/pdf-connectors/index.js';
 import { UsageError } from './exit-codes.js';
-import { groupByFormat } from './generated-files.js';
+import { describeGeneratedFiles } from './generated-files.js';
 import chalk from 'chalk';
 import * as path from 'path';
 import * as fs from 'fs';
-import { getConfig } from '../config/index.js';
+import { configOrigin, getConfig, type ConfigOrigin } from '../config/index.js';
 
 /**
  * Options of a CLI run: what the command line or the interactive UI gives.
@@ -103,6 +105,63 @@ export interface RunResult {
   archive?: SmartArchiveResult;
 }
 
+/** Where a value of a run comes from: the command, the document, or the configuration. */
+export type ValueOrigin = 'given' | 'document' | ConfigOrigin;
+
+/** The values of a run that {@link Plan.origins} tells the origin of. */
+const PLANNED_VALUES = [
+  'html',
+  'pdf',
+  'docx',
+  'highlight',
+  'css',
+  'title',
+  'format',
+  'landscape',
+  'outputName',
+] as const satisfies readonly (keyof ParsedCommands)[];
+export type PlannedValue = (typeof PLANNED_VALUES)[number];
+
+/** The key of the configuration that gives a default to a value, if any. */
+const CONFIG_KEYS: Partial<Record<PlannedValue, string>> = {
+  highlight: 'processing.highlight',
+  format: 'pdf.format',
+};
+
+/** What a run would do, decided and not done. {@link CliService.run} does exactly this. */
+export interface Plan {
+  /** Absolute paths of the outputs */
+  files: string[];
+  /** Each output, and whether a file is already there */
+  outputs: { path: string; exists: boolean }[];
+  /** Where the source is moved to, with `--archive-source` */
+  archiveDir?: string;
+  /** Flags of `force_commands` in effect */
+  applied: string[];
+  /** What `force_commands` holds that is not applied, with the reason */
+  ignored: string[];
+  /** Options of the caller that `force_commands` replaces, one message each */
+  overridden: string[];
+  /** What the document asks for in `force_commands`, honoured or not; `null` for nothing */
+  request: ForceCommands | null;
+  /** The options of the run, resolved */
+  options: CliOptions;
+  /** Where each value shown comes from */
+  origins: Partial<Record<PlannedValue, ValueOrigin>>;
+  /** The document as it was read: a run of this plan processes this text */
+  source: DocumentSource;
+}
+
+/** What processing a plan in memory finds. */
+export interface Inspection {
+  /** Fields left unresolved */
+  unresolvedFields: string[];
+  /** The warnings a run would print */
+  warnings: string[];
+  /** The files read, the document first and then its imports, with their text */
+  sources: { path?: string; text: string }[];
+}
+
 /** A run with every decision taken and nothing done yet. */
 interface Run {
   source: DocumentSource;
@@ -120,6 +179,15 @@ interface Run {
   formatted: boolean;
   /** Where the Markdown goes; stdout when there is none and nothing else is written */
   markdownPath?: string;
+}
+
+/** The run of each plan, for {@link CliService.run} and {@link CliService.inspect}. */
+const PLANNED = new WeakMap<Plan, Run>();
+
+function runOf(plan: Plan): Run {
+  const run = PLANNED.get(plan);
+  if (!run) throw new TypeError('not a plan of CliService.plan');
+  return run;
 }
 
 /** Input formats that look like text and would pass through unprocessed. */
@@ -225,30 +293,81 @@ export class CliService {
   }
 
   /**
-   * The files a run would write, without running it.
+   * What a run would do and write, without doing it. The document is read once:
+   * {@link run} and {@link inspect} use the text read here.
    *
    * @param {string} inputPath - Path to the input file
    * @param {string} [outputPath] - Path for output file
-   * @returns Absolute paths of the outputs, and the archive directory if there is one
+   * @throws {LegalMarkdownError} What the run would throw before processing
    */
-  public plan(
-    inputPath: string,
-    outputPath?: string
-  ): { files: string[]; archiveDir?: string; applied: string[]; ignored: string[] } {
+  public plan(inputPath: string, outputPath?: string): Plan {
     const run = this.prepareFile(inputPath, outputPath);
-    const { options, applied, ignored } = run;
+    const { options, applied, ignored, overridden, source } = run;
+    if (source.path) assertOutputsAreNotInput(source.path, [run.markdownPath]);
     const files = run.formatted
       ? plannedOutputPaths(this.formatOptions(run))
       : run.markdownPath
         ? [run.markdownPath]
         : [];
     if (options.exportMetadata && options.exportPath) files.push(path.resolve(options.exportPath));
-    return {
+    const { metadata } = parseYamlFrontMatter(source.text, source.name);
+    const plan: Plan = {
       files,
+      outputs: files.map(file => ({ path: file, exists: fs.existsSync(file) })),
       archiveDir: options.archiveSource ? this.archiveDirectory() : undefined,
       applied,
       ignored,
+      overridden,
+      request: readForceCommands(metadata ?? {}),
+      options,
+      origins: this.originsOf(run),
+      source,
     };
+    PLANNED.set(plan, run);
+    return plan;
+  }
+
+  /**
+   * Processes a plan in memory: nothing is written or printed.
+   *
+   * @throws {LegalMarkdownError} What processing the document throws
+   */
+  public async inspect(plan: Plan): Promise<Inspection> {
+    const run = runOf(plan);
+    const result = await logger.withLogLevel('none', () =>
+      this.processDocument({ ...run, options: { ...run.options, exportMetadata: false } })
+    );
+    return {
+      unresolvedFields: result.unresolvedFields ?? [],
+      warnings: result.warnings ?? [],
+      sources: result.sourceMap.files.map(file => ({ path: file.path, text: file.text })),
+    };
+  }
+
+  /**
+   * Runs a plan: what it says, with the text it read.
+   *
+   * @returns {Promise<RunResult>} What was written
+   */
+  public async run(plan: Plan): Promise<RunResult> {
+    const run = runOf(plan);
+    this.verbose = Boolean(this.options.verbose || run.options.debug);
+    return this.execute(run);
+  }
+
+  /** Where each value shown in a plan comes from. */
+  private originsOf({ options, applied }: Run): Plan['origins'] {
+    const given = this.options as Record<string, unknown>;
+    const values = options as Record<string, unknown>;
+    const origins: Plan['origins'] = {};
+    for (const key of PLANNED_VALUES) {
+      const configKey = CONFIG_KEYS[key];
+      if (applied.includes(COMMAND_FLAGS[key])) origins[key] = 'document';
+      else if (given[key] !== undefined) origins[key] = 'given';
+      else if (values[key] === undefined) continue;
+      else origins[key] = configKey ? configOrigin(configKey) : 'default';
+    }
+    return origins;
   }
 
   private prepareFile(inputPath: string, outputPath?: string): Run {
@@ -459,13 +578,28 @@ export class CliService {
     return run.formatted ? this.executeFormatted(run) : this.executeMarkdown(run);
   }
 
+  /** Processes the document of a run once, as each kind of run does. Writes nothing else. */
+  private async processDocument({ source, dir, options, formatted }: Run) {
+    // Already resolved: the processor must not apply the document's commands again
+    if (!formatted) {
+      return processLegalMarkdown(source.text, { ...options, honorForceCommands: false });
+    }
+    // PHASE 1: Build processing context
+    const context = await buildProcessingContext(
+      source.text,
+      { ...options, honorForceCommands: false },
+      dir
+    );
+    // PHASE 2: Process content ONCE (runs remark pipeline, caches AST)
+    return processLegalMarkdown(context.rawContent, {
+      ...context.options,
+      additionalMetadata: context.metadata, // Pass YAML metadata for header processing
+    });
+  }
+
   private async executeMarkdown(run: Run): Promise<RunResult> {
     this.log(USING_PROCESSOR, 'info');
-    // Already resolved: the processor must not apply the document's commands again
-    const result = await processLegalMarkdown(run.source.text, {
-      ...run.options,
-      honorForceCommands: false,
-    });
+    const result = await this.processDocument(run);
     this.logMetadata(result.metadata);
 
     const files = this.deliverMarkdown(run, result.content);
@@ -566,18 +700,8 @@ export class CliService {
 
     this.log(USING_PROCESSOR, 'info');
 
-    // PHASE 1: Build processing context; the document's commands are already resolved
-    const context = await buildProcessingContext(
-      source.text,
-      { ...options, honorForceCommands: false },
-      dir
-    );
-
-    // PHASE 2: Process content ONCE (runs remark pipeline, caches AST)
-    const processedResult = await processLegalMarkdown(context.rawContent, {
-      ...context.options,
-      additionalMetadata: context.metadata, // Pass YAML metadata for header processing
-    });
+    // PHASES 1 and 2: the document is processed once
+    const processedResult = await this.processDocument(run);
     const { content } = processedResult;
     this.logMetadata(processedResult.metadata);
 
@@ -630,16 +754,7 @@ export class CliService {
     }
 
     this.log('Files generated successfully!', 'success');
-    console.error(chalk.bold('\n📄 Generated files:'));
-
-    if (hasHighlight) {
-      for (const group of groupByFormat(files)) {
-        console.error(chalk.gray(`\n   ${group.label}:`));
-        for (const file of group.files) console.error(`   ${chalk.cyan(file)}`);
-      }
-    } else {
-      for (const file of files) console.error(`   ${chalk.cyan(file)}`);
-    }
+    console.error(describeGeneratedFiles(files, hasHighlight));
   }
 
   /** Moves the source to the archive directory, after a run that went well. */

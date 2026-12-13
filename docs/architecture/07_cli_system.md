@@ -46,6 +46,8 @@ flowchart TD
 5. It reports the unresolved fields as a warning. With `--strict` they become `UnresolvedFieldsError`, exit code 7, after the outputs are written.
 6. With `--archive-source`, the source file moves to the archive directory.
 
+`CliService.plan(input, output)` takes the decisions of step 3 and stops: it returns the files with whether each one exists, the options resolved, where each shown value comes from (`given`, `document`, or the layer of the configuration that sets it: `environment`, `project`, `global`, `default`, from `configOrigin`), and what the document asks for in `force_commands`, honoured or not. `inspect(plan)` processes that plan in memory, writing and printing nothing, and returns the unresolved fields, the warnings and the files read (the document and its imports, with their text). `run(plan)` executes it with the text that `plan` read, so what was reviewed is what is generated.
+
 The formatted branch calls `buildProcessingContext` (`src/core/pipeline/context-builder.ts`) before `processLegalMarkdown`; it parses the front matter, resolves options and returns the context that carries `rawContent`, `metadata` and `options`.
 
 ### Errors and exit codes
