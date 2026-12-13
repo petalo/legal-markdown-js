@@ -42,6 +42,8 @@ export const TESTED_FLAGS = new Set([
   '--html',
   '--docx',
   '--highlight',
+  '--no-highlight',
+  '--no-force-commands',
   '--title',
   '--css',
   // advanced

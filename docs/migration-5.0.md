@@ -1227,6 +1227,9 @@ A landscape DOCX has a page wider than it is high, and a `@page` size of a style
   named `.pdf` or `.docx`, in the CLI or in the interactive UI.
 - `init` asks before it replaces a configuration and exits with 2 with no terminal; `--yes` writes
   the defaults.
+- New flags: `--no-force-commands` leaves the `force_commands` of the document out, and
+  `--no-highlight` turns off the `processing.highlight` of the configuration for one run (a
+  `--highlight` in `force_commands` still wins).
 
 <!-- file: contract.md -->
 

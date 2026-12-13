@@ -83,6 +83,7 @@ legal-md --version
 | `--disable-frontmatter-merge` | Do not merge the frontmatter of imported files                                 |
 | `--import-tracing`            | Add HTML comments showing imported content boundaries                          |
 | `--log-import-operations`     | Warn about imported frontmatter that is dropped                                |
+| `--no-force-commands`         | Leave the `force_commands` of the document out, without a warning              |
 
 ### Output Control
 
@@ -97,18 +98,19 @@ legal-md --version
 
 ### Format Generation
 
-| Option                   | Description                                                                         |
-| ------------------------ | ----------------------------------------------------------------------------------- |
-| `--pdf`                  | Generate PDF output                                                                 |
-| `--pdf-connector <name>` | Select PDF backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint`              |
-| `--no-sandbox`           | Launch Chrome without its sandbox for PDF output                                    |
-| `--html`                 | Generate HTML output                                                                |
-| `--docx`                 | Generate DOCX output                                                                |
-| `--format <size>`        | Page size of PDF/DOCX output: `A4` or `Letter` (default: `pdf.format`)              |
-| `--highlight`            | Enable field highlighting in HTML/PDF/DOCX                                          |
-| `--css <path>`           | Path to custom CSS file                                                             |
-| `--title <title>`        | Document title for HTML/PDF/DOCX                                                    |
-| `--archive-source [dir]` | Move the source to an archive directory after processing (default: `paths.archive`) |
+| Option                   | Description                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------- |
+| `--pdf`                  | Generate PDF output                                                                   |
+| `--pdf-connector <name>` | Select PDF backend: `auto`, `puppeteer`, `system-chrome`, `weasyprint`                |
+| `--no-sandbox`           | Launch Chrome without its sandbox for PDF output                                      |
+| `--html`                 | Generate HTML output                                                                  |
+| `--docx`                 | Generate DOCX output                                                                  |
+| `--format <size>`        | Page size of PDF/DOCX output: `A4` or `Letter` (default: `pdf.format`)                |
+| `--highlight`            | Enable field highlighting in HTML/PDF/DOCX                                            |
+| `--no-highlight`         | No highlighted variant, over `processing.highlight` (a document's `--highlight` wins) |
+| `--css <path>`           | Path to custom CSS file                                                               |
+| `--title <title>`        | Document title for HTML/PDF/DOCX                                                      |
+| `--archive-source [dir]` | Move the source to an archive directory after processing (default: `paths.archive`)   |
 
 ## Processing Options
 
@@ -474,6 +476,8 @@ force_commands: >
 | `--debug`                     | Debug mode                                                |
 
 Anything else is ignored with a warning, the metadata export included.
+`--no-force-commands` on the command line leaves all of them out, without a
+warning; a document cannot set it.
 
 ### Template Support
 

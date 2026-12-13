@@ -161,11 +161,13 @@ function cliOptionsFrom(options: Record<string, unknown> & { importRoot: string[
     html: flag('html'),
     pdf: flag('pdf'),
     docx: flag('docx'),
-    highlight: flag('highlight'),
+    // --no-highlight wins over processing.highlight; a document's --highlight still wins over it
+    highlight: off('highlight') ? false : flag('highlight'),
     format: parsePageFormatOption(options.format),
     pdfConnector: parsePdfConnectorPreference(options.pdfConnector),
     css: text('css'),
     title: text('title'),
+    honorForceCommands: off('forceCommands') ? false : undefined,
     archiveSource: text('archiveSource') ?? flag('archiveSource'),
     enableFieldTracking: flag('enableFieldTracking'),
     enableFieldTrackingInMarkdown: flag('enableFieldTracking'),
@@ -424,6 +426,10 @@ program
   .option('--stdout', 'Write text/HTML output to standard output')
   .option('--title <title>', 'Document title for HTML/PDF/DOCX')
   .option('--css <path>', 'Custom CSS for HTML/PDF/DOCX')
+  .option(
+    '--no-force-commands',
+    'Do not apply the force_commands of the document (nor warn about them)'
+  )
   .version(version, '-V, --version', 'Output the version number')
   .helpOption('-h, --help', 'Show help')
   .optionsGroup('Processing:')
@@ -455,6 +461,7 @@ program
   .option('--pdf', 'Generate PDF output')
   .option('--docx', 'Generate DOCX output')
   .option('--highlight', 'Enable review highlighting in HTML/PDF/DOCX')
+  .option('--no-highlight', 'Turn review highlighting off, over processing.highlight')
   .option(
     '--pdf-connector <connector>',
     'PDF backend: auto | puppeteer | system-chrome | weasyprint'
